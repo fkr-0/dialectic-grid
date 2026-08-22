@@ -1,0 +1,10 @@
+[package]
+name = "dialectic-grid"
+version = "0.1.0"
+edition = "2021"
+description = "Federated terminal-native 2D knowledge MMORPG and governance playground in Rust."
+license = "MIT"
+
+[dependencies]
+
+[dev-dependencies]
