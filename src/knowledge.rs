@@ -5,7 +5,7 @@ use crate::world::KnowledgeDomain;
 
 pub const QUEST_STAGE_COUNT: usize = 4;
 pub const PASSING_SCORE: u8 = 60;
-pub const REVIEW_CARD_LIMIT: usize = 12;
+pub const REVIEW_CARD_LIMIT: usize = 16;
 pub const MAX_REVIEW_INTERVAL_EVENTS: u16 = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -13,10 +13,16 @@ pub enum KnowledgeTopic {
     PublicKeyCryptography,
     Rsa,
     ElGamal,
+    InstitutionalReasoning,
 }
 
 impl KnowledgeTopic {
-    pub const ALL: [Self; 3] = [Self::PublicKeyCryptography, Self::Rsa, Self::ElGamal];
+    pub const ALL: [Self; 4] = [
+        Self::PublicKeyCryptography,
+        Self::Rsa,
+        Self::ElGamal,
+        Self::InstitutionalReasoning,
+    ];
 
     pub fn from_key(key: &str) -> Option<Self> {
         match key.to_ascii_lowercase().as_str() {
@@ -25,6 +31,9 @@ impl KnowledgeTopic {
             }
             "rsa" => Some(Self::Rsa),
             "elgamal" | "el-gamal" => Some(Self::ElGamal),
+            "institution" | "institutional" | "institutional-reasoning" | "authority" => {
+                Some(Self::InstitutionalReasoning)
+            }
             _ => None,
         }
     }
@@ -34,6 +43,7 @@ impl KnowledgeTopic {
             Self::PublicKeyCryptography => "public-key-crypto",
             Self::Rsa => "rsa",
             Self::ElGamal => "elgamal",
+            Self::InstitutionalReasoning => "institutional-reasoning",
         }
     }
 
@@ -42,11 +52,15 @@ impl KnowledgeTopic {
             Self::PublicKeyCryptography => "public-key cryptography",
             Self::Rsa => "RSA",
             Self::ElGamal => "ElGamal",
+            Self::InstitutionalReasoning => "institutional reasoning",
         }
     }
 
     pub const fn domain(self) -> KnowledgeDomain {
-        KnowledgeDomain::PublicKeyCrypto
+        match self {
+            Self::InstitutionalReasoning => KnowledgeDomain::Absurdism,
+            _ => KnowledgeDomain::PublicKeyCrypto,
+        }
     }
 
     pub const fn learning_focus(self) -> &'static str {
@@ -60,6 +74,9 @@ impl KnowledgeTopic {
             Self::ElGamal => {
                 "groups, discrete-log concepts, ephemeral randomness, probabilistic encryption, nonce-reuse hazards, and authenticated exchange distinctions"
             }
+            Self::InstitutionalReasoning => {
+                "authenticated provenance versus legitimate entitlement, materially meaningful consent, bounded emergency authority, and situated responsibility under constraint"
+            }
         }
     }
 }
@@ -69,13 +86,15 @@ pub enum QuestId {
     RsaWorkshop,
     ElGamalRelay,
     PublicKeySynthesis,
+    InstitutionalReasoning,
 }
 
 impl QuestId {
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 4] = [
         Self::RsaWorkshop,
         Self::ElGamalRelay,
         Self::PublicKeySynthesis,
+        Self::InstitutionalReasoning,
     ];
 
     pub fn from_key(key: &str) -> Option<Self> {
@@ -83,6 +102,9 @@ impl QuestId {
             "rsa" | "rsa-workshop" => Some(Self::RsaWorkshop),
             "elgamal" | "el-gamal" | "elgamal-relay" => Some(Self::ElGamalRelay),
             "synthesis" | "pubkey" | "pkc" | "public-key" => Some(Self::PublicKeySynthesis),
+            "institution" | "institutional" | "institutional-reasoning" | "authority" => {
+                Some(Self::InstitutionalReasoning)
+            }
             _ => None,
         }
     }
@@ -92,6 +114,7 @@ impl QuestId {
             Self::RsaWorkshop => "rsa",
             Self::ElGamalRelay => "elgamal",
             Self::PublicKeySynthesis => "synthesis",
+            Self::InstitutionalReasoning => "institutional",
         }
     }
 
@@ -100,6 +123,7 @@ impl QuestId {
             Self::RsaWorkshop => "RSA Printshop",
             Self::ElGamalRelay => "ElGamal Rooftop Relay",
             Self::PublicKeySynthesis => "Public-Key Synthesis Bench",
+            Self::InstitutionalReasoning => "Institutional Reasoning Circuit",
         }
     }
 
@@ -108,6 +132,7 @@ impl QuestId {
             Self::RsaWorkshop => KnowledgeTopic::Rsa,
             Self::ElGamalRelay => KnowledgeTopic::ElGamal,
             Self::PublicKeySynthesis => KnowledgeTopic::PublicKeyCryptography,
+            Self::InstitutionalReasoning => KnowledgeTopic::InstitutionalReasoning,
         }
     }
 }
@@ -116,6 +141,7 @@ impl QuestId {
 enum ScoringRule {
     Integers(&'static [u64]),
     Keywords(&'static [&'static str]),
+    ConceptGroups(&'static [&'static [&'static str]]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +171,18 @@ impl QuestStage {
                 let matches = expected
                     .iter()
                     .filter(|keyword| normalized.contains(**keyword))
+                    .count();
+                fraction_score(matches, expected.len())
+            }
+            ScoringRule::ConceptGroups(expected) => {
+                let normalized = answer.to_ascii_lowercase();
+                let matches = expected
+                    .iter()
+                    .filter(|alternatives| {
+                        alternatives
+                            .iter()
+                            .any(|keyword| normalized.contains(*keyword))
+                    })
                     .count();
                 fraction_score(matches, expected.len())
             }
@@ -287,6 +325,58 @@ pub fn quest_stage(quest: QuestId, index: u8) -> Option<QuestStage> {
                 "key distribution",
             ]),
         },
+        (QuestId::InstitutionalReasoning, 0) => QuestStage {
+            quest,
+            index,
+            title: "Authenticated record versus entitlement",
+            prompt: "INSTITUTIONAL REASONING: a registry proves a record is authentic and bound to the represented identity. Explain why that does not by itself establish legitimate entitlement or eligibility. Address provenance/identity, legitimacy, and entitlement/eligibility; philosopher names are optional.",
+            synthesis: "Authentication can settle provenance and identity binding without settling institutional legitimacy or entitlement. Schmitt's decision/authority problem helps frame who can decide, but it does not turn a valid signature into a normative entitlement by itself.",
+            scoring: ScoringRule::ConceptGroups(&[
+                &["authentic", "authenticated", "provenance", "signature"],
+                &["identity", "binding"],
+                &["legitimacy", "legitimate"],
+                &["entitlement", "eligibility"],
+            ]),
+        },
+        (QuestId::InstitutionalReasoning, 1) => QuestStage {
+            quest,
+            index,
+            title: "Assent versus materially uncoerced consent",
+            prompt: "INSTITUTIONAL REASONING: a person formally assents to a signed compact while access to basic services depends on accepting it. Distinguish assent from materially uncoerced consent by discussing voluntariness, material bargaining conditions, and meaningful refusal or exit. Philosopher names are optional.",
+            synthesis: "Marx foregrounds material power beneath formal exchange; Rand's defense of contract foregrounds voluntary exchange and meaningful choice. Their projects differ sharply, but neither makes the bare fact of a signature sufficient evidence that material refusal was actually available.",
+            scoring: ScoringRule::ConceptGroups(&[
+                &["assent", "signature", "signed"],
+                &["consent", "voluntary", "voluntariness"],
+                &["material", "bargaining", "conditions", "power"],
+                &["refusal", "refuse", "exit", "choice"],
+            ]),
+        },
+        (QuestId::InstitutionalReasoning, 2) => QuestStage {
+            quest,
+            index,
+            title: "Emergency necessity versus permanent authority",
+            prompt: "INSTITUTIONAL REASONING: an authentic emergency order addresses a real necessity. Explain why necessity may justify a bounded temporary measure without proving permanent authority. Include an institutional limit such as sunset, review, appeal, or scope.",
+            synthesis: "Schmitt spotlights the political problem of who decides on an exception; that diagnosis is not itself an endorsement of permanent emergency rule. Camus's concern with revolt and limits supplies a different tension: action under necessity can still affirm boundaries and a common measure.",
+            scoring: ScoringRule::ConceptGroups(&[
+                &["emergency", "necessity", "necessary"],
+                &["temporary", "bounded", "limited"],
+                &["authority", "power"],
+                &["sunset", "review", "appeal", "scope", "limit"],
+            ]),
+        },
+        (QuestId::InstitutionalReasoning, 3) => QuestStage {
+            quest,
+            index,
+            title: "Situated responsibility under constraint",
+            prompt: "INSTITUTIONAL REASONING: choices are constrained by emergency, dependency, and institutions. Explain how situated agency can remain responsible without pretending constraints disappear, and name a limit or solidarity obligation that follows from the choice.",
+            synthesis: "Sartre's situated freedom keeps responsibility in view without denying concrete situation. Camus's language of revolt, solidarity, and limits supplies a complementary check against treating constraint as permission for limitless action. The game uses these as tensions, not as endorsements of one fictional settlement.",
+            scoring: ScoringRule::ConceptGroups(&[
+                &["constraint", "constrained", "situation", "situated"],
+                &["agency", "freedom", "choice"],
+                &["responsibility", "responsible"],
+                &["limit", "solidarity", "obligation", "measure"],
+            ]),
+        },
         _ => return None,
     };
     Some(stage)
@@ -351,6 +441,7 @@ pub struct CryptoQuestState {
     rsa: QuestProgress,
     elgamal: QuestProgress,
     synthesis: QuestProgress,
+    institutional: QuestProgress,
 }
 
 impl CryptoQuestState {
@@ -360,6 +451,7 @@ impl CryptoQuestState {
             rsa: QuestProgress::new(),
             elgamal: QuestProgress::new(),
             synthesis: QuestProgress::new(),
+            institutional: QuestProgress::new(),
         }
     }
 
@@ -372,6 +464,7 @@ impl CryptoQuestState {
             QuestId::RsaWorkshop => &self.rsa,
             QuestId::ElGamalRelay => &self.elgamal,
             QuestId::PublicKeySynthesis => &self.synthesis,
+            QuestId::InstitutionalReasoning => &self.institutional,
         }
     }
 
@@ -380,6 +473,7 @@ impl CryptoQuestState {
             QuestId::RsaWorkshop => &mut self.rsa,
             QuestId::ElGamalRelay => &mut self.elgamal,
             QuestId::PublicKeySynthesis => &mut self.synthesis,
+            QuestId::InstitutionalReasoning => &mut self.institutional,
         }
     }
 
@@ -668,7 +762,7 @@ impl fmt::Display for QuestError {
         match self {
             Self::NoActiveQuest => write!(
                 f,
-                "no active quest; use 'quest rsa', 'quest elgamal', or 'quest synthesis' at the Key Exchange Lab"
+                "no active quest; use 'quest rsa', 'quest elgamal', 'quest synthesis', or an unlocked 'quest institutional' at the Key Exchange Lab"
             ),
             Self::QuestComplete(quest) => write!(f, "{} is already complete", quest.label()),
             Self::InvalidConfidence(value) => {
@@ -689,7 +783,7 @@ pub fn topic_catalog() -> String {
 }
 
 pub fn curriculum_summary() -> &'static str {
-    "PKC CORE: modular arithmetic/primes/groups/inverses/exponentiation | public/private roles + threat models | RSA keygen + encryption/signatures + padding/textbook hazards | ElGamal discrete-log groups + probabilistic encryption + fresh ephemeral randomness | signatures/fingerprints/key distribution/trust | authenticated exchange + forward-secrecy distinctions + hybrid encryption | synthesis across identity, distribution, session secrecy, and bulk-data protection"
+    "PKC CORE: modular arithmetic/primes/groups/inverses/exponentiation | public/private roles + threat models | RSA keygen + encryption/signatures + padding/textbook hazards | ElGamal discrete-log groups + probabilistic encryption + fresh ephemeral randomness | signatures/fingerprints/key distribution/trust | authenticated exchange + forward-secrecy distinctions + hybrid encryption | synthesis across identity, distribution, session secrecy, and bulk-data protection | ACT-II INSTITUTIONAL REASONING: authenticated provenance != legitimate entitlement | formal assent != materially uncoerced consent | emergency necessity != permanent authority | situated responsibility and limits under constraint"
 }
 
 fn unsigned_integers(input: &str) -> Vec<u64> {

@@ -14,11 +14,12 @@ pub mod world;
 
 pub use campaign::{
     campaign_location, ArgumentDefinition, ArgumentId, CampaignContractId, CampaignError,
-    CampaignEvent, CampaignEventKind, CampaignLocationDef, CampaignLocationId, CampaignObjectiveId,
-    CampaignState, ContractDefinition, ContractState, EvidenceDefinition, EvidenceId,
-    EvidenceState, FactionId, FactionStanding, InferenceVerdict, VoluntaryContractDecision,
-    VoluntaryContractState, BASIC_ACCESS_CONTRACT, CAMPAIGN_INTERACTION_RADIUS, CAMPAIGN_LOCATIONS,
-    EXCEPTION_NOTICE_07, MAX_CAMPAIGN_ACTOR_BYTES, MAX_CAMPAIGN_EVENTS, PUBLIC_KEY_LAB_COORD,
+    CampaignEvent, CampaignEventKind, CampaignKnowledgeReceipt, CampaignKnowledgeReceiptId,
+    CampaignLocationDef, CampaignLocationId, CampaignObjectiveId, CampaignState,
+    ContractDefinition, ContractState, EvidenceDefinition, EvidenceId, EvidenceState, FactionId,
+    FactionStanding, InferenceVerdict, VoluntaryContractDecision, VoluntaryContractState,
+    BASIC_ACCESS_CONTRACT, CAMPAIGN_INTERACTION_RADIUS, CAMPAIGN_LOCATIONS, EXCEPTION_NOTICE_07,
+    MAX_CAMPAIGN_ACTOR_BYTES, MAX_CAMPAIGN_EVENTS, PUBLIC_KEY_LAB_COORD,
     SIGNATURE_CONSENT_ARGUMENT,
 };
 pub use game::{Game, GameMode, KnowledgeProfile, KnowledgeResources, Player};
@@ -41,10 +42,10 @@ pub use knowledge::{
 pub use mastery::{
     EvidenceSource, MasteryGraph, MasteryGraphError, MasteryNodeDef, MasteryNodeId,
     MasteryNodeProgress, MasteryPrerequisite, MasteryReplayError, MasteryState,
-    CODING_REPRODUCIBLE_BUILDS, MAX_MASTERY_BASIS_POINTS, MAX_MASTERY_EDGES, MAX_MASTERY_NODES,
-    MAX_MASTERY_REVIEW_INTERVAL_EVENTS, PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST,
-    RAP_CONTEXT_AND_CITATION, SYNTH_CONTEXTUAL_TRUST, SYNTH_VERIFIABLE_PUBLICATION,
-    URBAN_PROVENANCE_MARK,
+    CODING_REPRODUCIBLE_BUILDS, INSTITUTIONAL_REASONED_AUTHORITY, MAX_MASTERY_BASIS_POINTS,
+    MAX_MASTERY_EDGES, MAX_MASTERY_NODES, MAX_MASTERY_REVIEW_INTERVAL_EVENTS,
+    PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST, RAP_CONTEXT_AND_CITATION,
+    SYNTH_CONTEXTUAL_TRUST, SYNTH_VERIFIABLE_PUBLICATION, URBAN_PROVENANCE_MARK,
 };
 pub use world::{
     Coord, EditEvent, EditOperation, EventId, KnowledgeDomain, MaterialId, StampId, World,

@@ -12,12 +12,100 @@ use crate::campaign_content::{
     PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
     REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
+use crate::knowledge::{LearningEvent, QuestId, PASSING_SCORE};
+use crate::mastery::{MasteryGraph, MasteryNodeId, MasteryState, INSTITUTIONAL_REASONED_AUTHORITY};
 use crate::world::Coord;
 
 pub const MAX_CAMPAIGN_EVENTS: usize = 64;
 pub const MAX_CAMPAIGN_ACTOR_BYTES: usize = 64;
 pub const CAMPAIGN_INTERACTION_RADIUS: i32 = 1;
 pub const PUBLIC_KEY_LAB_COORD: Coord = Coord::new(36, 16);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum CampaignKnowledgeReceiptId {
+    InstitutionalReasoning = 1,
+}
+
+fn validate_act_two_knowledge_receipt(
+    state: &CampaignState,
+    receipt: CampaignKnowledgeReceipt,
+    learning_events: &[LearningEvent],
+) -> Result<(), CampaignError> {
+    if receipt.id != CampaignKnowledgeReceiptId::InstitutionalReasoning
+        || receipt.mastery_node != INSTITUTIONAL_REASONED_AUTHORITY
+    {
+        return Err(CampaignError::LearningReceipt(
+            "institutional receipt semantic identity or mastery capability is mismatched",
+        ));
+    }
+    if receipt.learning_event_sequence == 0
+        || state
+            .knowledge_gate_learning_sequence
+            .is_none_or(|cursor| receipt.learning_event_sequence <= cursor)
+    {
+        return Err(CampaignError::LearningReceipt(
+            "institutional receipt cursor is stale relative to the Act-I knowledge receipt",
+        ));
+    }
+    let final_index = learning_events
+        .iter()
+        .position(|event| event.event_sequence == receipt.learning_event_sequence)
+        .ok_or(CampaignError::LearningReceipt(
+            "institutional receipt cursor is not present in canonical learning history",
+        ))?;
+    let prefix = &learning_events[..=final_index];
+    let final_event = &prefix[final_index];
+    if final_event.quest != QuestId::InstitutionalReasoning
+        || final_event.stage_index != 3
+        || final_event.score < PASSING_SCORE
+        || !final_event.advanced
+        || !final_event.quest_completed
+    {
+        return Err(CampaignError::LearningReceipt(
+            "institutional receipt must point exactly at the completed final reasoning stage",
+        ));
+    }
+    for prerequisite in [QuestId::RsaWorkshop, QuestId::ElGamalRelay] {
+        if !prefix
+            .iter()
+            .any(|event| event.quest == prerequisite && event.advanced && event.quest_completed)
+        {
+            return Err(CampaignError::LearningReceipt(
+                "institutional receipt is missing the completed RSA/ElGamal foundation",
+            ));
+        }
+    }
+    let graph = MasteryGraph::canonical()
+        .map_err(|_| CampaignError::LearningReceipt("canonical mastery graph validation failed"))?;
+    let mastery = MasteryState::replay(&graph, MasteryState::canonical_domain_genesis, prefix)
+        .map_err(|_| {
+            CampaignError::LearningReceipt(
+                "institutional receipt learning history does not replay exactly into mastery",
+            )
+        })?;
+    if !mastery.node_mastered(&graph, receipt.mastery_node) {
+        return Err(CampaignError::LearningReceipt(
+            "institutional receipt mastery capability is not proven at its learning cursor",
+        ));
+    }
+    Ok(())
+}
+
+impl CampaignKnowledgeReceiptId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::InstitutionalReasoning => "receipt.act2-institutional-reasoning",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CampaignKnowledgeReceipt {
+    pub id: CampaignKnowledgeReceiptId,
+    pub learning_event_sequence: u64,
+    pub mastery_node: MasteryNodeId,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
@@ -362,6 +450,7 @@ pub enum CampaignObjectiveId {
     TidegateDisputeComplete,
     ResolveBreakwaterReview,
     BreakwaterReviewComplete,
+    LaterActTwoBranchReady,
 }
 
 impl CampaignObjectiveId {
@@ -384,6 +473,7 @@ impl CampaignObjectiveId {
             Self::TidegateDisputeComplete => "act2.tidegate-dispute-complete",
             Self::ResolveBreakwaterReview => "act2.resolve-breakwater-review",
             Self::BreakwaterReviewComplete => "act2.breakwater-review-complete",
+            Self::LaterActTwoBranchReady => "act2.later-branch-prerequisite-ready",
         }
     }
 }
@@ -451,6 +541,9 @@ pub enum CampaignEventKind {
     ActTwoReviewCommitted {
         choice: ActTwoReviewChoiceId,
     },
+    ActTwoKnowledgeReceiptRecorded {
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -474,6 +567,7 @@ pub struct CampaignState {
     act_two_entered: bool,
     act_two_alignment: Option<ActTwoAlignmentId>,
     act_two_review: Option<ActTwoReviewChoiceId>,
+    act_two_knowledge_receipt: Option<CampaignKnowledgeReceipt>,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -542,6 +636,7 @@ impl CampaignState {
             act_two_entered: false,
             act_two_alignment: None,
             act_two_review: None,
+            act_two_knowledge_receipt: None,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -637,6 +732,10 @@ impl CampaignState {
         self.act_two_review
     }
 
+    pub const fn act_two_knowledge_receipt(&self) -> Option<CampaignKnowledgeReceipt> {
+        self.act_two_knowledge_receipt
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -681,6 +780,9 @@ impl CampaignState {
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
             }
+            if self.act_two_knowledge_receipt.is_some() {
+                return CampaignObjectiveId::LaterActTwoBranchReady;
+            }
             return CampaignObjectiveId::BreakwaterReviewComplete;
         }
         if !self.mira_met {
@@ -713,6 +815,12 @@ impl CampaignState {
             CampaignObjectiveId::ActOneComplete => " | next=talk npc.rafi-soren at 32,11",
             CampaignObjectiveId::TidegateDisputeComplete => " | next=talk npc.mara-keene at 24,14",
             CampaignObjectiveId::ResolveBreakwaterReview => " | next=mandate breakwater audit|exit",
+            CampaignObjectiveId::BreakwaterReviewComplete => {
+                " | next=complete quest institutional at Public Key Lab; later Act-II branch requires its canonical receipt"
+            }
+            CampaignObjectiveId::LaterActTwoBranchReady => {
+                " | next=later Act-II branch (not implemented); institutional receipt prerequisite=ready"
+            }
             _ => "",
         };
         let phase_three = self
@@ -723,8 +831,12 @@ impl CampaignState {
             .act_two_review
             .map(ActTwoReviewChoiceId::key)
             .unwrap_or("none");
+        let institutional_receipt = self
+            .act_two_knowledge_receipt
+            .map(|receipt| receipt.id.key())
+            .unwrap_or("none");
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -740,6 +852,7 @@ impl CampaignState {
             self.phase_three_exception_ticks,
             self.act_two_entered,
             breakwater,
+            institutional_receipt,
             next,
         )
     }
@@ -1265,6 +1378,32 @@ impl CampaignState {
         )
     }
 
+    pub fn record_act_two_knowledge_receipt(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        learning_events: &[LearningEvent],
+    ) -> Result<CampaignKnowledgeReceipt, CampaignError> {
+        let final_event = learning_events
+            .last()
+            .ok_or(CampaignError::LearningReceipt(
+                "institutional receipt requires retained canonical learning provenance",
+            ))?;
+        let receipt = CampaignKnowledgeReceipt {
+            id: CampaignKnowledgeReceiptId::InstitutionalReasoning,
+            learning_event_sequence: final_event.event_sequence,
+            mastery_node: INSTITUTIONAL_REASONED_AUTHORITY,
+        };
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoKnowledgeReceiptRecorded { receipt },
+        };
+        self.apply_event_with_learning(&event, learning_events)?;
+        Ok(receipt)
+    }
+
     pub fn replay(events: &[CampaignEvent]) -> Result<Self, CampaignError> {
         let mut state = Self::starter();
         for event in events {
@@ -1273,7 +1412,34 @@ impl CampaignState {
         Ok(state)
     }
 
+    pub fn replay_with_learning(
+        events: &[CampaignEvent],
+        learning_events: &[LearningEvent],
+    ) -> Result<Self, CampaignError> {
+        let mut state = Self::starter();
+        for event in events {
+            state.apply_event_with_learning(event, learning_events)?;
+        }
+        Ok(state)
+    }
+
     pub fn apply_event(&mut self, event: &CampaignEvent) -> Result<(), CampaignError> {
+        self.apply_event_with_learning_authority(event, None)
+    }
+
+    pub fn apply_event_with_learning(
+        &mut self,
+        event: &CampaignEvent,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        self.apply_event_with_learning_authority(event, Some(learning_events))
+    }
+
+    fn apply_event_with_learning_authority(
+        &mut self,
+        event: &CampaignEvent,
+        learning_events: Option<&[LearningEvent]>,
+    ) -> Result<(), CampaignError> {
         validate_actor(&event.actor)?;
         let expected = self.last_event_sequence.saturating_add(1);
         if event.event_sequence != expected {
@@ -1648,6 +1814,19 @@ impl CampaignState {
                     apply_signed_u16(institutional_standing.trust_basis_points, 300, 10_000);
                 next.act_two_review = Some(choice);
             }
+            CampaignEventKind::ActTwoKnowledgeReceiptRecorded { receipt } => {
+                if next.act_two_review.is_none() || next.act_two_knowledge_receipt.is_some() {
+                    return Err(CampaignError::State(
+                        "complete Breakwater review before recording exactly one institutional learning receipt",
+                    ));
+                }
+                ensure_point_radius(event.actor_coord, PUBLIC_KEY_LAB_COORD, "Public Key Lab")?;
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "campaign replay requires canonical learning authority for institutional receipts",
+                ))?;
+                validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
+                next.act_two_knowledge_receipt = Some(receipt);
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -1782,6 +1961,7 @@ pub enum CampaignError {
         needed: u8,
         available: u8,
     },
+    LearningReceipt(&'static str),
     State(&'static str),
     UnknownContract,
     UnknownArgument,
@@ -1844,6 +2024,7 @@ impl fmt::Display for CampaignError {
                 "{} capacity cost {needed} exceeds available {available}; the material bargain cannot be symbolic",
                 faction.key(),
             ),
+            Self::LearningReceipt(message) => write!(f, "learning receipt rejected: {message}"),
             Self::State(message) => write!(f, "{message}"),
             Self::UnknownContract => write!(f, "unknown campaign contract"),
             Self::UnknownArgument => write!(f, "unknown campaign argument"),

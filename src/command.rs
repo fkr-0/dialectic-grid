@@ -151,7 +151,7 @@ pub fn parse(input: &str) -> Result<Command, String> {
         "focus" | "study" => {
             let key = parts
                 .get(1)
-                .ok_or_else(|| "usage: focus <pubkey|rsa|elgamal>".to_string())?;
+                .ok_or_else(|| "usage: focus <pubkey|rsa|elgamal|institutional>".to_string())?;
             KnowledgeTopic::from_key(key)
                 .map(Command::Focus)
                 .ok_or_else(|| format!("unknown knowledge topic '{key}'"))
@@ -160,7 +160,7 @@ pub fn parse(input: &str) -> Result<Command, String> {
         "quest" => {
             let key = parts
                 .get(1)
-                .ok_or_else(|| "usage: quest <rsa|elgamal|synthesis>".to_string())?;
+                .ok_or_else(|| "usage: quest <rsa|elgamal|synthesis|institutional>".to_string())?;
             QuestId::from_key(key)
                 .map(Command::StartQuest)
                 .ok_or_else(|| format!("unknown quest '{key}'"))
@@ -451,6 +451,10 @@ mod tests {
         assert_eq!(
             parse("quest synthesis").unwrap(),
             Command::StartQuest(QuestId::PublicKeySynthesis)
+        );
+        assert_eq!(
+            parse("quest institutional").unwrap(),
+            Command::StartQuest(QuestId::InstitutionalReasoning)
         );
         assert_eq!(parse("review").unwrap(), Command::Review);
         assert_eq!(parse("interact").unwrap(), Command::Interact);

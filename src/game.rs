@@ -20,7 +20,9 @@ use crate::knowledge::{
     QuestAttempt, QuestId, ReviewSchedule,
 };
 use crate::mastery::{
-    MasteryGraph, MasteryNodeId, MasteryState, SYNTH_CONTEXTUAL_TRUST, SYNTH_VERIFIABLE_PUBLICATION,
+    MasteryGraph, MasteryNodeId, MasteryState, INSTITUTIONAL_REASONED_AUTHORITY,
+    PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST, SYNTH_CONTEXTUAL_TRUST,
+    SYNTH_VERIFIABLE_PUBLICATION,
 };
 use crate::world::{Coord, EditEvent, EditOperation, KnowledgeDomain, MaterialId, StampId, World};
 
@@ -582,14 +584,43 @@ impl Game {
 
     fn campaign_summary(&self) -> String {
         let base = self.campaign.summary();
-        if self.campaign.current_objective() != CampaignObjectiveId::CompleteKnowledgeCircuit {
-            return base;
-        }
-        let missing = self.campaign_knowledge_missing();
-        if missing.is_empty() {
-            format!("{base} | crypto-gate=ready; talk jun at 36,16")
-        } else {
-            format!("{base} | crypto-gate missing=[{}]", missing.join(","))
+        match self.campaign.current_objective() {
+            CampaignObjectiveId::CompleteKnowledgeCircuit => {
+                let missing = self.campaign_knowledge_missing();
+                if missing.is_empty() {
+                    format!("{base} | crypto-gate=ready; talk jun at 36,16")
+                } else {
+                    format!("{base} | crypto-gate missing=[{}]", missing.join(","))
+                }
+            }
+            CampaignObjectiveId::BreakwaterReviewComplete => {
+                let missing = self.institutional_learning_missing();
+                if missing.is_empty() {
+                    format!(
+                        "{base} | later-branch-prerequisite=missing:{}; institutional-learning=ready at K",
+                        crate::campaign::CampaignKnowledgeReceiptId::InstitutionalReasoning.key()
+                    )
+                } else {
+                    format!(
+                        "{base} | later-branch-prerequisite=missing:{}; institutional-learning missing=[{}]",
+                        crate::campaign::CampaignKnowledgeReceiptId::InstitutionalReasoning.key(),
+                        missing.join(",")
+                    )
+                }
+            }
+            CampaignObjectiveId::LaterActTwoBranchReady => {
+                let receipt = self
+                    .campaign
+                    .act_two_knowledge_receipt()
+                    .expect("ready objective carries institutional receipt");
+                format!(
+                    "{base} | later-branch-prerequisite=ready:{} learning-cursor={} mastery-node={}",
+                    receipt.id.key(),
+                    receipt.learning_event_sequence,
+                    receipt.mastery_node.0,
+                )
+            }
+            _ => base,
         }
     }
 
@@ -786,6 +817,28 @@ impl Game {
                 }
             })
             .collect()
+    }
+
+    fn institutional_learning_missing(&self) -> Vec<String> {
+        let graph = MasteryGraph::canonical().expect("canonical mastery graph is valid");
+        let mut missing = Vec::new();
+        for quest in [QuestId::RsaWorkshop, QuestId::ElGamalRelay] {
+            if !self.player.crypto_quests.progress(quest).completed() {
+                missing.push(quest.key().to_string());
+            }
+        }
+        for node in [PKC_IDENTITY_TRUST, PKC_AUTHENTICATED_EXCHANGE] {
+            if !self.mastery.node_mastered(&graph, node) {
+                missing.push(
+                    graph
+                        .node(node)
+                        .expect("canonical institutional prerequisite exists")
+                        .key
+                        .to_string(),
+                );
+            }
+        }
+        missing
     }
 
     fn inspect_voluntary_contract(&mut self, contract: ActOneContractId) {
@@ -994,6 +1047,24 @@ impl Game {
             );
             return;
         }
+        if quest == QuestId::InstitutionalReasoning {
+            if self.campaign.act_two_review().is_none() {
+                self.status = "STORY LOCK: institutional reasoning unlocks only after Breakwater ordinary review; no campaign-local quiz shortcut exists.".into();
+                return;
+            }
+            if self.campaign.act_two_knowledge_receipt().is_some() {
+                self.status = "QUEST COMPLETE: the institutional reasoning receipt is already authoritative for the later Act-II prerequisite.".into();
+                return;
+            }
+            let missing = self.institutional_learning_missing();
+            if !missing.is_empty() {
+                self.status = format!(
+                    "MASTERY LOCK: institutional reasoning requires canonical RSA+ElGamal completion and PKC identity/exchange mastery; missing=[{}]",
+                    missing.join(",")
+                );
+                return;
+            }
+        }
         self.player.topic_focus = quest.topic();
         match self.player.crypto_quests.activate(quest) {
             Some(stage) => {
@@ -1078,6 +1149,27 @@ impl Game {
             self.learning_events.remove(0);
         }
 
+        let receipt_status = if attempt.quest == QuestId::InstitutionalReasoning
+            && attempt.completed_now
+            && self.campaign.act_two_knowledge_receipt().is_none()
+        {
+            match self.campaign.record_act_two_knowledge_receipt(
+                &self.player.id,
+                self.player.pos,
+                &self.learning_events,
+            ) {
+                Ok(receipt) => format!(
+                    " // CAMPAIGN RECEIPT: {} learning-cursor={} mastery={} later-branch-prerequisite=ready",
+                    receipt.id.key(),
+                    receipt.learning_event_sequence,
+                    INSTITUTIONAL_REASONED_AUTHORITY.0,
+                ),
+                Err(error) => format!(" // CAMPAIGN RECEIPT REJECTED: {error}"),
+            }
+        } else {
+            String::new()
+        };
+
         let progression = format!(
             "score={} confidence={} mastery={:.1}% xp+{} insight+{} parts+{} trust+{} rep+{}",
             attempt.score,
@@ -1091,9 +1183,8 @@ impl Game {
         );
         self.status = if attempt.completed_now {
             format!(
-                "QUEST CLEAR: {} // {} // crypto build unlocks follow mastery; trust-sigil resource awarded",
-                attempt.quest.label(),
-                progression
+                "QUEST CLEAR: {} // {} // crypto build unlocks follow mastery; trust-sigil resource awarded{}",
+                attempt.quest.label(), progression, receipt_status
             )
         } else if attempt.advanced {
             let next = attempt
@@ -1460,7 +1551,7 @@ fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
 }
 
 pub const fn help_text() -> &'static str {
-    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal> | quests | quest <rsa|elgamal|synthesis> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
 }
 
 fn mastery_keys(graph: &MasteryGraph, ids: &[MasteryNodeId]) -> Vec<&'static str> {

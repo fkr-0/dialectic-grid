@@ -213,7 +213,7 @@ fn full_public_terminal_mastery_world_and_federation_e2e() {
         "INTERACTION DELTA: #1 keeper.switchboard waiting=>authorized synthesis=synth.verifiable-publication",
         "INTERACTION DELTA: #2 console.provenance-relay dormant=>prepared synthesis=none",
         "INTERACTION DELTA: #3 console.provenance-relay prepared=>attested synthesis=synth.contextual-trust",
-        "MASTERY GRAPH: nodes=7 edges=5",
+        "MASTERY GRAPH: nodes=8 edges=7",
         "pkc.identity-trust=complete",
         "pkc.authenticated-exchange=complete",
         "trust-marks=0",
@@ -286,7 +286,7 @@ fn full_public_terminal_mastery_world_and_federation_e2e() {
     let request = target.snapshot_request(SOURCE).unwrap();
     let snapshot = source.capture_snapshot(request, &journal).unwrap();
     let snapshot_bytes = snapshot.encode().unwrap().len();
-    assert_eq!(snapshot_bytes, 2703);
+    assert_eq!(snapshot_bytes, 2716);
     let chunks = snapshot.chunks().unwrap();
     assert_eq!(chunks.len(), 3);
 
@@ -340,7 +340,7 @@ fn full_public_terminal_mastery_world_and_federation_e2e() {
     assert_eq!(target.receiver().state, source.receiver().state);
 
     let counters = source_endpoint.counters();
-    assert_eq!(counters.snapshot_chunk_bytes_sent, 2859);
+    assert_eq!(counters.snapshot_chunk_bytes_sent, 2872);
     assert_eq!(counters.semantic_event_bytes_sent, 99);
     assert_eq!(counters.rendered_frame_bytes_sent, 0);
     println!(

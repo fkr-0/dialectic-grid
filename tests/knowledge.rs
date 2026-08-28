@@ -1,7 +1,7 @@
 use dialectic_grid::command::{parse, Command};
 use dialectic_grid::{
-    curriculum_summary, Game, KnowledgeDomain, KnowledgeTopic, MaterialId, QuestId, ReviewSchedule,
-    ReviewScheduleError, StampId, REVIEW_CARD_LIMIT,
+    curriculum_summary, quest_stage, Game, KnowledgeDomain, KnowledgeTopic, MaterialId, QuestId,
+    ReviewSchedule, ReviewScheduleError, StampId, REVIEW_CARD_LIMIT,
 };
 
 fn move_to_key_exchange_lab(game: &mut Game) {
@@ -102,6 +102,34 @@ fn curriculum_covers_public_key_reasoning_not_attack_tooling() {
     assert!(game.status.contains("public-key-crypto"));
     assert!(game.status.contains("rsa"));
     assert!(game.status.contains("elgamal"));
+    assert!(game.status.contains("institutional-reasoning"));
+}
+
+#[test]
+fn institutional_reasoning_scores_defensible_concepts_without_requiring_philosopher_names() {
+    let stage = quest_stage(QuestId::InstitutionalReasoning, 0).unwrap();
+    assert_eq!(
+        stage.score(
+            "authenticated provenance binds identity, but legitimacy and entitlement are separate questions"
+        ),
+        100
+    );
+    assert_eq!(
+        stage.score("authenticated identity is not automatically legitimate"),
+        75
+    );
+    assert_eq!(
+        stage.score("Schmitt Marx Sartre Camus Rand"),
+        0,
+        "philosopher-name recall is not the scoring authority"
+    );
+
+    for index in 0..4 {
+        let stage = quest_stage(QuestId::InstitutionalReasoning, index).unwrap();
+        assert!(stage.prompt.contains("INSTITUTIONAL REASONING"));
+        assert!(!stage.synthesis.is_empty());
+    }
+    assert_eq!(REVIEW_CARD_LIMIT, 16);
 }
 
 #[test]

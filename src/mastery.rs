@@ -17,6 +17,7 @@ pub const PKC_AUTHENTICATED_EXCHANGE: MasteryNodeId = MasteryNodeId(2);
 pub const CODING_REPRODUCIBLE_BUILDS: MasteryNodeId = MasteryNodeId(3);
 pub const URBAN_PROVENANCE_MARK: MasteryNodeId = MasteryNodeId(4);
 pub const RAP_CONTEXT_AND_CITATION: MasteryNodeId = MasteryNodeId(5);
+pub const INSTITUTIONAL_REASONED_AUTHORITY: MasteryNodeId = MasteryNodeId(6);
 pub const SYNTH_VERIFIABLE_PUBLICATION: MasteryNodeId = MasteryNodeId(100);
 pub const SYNTH_CONTEXTUAL_TRUST: MasteryNodeId = MasteryNodeId(101);
 
@@ -74,6 +75,21 @@ impl MasteryGraph {
                 },
                 mastery_threshold: 6_000,
                 prerequisites: vec![],
+            },
+            MasteryNodeDef {
+                id: INSTITUTIONAL_REASONED_AUTHORITY,
+                key: "institutional.reasoned-authority",
+                label: "Reasoned institutional authority",
+                domain: Some(KnowledgeDomain::Absurdism),
+                source: EvidenceSource::LearningStage {
+                    quest: QuestId::InstitutionalReasoning,
+                    stage_index: 3,
+                },
+                mastery_threshold: 6_000,
+                prerequisites: vec![
+                    MasteryPrerequisite::new(PKC_IDENTITY_TRUST, 6_000),
+                    MasteryPrerequisite::new(PKC_AUTHENTICATED_EXCHANGE, 6_000),
+                ],
             },
             MasteryNodeDef {
                 id: PKC_AUTHENTICATED_EXCHANGE,
@@ -393,7 +409,10 @@ impl MasteryState {
         };
         match definition.source {
             EvidenceSource::Synthesis => progress.synthesis_completed,
-            _ => progress.evidence_basis_points >= definition.mastery_threshold,
+            _ => {
+                progress.evidence_basis_points >= definition.mastery_threshold
+                    && self.prerequisites_satisfied(graph, id)
+            }
         }
     }
 

@@ -1718,6 +1718,7 @@ fn quest_tag(quest: QuestId) -> u8 {
         QuestId::RsaWorkshop => 0,
         QuestId::ElGamalRelay => 1,
         QuestId::PublicKeySynthesis => 2,
+        QuestId::InstitutionalReasoning => 3,
     }
 }
 
@@ -1726,6 +1727,7 @@ fn decode_quest_tag(tag: u8) -> Result<QuestId, SnapshotError> {
         0 => Ok(QuestId::RsaWorkshop),
         1 => Ok(QuestId::ElGamalRelay),
         2 => Ok(QuestId::PublicKeySynthesis),
+        3 => Ok(QuestId::InstitutionalReasoning),
         _ => Err(SnapshotError::Malformed("invalid review quest tag")),
     }
 }

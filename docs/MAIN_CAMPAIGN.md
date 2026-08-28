@@ -1,6 +1,6 @@
 # Main campaign architecture
 
-Status: Phase 3 playable post-Act-I Tidegate dispute implemented. Phase 1 and Phase 2 remain stable compatibility boundaries; Phase 3 enters only after an already-committed Act-I branch and never rewrites that branch's events, faction effects, reward, or unlock.
+Status: Act-II Phase 5 institutional mastery + durable campaign knowledge receipt implemented. Phases 1–4 remain stable compatibility boundaries; Phase 5 unlocks only after the already-qualified Breakwater ordinary review and does not rewrite earlier campaign, learning, faction, reward, or federation authority.
 
 ## Premise
 
@@ -47,6 +47,11 @@ CampaignState
 │   ├── relief_capacity
 │   ├── collective_action_window
 │   └── temporary_exception_ticks
+├── Breakwater entry + ordinary-review mandate
+├── optional Act-II institutional knowledge receipt
+│   ├── stable receipt ID
+│   ├── authoritative learning-event cursor
+│   └── stable mastery capability ID
 ├── last_event_sequence
 └── bounded CampaignEvent log (max 64)
     ├── ContractInspected
@@ -62,10 +67,13 @@ CampaignState
     ├── BranchCommitted
     ├── PostActOneEntered
     ├── PostActOneScopeResolved
-    └── PostActOneResolutionCommitted
+    ├── PostActOneResolutionCommitted
+    ├── ActTwoEntered
+    ├── ActTwoReviewCommitted
+    └── ActTwoKnowledgeReceiptRecorded
 ```
 
-Every authoritative Phase 1 transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs the exact campaign projection from a fresh state. Duplicate, out-of-order, off-site, malformed-actor, and invalid-transition events fail closed without partial mutation.
+Every authoritative Phase 1 transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5 histories that contain an external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, and mismatched-provenance events fail closed without partial mutation.
 
 Campaign events are **not yet a DGF1 federation tag**. Phase 1 deliberately avoids changing the already-qualified world/learning/governance/interaction tags or schema-2 snapshot authority. A later persistence/federation phase must first determine whether campaign progress can be canonically derived from existing semantic events or justifies a compact new domain. Until then, the campaign event log is local replay authority only.
 
@@ -231,7 +239,69 @@ The larger response is alignment-sensitive, but there is still no hidden global 
 
 Phase 4 does **not** invent a campaign DGF1 kind tag. DGF1 still owns only its previously qualified semantic domains. The shared actor-size/journal bounds are checked as readiness evidence; actual campaign federation remains a distinct versioned phase rather than an implicit transport change.
 
-## Campaign commands through Phase 4
+## Act II Phase 5 — institutional reasoning mastery + knowledge receipt
+
+Phase 5 adds no site, faction settlement, campaign-local quiz score, or campaign DGF1 kind. After Breakwater ordinary review, the existing Public Key Lab unlocks `quest institutional`. The challenge remains inside the canonical learning pipeline: `CryptoQuestState` produces normal `LearningEvent`s, `ReviewSchedule` keeps retry/review authority, and the canonical `MasteryState` derives capability evidence from those events.
+
+The four-stage challenge uses philosophical traditions as conceptual tensions rather than historical endorsements or costume NPCs:
+
+| Stage | Required reasoning distinction | Conceptual tension |
+|---|---|---|
+| authenticated record vs entitlement | provenance/identity binding does not itself prove institutional legitimacy or eligibility | Schmitt helps frame the problem of decision/authority without making a signature a normative entitlement |
+| formal assent vs materially uncoerced consent | signed assent, voluntariness, material bargaining conditions, and meaningful refusal/exit remain separate questions | Marx foregrounds material power; Rand foregrounds voluntary exchange; the scoring authority requires the distinction, not a philosopher name |
+| emergency necessity vs permanent authority | real necessity may justify a bounded temporary measure without establishing unlimited permanent power | Schmitt's exception problem is treated as diagnosis rather than endorsement; Camus supplies a contrasting emphasis on limits/common measure |
+| situated responsibility under constraint | constraint does not disappear, yet situated agency still bears responsibility and can incur limits/solidarity obligations | Sartre's situated freedom and Camus's solidarity/limits are used as tensions, not as fictional policy prescriptions |
+
+Answers are concept-group scored. Partial answers receive partial credit and remain retryable under the same confidence/mastery/review mechanics as the existing RSA/ElGamal sequence. Merely naming `Schmitt Marx Sartre Camus Rand` scores zero: historical-name recall is deliberately not the mastery authority.
+
+### Canonical mastery progression
+
+The canonical mastery graph grows additively from **7 nodes / 5 edges** to **8 nodes / 7 edges**, still below `MAX_MASTERY_NODES=16` and `MAX_MASTERY_EDGES=32`. Every pre-existing node ID and meaning is unchanged. The new stable node is:
+
+```text
+MasteryNodeId(6)
+key: institutional.reasoned-authority
+source: quest institutional, final stage
+threshold: 6000 bp
+prerequisites:
+  - pkc.identity-trust >= 6000 bp
+  - pkc.authenticated-exchange >= 6000 bp
+```
+
+RSA and ElGamal therefore remain real prerequisites rather than flavor text. The new capability is replay-derived from canonical `LearningEvent`s; no campaign field can manufacture its mastery.
+
+Adding a fourth four-stage quest also raises the canonical bounded review-card ceiling from 12 to **16**. The shape is still deterministic: one card per `(quest, stage)` and all previous review semantics remain unchanged.
+
+### Durable receipt and later-branch prerequisite
+
+On successful final-stage mastery, campaign authority appends exactly one typed `ActTwoKnowledgeReceiptRecorded` event. Its payload is intentionally narrow:
+
+```text
+receipt.act2-institutional-reasoning
+  learning_event_sequence: u64
+  mastery_node: MasteryNodeId(6)
+```
+
+The campaign does **not** copy full learning state. Receipt admission validates the exact canonical learning prefix at the claimed cursor, requires completed RSA and ElGamal foundations, requires the cursor to point to the passing/completing final institutional stage, replays canonical mastery, and requires `institutional.reasoned-authority` to be mastered at that cursor. The cursor must also be newer than the earlier Act-I knowledge receipt.
+
+`CampaignState::replay_with_learning` is the Phase-5 exact replay seam because receipt provenance cannot be authenticated from campaign bytes alone. Plain campaign-only replay deliberately fails closed when it encounters the new receipt without canonical learning authority. Fabricated cursors, stale cursors, skipped Breakwater state, mismatched mastery IDs, duplicate receipts, sequence gaps, and missing learning authority all reject atomically without mutating campaign state.
+
+Once admitted, `current_objective()` changes from the preserved Phase-4 boundary `act2.breakwater-review-complete` to `act2.later-branch-prerequisite-ready`. The public story status exposes the stable receipt/cursor/capability so the receipt materially gates a later Act-II branch; Phase 5 intentionally does **not** implement that branch.
+
+### Federation readiness without campaign federation
+
+Federation coordination was rechecked before touching the learning codec. No live federation claim overlapped the narrow seam, and the newest federation handoff reported no wire-format changes. Phase 5 therefore extends only the existing **learning** quest tag set (`institutional = 3`) plus the existing review-card snapshot quest tag; world/governance/interaction/transport/reorder/security semantics are unchanged and campaign events still have no DGF1 tag.
+
+Focused measured evidence on the Phase-5 tree:
+
+- max-subject institutional DGF1 learning packet: **138 bytes**, below the strict `<4096` requirement;
+- 17-event Phase-5 learning-provenance journal: **17/256 events**, maximum packet **86 bytes**, total **1462 bytes**, exact reconnect replay;
+- institutional four-card learning snapshot fixture: **2590 bytes**, round-trips with all four review cards tagged to the institutional quest;
+- existing cross-domain cold snapshot after the extra mastery node: **2716 bytes**, **3** chunks / **2872** chunk-wire bytes, post-delta **99** bytes, rendered-frame bytes **0**.
+
+No spare capacity is interpreted as authorization for a campaign semantic kind. Campaign federation remains a later dedicated/versioned decision.
+
+## Campaign commands through Phase 5
 
 ```text
 story
@@ -253,6 +323,8 @@ compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
 factions
+quest institutional
+answer <reasoning> [confidence=N]
 ```
 
 These coexist with existing movement, mastery, public-key quests, semantic entities, governance, builder, and federation behavior. No existing public command was removed.
@@ -263,10 +335,10 @@ Phase 4 preserves the original five Phase-1 event meanings, all six Phase-2 even
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
-The campaign stores a nonzero learning-event receipt only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Campaign replay does not duplicate learning-state authority, and Phase 4 still allocates no DGF1 tag or snapshot field.
+The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 4
+## Remaining architecture/content gaps after Phase 5
 
-Act II now has a first downstream political consequence rather than only the Tidegate settlement itself. The next substantial gameplay segment should expand the RSA/ElGamal foundation with philosophically grounded mastery challenges and durable knowledge receipts that alter a later Act-II branch. It should reuse the canonical mastery graph/review authority or extend that graph explicitly; campaign code must not manufacture an independent learning score.
+Act II now has the downstream Breakwater consequence plus a canonical institutional-reasoning mastery receipt that explicitly gates later progress. The next substantial gameplay segment should consume `receipt.act2-institutional-reasoning` in one real Act-II branch segment, preserving the branch tradeoff model rather than turning the receipt into a decorative badge or a hidden ideology score.
 
-Campaign federation/snapshot authority remains deliberately deferred. A future federation-readiness segment must coordinate with `dialectic-grid-federation`, choose an explicit versioned semantic kind/snapshot projection, prove complete campaign events and knowledge receipts fit the 4096-byte DGF1 envelope, and stay within the 256-event sender journal bound. Phase 4 intentionally does not reinterpret claim absence or spare envelope capacity as permission to alter the transport contract.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 5 proves the new **learning** provenance stays inside existing DGF1 envelope/journal/snapshot authority, but a future campaign-federation segment must still coordinate with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.

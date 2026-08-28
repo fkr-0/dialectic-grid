@@ -2,9 +2,9 @@ use dialectic_grid::knowledge::{LearningEvent, QuestId};
 use dialectic_grid::{
     EvidenceSource, Game, KnowledgeDomain, MasteryGraph, MasteryGraphError, MasteryNodeDef,
     MasteryNodeId, MasteryPrerequisite, MasteryReplayError, MasteryState,
-    CODING_REPRODUCIBLE_BUILDS, MAX_MASTERY_NODES, PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST,
-    RAP_CONTEXT_AND_CITATION, SYNTH_CONTEXTUAL_TRUST, SYNTH_VERIFIABLE_PUBLICATION,
-    URBAN_PROVENANCE_MARK,
+    CODING_REPRODUCIBLE_BUILDS, INSTITUTIONAL_REASONED_AUTHORITY, MAX_MASTERY_NODES,
+    PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST, RAP_CONTEXT_AND_CITATION,
+    SYNTH_CONTEXTUAL_TRUST, SYNTH_VERIFIABLE_PUBLICATION, URBAN_PROVENANCE_MARK,
 };
 
 fn learning(sequence: u64, stage: u8, score: u8, before: u16, after: u16) -> LearningEvent {
@@ -43,15 +43,16 @@ fn canonical_graph_is_cross_domain_bounded_and_topologically_deterministic() {
     let first = MasteryGraph::canonical().unwrap();
     let second = MasteryGraph::canonical().unwrap();
     assert_eq!(first, second);
-    assert_eq!(first.len(), 7);
+    assert_eq!(first.len(), 8);
     assert!(first.len() <= MAX_MASTERY_NODES);
-    assert_eq!(first.edge_count(), 5);
+    assert_eq!(first.edge_count(), 7);
 
     let domains: Vec<_> = first.nodes().filter_map(|node| node.domain).collect();
     assert!(domains.contains(&KnowledgeDomain::PublicKeyCrypto));
     assert!(domains.contains(&KnowledgeDomain::Coding));
     assert!(domains.contains(&KnowledgeDomain::UrbanArt));
     assert!(domains.contains(&KnowledgeDomain::NinetiesRap));
+    assert!(domains.contains(&KnowledgeDomain::Absurdism));
     assert!(
         domains
             .iter()
@@ -73,6 +74,23 @@ fn canonical_graph_is_cross_domain_bounded_and_topologically_deterministic() {
                     < synthesis_position
             );
         }
+    }
+    let institutional_position = order
+        .iter()
+        .position(|id| *id == INSTITUTIONAL_REASONED_AUTHORITY)
+        .unwrap();
+    for prerequisite in &first
+        .node(INSTITUTIONAL_REASONED_AUTHORITY)
+        .unwrap()
+        .prerequisites
+    {
+        assert!(
+            order
+                .iter()
+                .position(|id| *id == prerequisite.node)
+                .unwrap()
+                < institutional_position
+        );
     }
 }
 
