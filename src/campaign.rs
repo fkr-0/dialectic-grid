@@ -5,20 +5,23 @@ use crate::campaign_content::{
     act_two_actor_definition, act_two_civic_consequence_decision, act_two_counterparty_decision,
     act_two_downstream_decision, act_two_handoff_decision, act_two_hearing_decision,
     act_two_implementation_decision, act_two_institutional_choice,
-    act_two_labor_settlement_decision, act_two_review_choice, actor_definition, branch_definition,
-    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
-    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
-    ActTwoActorId, ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
+    act_two_labor_settlement_decision, act_two_public_resource_decision, act_two_review_choice,
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
+    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
+    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
     ActTwoCivicConsequenceDecisionDef, ActTwoCivicConsequenceOperationId,
     ActTwoCounterpartyArtifactId, ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId,
     ActTwoDownstreamArtifactId, ActTwoDownstreamDecisionDef, ActTwoDownstreamOperationId,
     ActTwoHandoffDispositionId, ActTwoHandoffMechanismId, ActTwoHearingDecisionDef,
     ActTwoHearingRemedyId, ActTwoImplementationArtifactId, ActTwoImplementationDecisionDef,
     ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoLaborSettlementArtifactId,
-    ActTwoLaborSettlementDecisionDef, ActTwoLaborSettlementOperationId, ActTwoRecoveryStateId,
-    ActTwoReviewChoiceId, ActTwoServiceContinuityId, ArcUnlock, DialogueChoiceId, DialogueNodeId,
-    LocationRef, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost,
-    PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
+    ActTwoLaborSettlementDecisionDef, ActTwoLaborSettlementOperationId,
+    ActTwoPublicResourceArtifactId, ActTwoPublicResourceDecisionDef,
+    ActTwoPublicResourceOperationId, ActTwoRecoveryStateId, ActTwoReviewChoiceId,
+    ActTwoServiceContinuityId, ArcUnlock, DialogueChoiceId, DialogueNodeId, LocationRef,
+    NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost, PhaseThreeResolutionId,
+    PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
     ACT_TWO_ACCOUNTABILITY_HEARING, ACT_TWO_ACCOUNTABILITY_HEARING_ID, ACT_TWO_ACTORS,
     ACT_TWO_CIVIC_CONSEQUENCE_CASE, ACT_TWO_CIVIC_CONSEQUENCE_CASE_ID,
     ACT_TWO_COUNTERPARTY_RELIANCE_CASE, ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
@@ -26,7 +29,8 @@ use crate::campaign_content::{
     ACT_TWO_DOWNSTREAM_OBLIGATION_CASE, ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
     ACT_TWO_IMPLEMENTATION_DAY_CASE, ACT_TWO_IMPLEMENTATION_DAY_CASE_ID,
     ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
-    ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
+    ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_PUBLIC_RESOURCE_CASE,
+    ACT_TWO_PUBLIC_RESOURCE_CASE_ID, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
     PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
     REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
@@ -240,6 +244,223 @@ fn validate_act_two_labor_settlement_resources(
         ));
     }
     Ok(())
+}
+
+fn validate_act_two_public_resource_resources(
+    recorded_choice: ActTwoInstitutionalChoiceId,
+    recorded_aftermath: ActTwoAftermathServiceId,
+    labor_artifact: ActTwoLaborSettlementArtifactId,
+    labor_duty_completed: bool,
+    decision: &ActTwoPublicResourceDecisionDef,
+    emergency_authority_ticks: u8,
+    review_capacity: u8,
+) -> Result<(), CampaignError> {
+    if decision.source_labor_artifact != labor_artifact {
+        return Err(CampaignError::State(
+            "Breakwater public-resource operation does not match the authoritative Phase-13 local labor artifact",
+        ));
+    }
+    if recorded_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+        && emergency_authority_ticks != 0
+    {
+        return Err(CampaignError::State(
+            "reciprocal-provider public-resource accountability cannot manufacture emergency entitlement",
+        ));
+    }
+    if emergency_authority_ticks != 0 {
+        return Err(CampaignError::State(
+            "Phase-14 Breakwater public-resource consequence requires emergency authority to remain zero",
+        ));
+    }
+    if decision.allocation_completed {
+        if !labor_duty_completed {
+            return Err(CampaignError::State(
+                "a Phase-13 load observation cannot silently become a downstream public-resource allocation",
+            ));
+        }
+        if decision.review_capacity_cost != 1 {
+            return Err(CampaignError::State(
+                "a Breakwater public-resource allocation must consume exactly one bounded Review Bench capacity point",
+            ));
+        }
+    } else if decision.review_capacity_cost != 0 {
+        return Err(CampaignError::State(
+            "a Breakwater queue/accountability record must not consume public review capacity",
+        ));
+    }
+    if review_capacity < decision.review_capacity_cost {
+        return Err(CampaignError::CapacityCost {
+            faction: FactionId::ReviewBench,
+            needed: decision.review_capacity_cost,
+            available: review_capacity,
+        });
+    }
+    if decision.adds_service_fulfillment {
+        return Err(CampaignError::State(
+            "Phase-14 public-resource accountability cannot add service fulfillment beyond the authoritative Phase-13 result",
+        ));
+    }
+    if matches!(
+        labor_artifact,
+        ActTwoLaborSettlementArtifactId::RerouteMitigationDuty
+            | ActTwoLaborSettlementArtifactId::UnresolvedLoadObservation
+    ) && (decision.adds_service_fulfillment || decision.reactivates_service)
+    {
+        return Err(CampaignError::State(
+            "unresolved or rerouted Phase-13 load cannot become implicit fulfillment through Breakwater public-resource allocation",
+        ));
+    }
+    if matches!(
+        labor_artifact,
+        ActTwoLaborSettlementArtifactId::NonServiceRecordDuty
+            | ActTwoLaborSettlementArtifactId::NonServiceLoadObservation
+            | ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation
+    ) && (decision.adds_service_fulfillment || decision.reactivates_service)
+    {
+        return Err(CampaignError::State(
+            "Phase-13 non-service or closure load cannot reactivate service through Breakwater public-resource accountability",
+        ));
+    }
+    if matches!(
+        recorded_aftermath,
+        ActTwoAftermathServiceId::PausedWithRecovery
+            | ActTwoAftermathServiceId::ClosedWithRecovery
+            | ActTwoAftermathServiceId::DurableClosure
+    ) && decision.reactivates_service
+    {
+        return Err(CampaignError::State(
+            "paused or closed Relay-17 service cannot be reactivated by Breakwater public-resource accountability",
+        ));
+    }
+    if labor_artifact == ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation
+        && decision.allocation_completed
+    {
+        return Err(CampaignError::State(
+            "durable closure permits a public queue record only; no downstream allocation may reopen it",
+        ));
+    }
+    if !decision.accountability_observed {
+        return Err(CampaignError::State(
+            "Phase-14 Breakwater consequence must leave an explicit public accountability observation",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActTwoPhase13AuthorityInput {
+    institutional_choice: ActTwoInstitutionalChoiceId,
+    handoff_disposition: ActTwoHandoffDispositionId,
+    handoff_mechanism: ActTwoHandoffMechanismId,
+    historical_service_state: ActTwoServiceContinuityId,
+    hearing_remedy: ActTwoHearingRemedyId,
+    aftermath_service_state: ActTwoAftermathServiceId,
+    recovery_state: ActTwoRecoveryStateId,
+    implementation_operation: ActTwoImplementationOperationId,
+    implementation_artifact: ActTwoImplementationArtifactId,
+    counterparty_response: ActTwoCounterpartyResponseId,
+    counterparty_artifact: ActTwoCounterpartyArtifactId,
+    downstream_operation: ActTwoDownstreamOperationId,
+    downstream_artifact: ActTwoDownstreamArtifactId,
+    civic_operation: ActTwoCivicConsequenceOperationId,
+    civic_artifact: ActTwoCivicConsequenceArtifactId,
+    labor_operation: ActTwoLaborSettlementOperationId,
+    labor_artifact: ActTwoLaborSettlementArtifactId,
+    labor_duty_completed: bool,
+    unresolved_load_observed: bool,
+    receipt: CampaignKnowledgeReceipt,
+}
+
+fn validate_act_two_phase13_authority(
+    state: &CampaignState,
+    input: ActTwoPhase13AuthorityInput,
+    learning_events: &[LearningEvent],
+) -> Result<(), CampaignError> {
+    let recorded = state.phase13_authority_input()?;
+    if input != recorded {
+        return Err(CampaignError::State(
+            "Breakwater public-resource input does not exactly match the authoritative Phase-6/7/8/9/10/11/12/13 tuple, artifacts, and labor state",
+        ));
+    }
+
+    let handoff = act_two_handoff_decision(input.institutional_choice, input.handoff_disposition);
+    if handoff.mechanism != input.handoff_mechanism
+        || handoff.service_state != input.historical_service_state
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-7 mechanism/service state is inconsistent at Breakwater public-resource accountability",
+        ));
+    }
+    let hearing = act_two_hearing_decision(input.historical_service_state, input.hearing_remedy);
+    if hearing.aftermath_service_state != input.aftermath_service_state
+        || hearing.recovery_state != input.recovery_state
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-8 aftermath/recovery state is inconsistent at Breakwater public-resource accountability",
+        ));
+    }
+    let implementation = act_two_implementation_decision(
+        input.aftermath_service_state,
+        input.implementation_operation,
+    )
+    .ok_or(CampaignError::State(
+        "authoritative Phase-9 operation is unavailable for its retained aftermath at Breakwater public-resource accountability",
+    ))?;
+    if implementation.required_recovery_state != input.recovery_state
+        || implementation.artifact != input.implementation_artifact
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-9 operation/artifact is inconsistent at Breakwater public-resource accountability",
+        ));
+    }
+    let counterparty = act_two_counterparty_decision(
+        input.implementation_artifact,
+        input.counterparty_response,
+    )
+    .ok_or(CampaignError::State(
+        "authoritative Phase-10 response is unavailable for its retained Phase-9 artifact at Breakwater public-resource accountability",
+    ))?;
+    if counterparty.acknowledgment_artifact != input.counterparty_artifact {
+        return Err(CampaignError::State(
+            "authoritative Phase-10 response/local artifact is inconsistent at Breakwater public-resource accountability",
+        ));
+    }
+    let downstream =
+        act_two_downstream_decision(input.counterparty_artifact, input.downstream_operation).ok_or(
+            CampaignError::State(
+                "authoritative Phase-11 operation is unavailable for its retained Phase-10 artifact at Breakwater public-resource accountability",
+            ),
+        )?;
+    if downstream.local_artifact != input.downstream_artifact {
+        return Err(CampaignError::State(
+            "authoritative Phase-11 operation/local artifact is inconsistent at Breakwater public-resource accountability",
+        ));
+    }
+    let civic = act_two_civic_consequence_decision(input.downstream_artifact, input.civic_operation)
+        .ok_or(CampaignError::State(
+            "authoritative Phase-12 operation is unavailable for its retained Phase-11 artifact at Breakwater public-resource accountability",
+        ))?;
+    if civic.local_artifact != input.civic_artifact
+        || civic.nonfulfillment_or_nonservice_observed
+            != state.act_two_civic_nonfulfillment_or_nonservice_observed
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-12 operation/local artifact is inconsistent at Breakwater public-resource accountability",
+        ));
+    }
+    let labor = act_two_labor_settlement_decision(input.civic_artifact, input.labor_operation)
+        .ok_or(CampaignError::State(
+            "authoritative Phase-13 operation is unavailable for its retained Phase-12 artifact at Breakwater public-resource accountability",
+        ))?;
+    if labor.local_artifact != input.labor_artifact
+        || labor.labor_duty_completed != input.labor_duty_completed
+        || labor.unresolved_load_observed != input.unresolved_load_observed
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-13 operation/local artifact or labor-duty/load state is inconsistent at Breakwater public-resource accountability",
+        ));
+    }
+    validate_act_two_knowledge_receipt(state, input.receipt, learning_events)
 }
 
 fn validate_act_two_downstream_resources(
@@ -802,6 +1023,7 @@ pub enum CampaignObjectiveId {
     RelayDownstreamObligationComplete,
     RelayCivicSettlementComplete,
     RelayLaborSettlementComplete,
+    RelayPublicResourceComplete,
 }
 
 impl CampaignObjectiveId {
@@ -833,6 +1055,7 @@ impl CampaignObjectiveId {
             Self::RelayDownstreamObligationComplete => "act2.relay-downstream-obligation-complete",
             Self::RelayCivicSettlementComplete => "act2.relay-civic-settlement-complete",
             Self::RelayLaborSettlementComplete => "act2.relay-labor-settlement-complete",
+            Self::RelayPublicResourceComplete => "act2.relay-public-resource-complete",
         }
     }
 }
@@ -996,6 +1219,30 @@ pub enum CampaignEventKind {
         operation: ActTwoLaborSettlementOperationId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoPublicResourceConsequenceCompleted {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        counterparty_response: ActTwoCounterpartyResponseId,
+        counterparty_artifact: ActTwoCounterpartyArtifactId,
+        downstream_operation: ActTwoDownstreamOperationId,
+        downstream_artifact: ActTwoDownstreamArtifactId,
+        civic_operation: ActTwoCivicConsequenceOperationId,
+        civic_artifact: ActTwoCivicConsequenceArtifactId,
+        labor_operation: ActTwoLaborSettlementOperationId,
+        labor_artifact: ActTwoLaborSettlementArtifactId,
+        labor_duty_completed: bool,
+        unresolved_load_observed: bool,
+        civic_actor: ActTwoActorId,
+        operation: ActTwoPublicResourceOperationId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1048,6 +1295,10 @@ pub struct CampaignState {
     act_two_labor_settlement_artifact: Option<ActTwoLaborSettlementArtifactId>,
     act_two_labor_duty_completed: bool,
     act_two_unresolved_load_observed: bool,
+    act_two_public_resource_operation: Option<ActTwoPublicResourceOperationId>,
+    act_two_public_resource_artifact: Option<ActTwoPublicResourceArtifactId>,
+    act_two_public_resource_allocation_completed: bool,
+    act_two_public_accountability_observed: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -1145,6 +1396,10 @@ impl CampaignState {
             act_two_labor_settlement_artifact: None,
             act_two_labor_duty_completed: false,
             act_two_unresolved_load_observed: false,
+            act_two_public_resource_operation: None,
+            act_two_public_resource_artifact: None,
+            act_two_public_resource_allocation_completed: false,
+            act_two_public_accountability_observed: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -1366,6 +1621,105 @@ impl CampaignState {
         self.act_two_unresolved_load_observed
     }
 
+    pub const fn act_two_public_resource_operation(
+        &self,
+    ) -> Option<ActTwoPublicResourceOperationId> {
+        self.act_two_public_resource_operation
+    }
+
+    pub const fn act_two_public_resource_artifact(&self) -> Option<ActTwoPublicResourceArtifactId> {
+        self.act_two_public_resource_artifact
+    }
+
+    pub const fn act_two_public_resource_allocation_completed(&self) -> bool {
+        self.act_two_public_resource_allocation_completed
+    }
+
+    pub const fn act_two_public_accountability_observed(&self) -> bool {
+        self.act_two_public_accountability_observed
+    }
+
+    fn phase13_authority_input(&self) -> Result<ActTwoPhase13AuthorityInput, CampaignError> {
+        Ok(ActTwoPhase13AuthorityInput {
+            institutional_choice: self.act_two_institutional_choice.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-6 institutional choice",
+                ),
+            )?,
+            handoff_disposition: self.act_two_handoff_disposition.ok_or(CampaignError::State(
+                "Breakwater public-resource consequence requires the authoritative Phase-7 disposition",
+            ))?,
+            handoff_mechanism: self.act_two_handoff_mechanism.ok_or(CampaignError::State(
+                "Breakwater public-resource consequence requires the authoritative Phase-7 mechanism",
+            ))?,
+            historical_service_state: self.act_two_service_continuity.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative historical Phase-7 service state",
+                ),
+            )?,
+            hearing_remedy: self.act_two_hearing_remedy.ok_or(CampaignError::State(
+                "Breakwater public-resource consequence requires the authoritative Phase-8 hearing remedy",
+            ))?,
+            aftermath_service_state: self.act_two_aftermath_service.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-8 aftermath service",
+                ),
+            )?,
+            recovery_state: self.act_two_recovery_state.ok_or(CampaignError::State(
+                "Breakwater public-resource consequence requires the authoritative Phase-8 recovery state",
+            ))?,
+            implementation_operation: self.act_two_implementation_operation.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-9 operation",
+                ),
+            )?,
+            implementation_artifact: self.act_two_implementation_artifact.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-9 artifact",
+                ),
+            )?,
+            counterparty_response: self.act_two_counterparty_response.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-10 response",
+                ),
+            )?,
+            counterparty_artifact: self.act_two_counterparty_artifact.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-10 artifact",
+                ),
+            )?,
+            downstream_operation: self.act_two_downstream_operation.ok_or(CampaignError::State(
+                "Breakwater public-resource consequence requires the authoritative Phase-11 operation",
+            ))?,
+            downstream_artifact: self.act_two_downstream_artifact.ok_or(CampaignError::State(
+                "Breakwater public-resource consequence requires the authoritative Phase-11 artifact",
+            ))?,
+            civic_operation: self.act_two_civic_consequence_operation.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-12 operation",
+                ),
+            )?,
+            civic_artifact: self.act_two_civic_consequence_artifact.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence requires the authoritative Phase-12 artifact",
+                ),
+            )?,
+            labor_operation: self.act_two_labor_settlement_operation.ok_or(
+                CampaignError::State(
+                    "Breakwater public-resource consequence is unreachable before act2.relay-labor-settlement-complete",
+                ),
+            )?,
+            labor_artifact: self.act_two_labor_settlement_artifact.ok_or(CampaignError::State(
+                "Breakwater public-resource consequence requires the authoritative Phase-13 labor artifact",
+            ))?,
+            labor_duty_completed: self.act_two_labor_duty_completed,
+            unresolved_load_observed: self.act_two_unresolved_load_observed,
+            receipt: self.act_two_knowledge_receipt.ok_or(CampaignError::LearningReceipt(
+                "Breakwater public-resource consequence requires the canonical institutional reasoning receipt",
+            ))?,
+        })
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -1409,6 +1763,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_public_resource_operation.is_some() {
+                return CampaignObjectiveId::RelayPublicResourceComplete;
             }
             if self.act_two_labor_settlement_operation.is_some() {
                 return CampaignObjectiveId::RelayLaborSettlementComplete;
@@ -1506,7 +1863,10 @@ impl CampaignState {
             CampaignObjectiveId::RelayCivicSettlementComplete => {
                 " | next=talk npc.tamsin-vale at 32,11 then labor staff|record as available"
             }
-            CampaignObjectiveId::RelayLaborSettlementComplete => "",
+            CampaignObjectiveId::RelayLaborSettlementComplete => {
+                " | next=talk npc.mara-keene at 24,14 then public allocate|record as available"
+            }
+            CampaignObjectiveId::RelayPublicResourceComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -1631,8 +1991,23 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_fourteen = match (
+            self.act_two_public_resource_operation,
+            self.act_two_public_resource_artifact,
+        ) {
+            (Some(operation), Some(artifact)) => format!(
+                " public-resource-case={} public-resource-operation={} public-resource-artifact={} review-bench-capacity={} public-allocation-completed={} public-accountability-observed={}",
+                ACT_TWO_PUBLIC_RESOURCE_CASE_ID,
+                operation.key(),
+                artifact.key(),
+                self.faction(FactionId::ReviewBench).capacity,
+                self.act_two_public_resource_allocation_completed,
+                self.act_two_public_accountability_observed,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -1657,6 +2032,7 @@ impl CampaignState {
             phase_eleven,
             phase_twelve,
             phase_thirteen,
+            phase_fourteen,
             next,
         )
     }
@@ -2180,6 +2556,66 @@ impl CampaignState {
             self.act_two_civic_consequence_artifact?.key(),
             self.act_two_labor_settlement_artifact?.key(),
             self.phase_three_relief_capacity,
+            self.act_two_labor_duty_completed,
+            self.act_two_unresolved_load_observed,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn public_resource_summary(&self) -> String {
+        let (Some(labor_operation), Some(labor_artifact)) = (
+            self.act_two_labor_settlement_operation,
+            self.act_two_labor_settlement_artifact,
+        ) else {
+            return format!(
+                "BREAKWATER PUBLIC RESOURCE LOCKED: {} requires act2.relay-labor-settlement-complete",
+                ACT_TWO_PUBLIC_RESOURCE_CASE_ID
+            );
+        };
+        let mara = act_two_actor_definition(ActTwoActorId::MaraKeene);
+        let options = ActTwoPublicResourceOperationId::ALL
+            .iter()
+            .filter_map(|operation| {
+                act_two_public_resource_decision(labor_artifact, *operation).map(|decision| {
+                    format!(
+                        "{} -> {} cost={} // {}",
+                        operation.key(),
+                        decision.local_artifact.key(),
+                        decision.review_capacity_cost,
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 BREAKWATER PUBLIC RESOURCE {} @ {} {},{}: {} // exact-phase13-input={} + {} + labor-duty-completed={} + unresolved-load-observed={} // review-bench-capacity={} emergency-authority-ticks={} // available: {} // public allocate|record",
+            ACT_TWO_PUBLIC_RESOURCE_CASE_ID,
+            mara.name,
+            BREAKWATER_FORUM.coord.x,
+            BREAKWATER_FORUM.coord.y,
+            ACT_TWO_PUBLIC_RESOURCE_CASE,
+            labor_operation.key(),
+            labor_artifact.key(),
+            self.act_two_labor_duty_completed,
+            self.act_two_unresolved_load_observed,
+            self.faction(FactionId::ReviewBench).capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn public_resource_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "BREAKWATER PUBLIC RESOURCE RESULT: case={} operation={} phase13-operation={} phase13-artifact={} local-artifact={} review-bench-capacity-remaining={} public-allocation-completed={} public-accountability-observed={} labor-duty-completed={} unresolved-load-observed={} emergency-authority-ticks={}",
+            ACT_TWO_PUBLIC_RESOURCE_CASE_ID,
+            self.act_two_public_resource_operation?.key(),
+            self.act_two_labor_settlement_operation?.key(),
+            self.act_two_labor_settlement_artifact?.key(),
+            self.act_two_public_resource_artifact?.key(),
+            self.faction(FactionId::ReviewBench).capacity,
+            self.act_two_public_resource_allocation_completed,
+            self.act_two_public_accountability_observed,
             self.act_two_labor_duty_completed,
             self.act_two_unresolved_load_observed,
             self.act_two_emergency_authority_ticks,
@@ -3238,6 +3674,46 @@ impl CampaignState {
                 civic_artifact,
                 operation,
                 receipt,
+            },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn complete_act_two_public_resource_consequence(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        operation: ActTwoPublicResourceOperationId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let input = self.phase13_authority_input()?;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoPublicResourceConsequenceCompleted {
+                institutional_choice: input.institutional_choice,
+                handoff_disposition: input.handoff_disposition,
+                handoff_mechanism: input.handoff_mechanism,
+                historical_service_state: input.historical_service_state,
+                hearing_remedy: input.hearing_remedy,
+                aftermath_service_state: input.aftermath_service_state,
+                recovery_state: input.recovery_state,
+                implementation_operation: input.implementation_operation,
+                implementation_artifact: input.implementation_artifact,
+                counterparty_response: input.counterparty_response,
+                counterparty_artifact: input.counterparty_artifact,
+                downstream_operation: input.downstream_operation,
+                downstream_artifact: input.downstream_artifact,
+                civic_operation: input.civic_operation,
+                civic_artifact: input.civic_artifact,
+                labor_operation: input.labor_operation,
+                labor_artifact: input.labor_artifact,
+                labor_duty_completed: input.labor_duty_completed,
+                unresolved_load_observed: input.unresolved_load_observed,
+                civic_actor: ActTwoActorId::MaraKeene,
+                operation,
+                receipt: input.receipt,
             },
         };
         self.apply_event_with_learning(&event, learning_events)
@@ -5075,6 +5551,108 @@ impl CampaignState {
                 next.act_two_labor_duty_completed = decision.labor_duty_completed;
                 next.act_two_unresolved_load_observed = decision.unresolved_load_observed;
             }
+            CampaignEventKind::ActTwoPublicResourceConsequenceCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                downstream_operation,
+                downstream_artifact,
+                civic_operation,
+                civic_artifact,
+                labor_operation,
+                labor_artifact,
+                labor_duty_completed,
+                unresolved_load_observed,
+                civic_actor,
+                operation,
+                receipt,
+            } => {
+                if next.current_objective() != CampaignObjectiveId::RelayLaborSettlementComplete {
+                    return Err(CampaignError::State(
+                        "Breakwater public-resource consequence is unreachable before exactly act2.relay-labor-settlement-complete and may complete only once",
+                    ));
+                }
+                if next.act_two_public_resource_operation.is_some()
+                    || next.act_two_public_resource_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "Breakwater public-resource consequence already has one final operation",
+                    ));
+                }
+                if civic_actor != ActTwoActorId::MaraKeene {
+                    return Err(CampaignError::State(
+                        "Breakwater public-resource consequence requires Mara Keene as the existing civic accountability actor",
+                    ));
+                }
+
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "Breakwater public-resource replay requires canonical learning authority",
+                ))?;
+                let input = ActTwoPhase13AuthorityInput {
+                    institutional_choice,
+                    handoff_disposition,
+                    handoff_mechanism,
+                    historical_service_state,
+                    hearing_remedy,
+                    aftermath_service_state,
+                    recovery_state,
+                    implementation_operation,
+                    implementation_artifact,
+                    counterparty_response,
+                    counterparty_artifact,
+                    downstream_operation,
+                    downstream_artifact,
+                    civic_operation,
+                    civic_artifact,
+                    labor_operation,
+                    labor_artifact,
+                    labor_duty_completed,
+                    unresolved_load_observed,
+                    receipt,
+                };
+                validate_act_two_phase13_authority(&next, input, learning_events)?;
+
+                let mara = act_two_actor_definition(ActTwoActorId::MaraKeene);
+                ensure_point_radius(event.actor_coord, BREAKWATER_FORUM.coord, mara.name)?;
+                let decision = act_two_public_resource_decision(labor_artifact, operation).ok_or(
+                    CampaignError::State(
+                        "selected Breakwater public-resource operation is unavailable for the authoritative Phase-13 local labor artifact",
+                    ),
+                )?;
+                let review_capacity = next.faction(FactionId::ReviewBench).capacity;
+                validate_act_two_public_resource_resources(
+                    institutional_choice,
+                    aftermath_service_state,
+                    labor_artifact,
+                    labor_duty_completed,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                    review_capacity,
+                )?;
+
+                let review = next
+                    .factions
+                    .get_mut(&FactionId::ReviewBench)
+                    .expect("stable Review Bench public-resource faction");
+                review.capacity -= decision.review_capacity_cost;
+                review.trust_basis_points = apply_signed_u16(
+                    review.trust_basis_points,
+                    decision.review_bench_trust_delta,
+                    10_000,
+                );
+                next.act_two_public_resource_operation = Some(operation);
+                next.act_two_public_resource_artifact = Some(decision.local_artifact);
+                next.act_two_public_resource_allocation_completed = decision.allocation_completed;
+                next.act_two_public_accountability_observed = decision.accountability_observed;
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -5282,6 +5860,184 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase14_resource_tests {
+    use super::*;
+
+    #[test]
+    fn public_resource_guards_reject_capacity_emergency_conversion_reactivation_and_hidden_costs() {
+        let duty = act_two_public_resource_decision(
+            ActTwoLaborSettlementArtifactId::ServiceShiftDuty,
+            ActTwoPublicResourceOperationId::AllocateBoundedReview,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoLaborSettlementArtifactId::ServiceShiftDuty,
+                true,
+                duty,
+                0,
+                0,
+            ),
+            Err(CampaignError::CapacityCost {
+                faction: FactionId::ReviewBench,
+                needed: 1,
+                available: 0,
+            })
+        ));
+
+        let load = act_two_public_resource_decision(
+            ActTwoLaborSettlementArtifactId::ServiceLoadObservation,
+            ActTwoPublicResourceOperationId::RecordQueueObservation,
+        )
+        .unwrap();
+        let forged_allocation = ActTwoPublicResourceDecisionDef {
+            allocation_completed: true,
+            review_capacity_cost: 1,
+            ..*load
+        };
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoLaborSettlementArtifactId::ServiceLoadObservation,
+                false,
+                &forged_allocation,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "a Phase-13 load observation cannot silently become a downstream public-resource allocation"
+            ))
+        ));
+        let hidden_record_cost = ActTwoPublicResourceDecisionDef {
+            review_capacity_cost: 1,
+            ..*load
+        };
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoLaborSettlementArtifactId::ServiceLoadObservation,
+                false,
+                &hidden_record_cost,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "a Breakwater queue/accountability record must not consume public review capacity"
+            ))
+        ));
+
+        let reroute = act_two_public_resource_decision(
+            ActTwoLaborSettlementArtifactId::RerouteMitigationDuty,
+            ActTwoPublicResourceOperationId::AllocateBoundedReview,
+        )
+        .unwrap();
+        let forged_fulfillment = ActTwoPublicResourceDecisionDef {
+            adds_service_fulfillment: true,
+            ..*reroute
+        };
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoLaborSettlementArtifactId::RerouteMitigationDuty,
+                true,
+                &forged_fulfillment,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "Phase-14 public-resource accountability cannot add service fulfillment beyond the authoritative Phase-13 result"
+            ))
+        ));
+
+        let nonservice = act_two_public_resource_decision(
+            ActTwoLaborSettlementArtifactId::NonServiceRecordDuty,
+            ActTwoPublicResourceOperationId::AllocateBoundedReview,
+        )
+        .unwrap();
+        let forged_reactivation = ActTwoPublicResourceDecisionDef {
+            reactivates_service: true,
+            ..*nonservice
+        };
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::ClosedWithRecovery,
+                ActTwoLaborSettlementArtifactId::NonServiceRecordDuty,
+                true,
+                &forged_reactivation,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "Phase-13 non-service or closure load cannot reactivate service through Breakwater public-resource accountability"
+            ))
+        ));
+
+        let closure = act_two_public_resource_decision(
+            ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation,
+            ActTwoPublicResourceOperationId::RecordQueueObservation,
+        )
+        .unwrap();
+        let forged_closure_allocation = ActTwoPublicResourceDecisionDef {
+            allocation_completed: true,
+            review_capacity_cost: 1,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation,
+                true,
+                &forged_closure_allocation,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "durable closure permits a public queue record only; no downstream allocation may reopen it"
+            ))
+        ));
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation,
+                false,
+                closure,
+                1,
+                1,
+            ),
+            Err(CampaignError::State(
+                "reciprocal-provider public-resource accountability cannot manufacture emergency entitlement"
+            ))
+        ));
+        let missing_accountability = ActTwoPublicResourceDecisionDef {
+            accountability_observed: false,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_public_resource_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation,
+                false,
+                &missing_accountability,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "Phase-14 Breakwater consequence must leave an explicit public accountability observation"
+            ))
+        ));
+    }
+}
 
 #[cfg(test)]
 mod phase13_resource_tests {

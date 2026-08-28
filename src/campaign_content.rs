@@ -1127,6 +1127,227 @@ pub fn act_two_labor_settlement_decision(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicResourceOperationId {
+    AllocateBoundedReview,
+    RecordQueueObservation,
+}
+
+impl ActTwoPublicResourceOperationId {
+    pub const ALL: [Self; 2] = [Self::AllocateBoundedReview, Self::RecordQueueObservation];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::AllocateBoundedReview => "operation.breakwater-allocate-bounded-review",
+            Self::RecordQueueObservation => "operation.breakwater-record-queue-observation",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "allocate"
+            | "review"
+            | "relief"
+            | "allocate-review"
+            | "operation.breakwater-allocate-bounded-review" => Some(Self::AllocateBoundedReview),
+            "record"
+            | "observe"
+            | "queue"
+            | "record-queue"
+            | "operation.breakwater-record-queue-observation" => Some(Self::RecordQueueObservation),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicResourceArtifactId {
+    ServiceReliefReviewAllocation,
+    ServiceQueueObservation,
+    RerouteMitigationReviewAllocation,
+    UnresolvedQueueObservation,
+    NonServiceStagingReviewAllocation,
+    NonServiceQueueObservation,
+    DurableClosureQueueObservation,
+}
+
+impl ActTwoPublicResourceArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReliefReviewAllocation => {
+                "artifact.breakwater-service-relief-review-allocation"
+            }
+            Self::ServiceQueueObservation => "artifact.breakwater-service-queue-observation",
+            Self::RerouteMitigationReviewAllocation => {
+                "artifact.breakwater-reroute-mitigation-review-allocation"
+            }
+            Self::UnresolvedQueueObservation => "artifact.breakwater-unresolved-queue-observation",
+            Self::NonServiceStagingReviewAllocation => {
+                "artifact.breakwater-nonservice-staging-review-allocation"
+            }
+            Self::NonServiceQueueObservation => "artifact.breakwater-nonservice-queue-observation",
+            Self::DurableClosureQueueObservation => {
+                "artifact.breakwater-durable-closure-queue-observation"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoPublicResourceDecisionDef {
+    pub operation: ActTwoPublicResourceOperationId,
+    pub source_labor_artifact: ActTwoLaborSettlementArtifactId,
+    pub local_artifact: ActTwoPublicResourceArtifactId,
+    pub review_capacity_cost: u8,
+    pub review_bench_trust_delta: i16,
+    pub allocation_completed: bool,
+    pub accountability_observed: bool,
+    pub adds_service_fulfillment: bool,
+    pub reactivates_service: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_PUBLIC_RESOURCE_CASE_ID: &str = "case.relay-17-breakwater-public-resource";
+pub const ACT_TWO_PUBLIC_RESOURCE_CASE: &str = "Mara Keene receives Tamsin Vale's exact Tidegate labor operation, local labor artifact, completed-duty flag, and unresolved-load observation as already-settled public-load evidence. Breakwater may spend one remaining Review Bench capacity point on one bounded public review allocation only when Phase 13 actually completed a duty, or record the queue/accountability consequence at zero capacity cost. It cannot reroute service, restaff the shift, convert a load record into service, revive non-service or closure history, or recreate emergency authority.";
+
+const PUBLIC_SERVICE_ALLOCATION: ActTwoPublicResourceDecisionDef = ActTwoPublicResourceDecisionDef {
+    operation: ActTwoPublicResourceOperationId::AllocateBoundedReview,
+    source_labor_artifact: ActTwoLaborSettlementArtifactId::ServiceShiftDuty,
+    local_artifact: ActTwoPublicResourceArtifactId::ServiceReliefReviewAllocation,
+    review_capacity_cost: 1,
+    review_bench_trust_delta: 100,
+    allocation_completed: true,
+    accountability_observed: true,
+    adds_service_fulfillment: false,
+    reactivates_service: false,
+    consequence: "Mara spends one remaining Review Bench capacity point to reserve one bounded community review allocation for the already-completed service-shift duty. The allocation audits the public load created by that duty; it is not another service shift, route, or entitlement.",
+};
+
+const PUBLIC_SERVICE_RECORD: ActTwoPublicResourceDecisionDef = ActTwoPublicResourceDecisionDef {
+    operation: ActTwoPublicResourceOperationId::RecordQueueObservation,
+    source_labor_artifact: ActTwoLaborSettlementArtifactId::ServiceLoadObservation,
+    local_artifact: ActTwoPublicResourceArtifactId::ServiceQueueObservation,
+    review_capacity_cost: 0,
+    review_bench_trust_delta: 50,
+    allocation_completed: false,
+    accountability_observed: true,
+    adds_service_fulfillment: false,
+    reactivates_service: false,
+    consequence: "Mara records the service load in Breakwater's public queue without spending review capacity. The record exposes demand created by the already-completed service result but does not turn an observation into another service allocation.",
+};
+
+const PUBLIC_SERVICE_DUTY_RECORD: ActTwoPublicResourceDecisionDef =
+    ActTwoPublicResourceDecisionDef {
+        source_labor_artifact: ActTwoLaborSettlementArtifactId::ServiceShiftDuty,
+        ..PUBLIC_SERVICE_RECORD
+    };
+
+const PUBLIC_REROUTE_ALLOCATION: ActTwoPublicResourceDecisionDef = ActTwoPublicResourceDecisionDef {
+    operation: ActTwoPublicResourceOperationId::AllocateBoundedReview,
+    source_labor_artifact: ActTwoLaborSettlementArtifactId::RerouteMitigationDuty,
+    local_artifact: ActTwoPublicResourceArtifactId::RerouteMitigationReviewAllocation,
+    review_capacity_cost: 1,
+    review_bench_trust_delta: 75,
+    allocation_completed: true,
+    accountability_observed: true,
+    adds_service_fulfillment: false,
+    reactivates_service: false,
+    consequence: "Mara spends one Review Bench capacity point on a bounded mitigation-review allocation for the duty Tamsin already staffed. The public resource tracks unresolved handling pressure while the underlying reroute or refusal remains non-fulfillment.",
+};
+
+const PUBLIC_REROUTE_RECORD: ActTwoPublicResourceDecisionDef = ActTwoPublicResourceDecisionDef {
+    operation: ActTwoPublicResourceOperationId::RecordQueueObservation,
+    source_labor_artifact: ActTwoLaborSettlementArtifactId::UnresolvedLoadObservation,
+    local_artifact: ActTwoPublicResourceArtifactId::UnresolvedQueueObservation,
+    review_capacity_cost: 0,
+    review_bench_trust_delta: 50,
+    allocation_completed: false,
+    accountability_observed: true,
+    adds_service_fulfillment: false,
+    reactivates_service: false,
+    consequence: "Mara records the unresolved Tidegate load in Breakwater's public queue at zero capacity cost. Refusal and reroute history stay visible and no provider receives fulfillment credit.",
+};
+
+const PUBLIC_REROUTE_DUTY_RECORD: ActTwoPublicResourceDecisionDef =
+    ActTwoPublicResourceDecisionDef {
+        source_labor_artifact: ActTwoLaborSettlementArtifactId::RerouteMitigationDuty,
+        ..PUBLIC_REROUTE_RECORD
+    };
+
+const PUBLIC_NONSERVICE_ALLOCATION: ActTwoPublicResourceDecisionDef =
+    ActTwoPublicResourceDecisionDef {
+        operation: ActTwoPublicResourceOperationId::AllocateBoundedReview,
+        source_labor_artifact: ActTwoLaborSettlementArtifactId::NonServiceRecordDuty,
+        local_artifact: ActTwoPublicResourceArtifactId::NonServiceStagingReviewAllocation,
+        review_capacity_cost: 1,
+        review_bench_trust_delta: 75,
+        allocation_completed: true,
+        accountability_observed: true,
+        adds_service_fulfillment: false,
+        reactivates_service: false,
+        consequence: "Mara spends one Review Bench capacity point on a bounded public review slot for the record-transfer/staging duty Tamsin already completed. Recovery, portability, export, and staging remain non-service work and cannot reopen a provider lane.",
+    };
+
+const PUBLIC_NONSERVICE_RECORD: ActTwoPublicResourceDecisionDef = ActTwoPublicResourceDecisionDef {
+    operation: ActTwoPublicResourceOperationId::RecordQueueObservation,
+    source_labor_artifact: ActTwoLaborSettlementArtifactId::NonServiceLoadObservation,
+    local_artifact: ActTwoPublicResourceArtifactId::NonServiceQueueObservation,
+    review_capacity_cost: 0,
+    review_bench_trust_delta: 50,
+    allocation_completed: false,
+    accountability_observed: true,
+    adds_service_fulfillment: false,
+    reactivates_service: false,
+    consequence: "Mara records the non-service staging burden in Breakwater's public queue without spending review capacity. The record remains accountability evidence rather than service activation.",
+};
+
+const PUBLIC_NONSERVICE_DUTY_RECORD: ActTwoPublicResourceDecisionDef =
+    ActTwoPublicResourceDecisionDef {
+        source_labor_artifact: ActTwoLaborSettlementArtifactId::NonServiceRecordDuty,
+        ..PUBLIC_NONSERVICE_RECORD
+    };
+
+const PUBLIC_CLOSURE_RECORD: ActTwoPublicResourceDecisionDef = ActTwoPublicResourceDecisionDef {
+    operation: ActTwoPublicResourceOperationId::RecordQueueObservation,
+    source_labor_artifact: ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation,
+    local_artifact: ActTwoPublicResourceArtifactId::DurableClosureQueueObservation,
+    review_capacity_cost: 0,
+    review_bench_trust_delta: 75,
+    allocation_completed: false,
+    accountability_observed: true,
+    adds_service_fulfillment: false,
+    reactivates_service: false,
+    consequence: "Mara records the durable closure's residual public load at zero review-capacity cost. The closure remains durably inactive and the public queue contains no hidden service or re-entry permission.",
+};
+
+pub fn act_two_public_resource_decision(
+    labor_artifact: ActTwoLaborSettlementArtifactId,
+    operation: ActTwoPublicResourceOperationId,
+) -> Option<&'static ActTwoPublicResourceDecisionDef> {
+    use ActTwoLaborSettlementArtifactId::*;
+    use ActTwoPublicResourceOperationId::{AllocateBoundedReview, RecordQueueObservation};
+
+    match (labor_artifact, operation) {
+        (ServiceShiftDuty, AllocateBoundedReview) => Some(&PUBLIC_SERVICE_ALLOCATION),
+        (ServiceShiftDuty, RecordQueueObservation) => Some(&PUBLIC_SERVICE_DUTY_RECORD),
+        (ServiceLoadObservation, RecordQueueObservation) => Some(&PUBLIC_SERVICE_RECORD),
+        (RerouteMitigationDuty, AllocateBoundedReview) => Some(&PUBLIC_REROUTE_ALLOCATION),
+        (RerouteMitigationDuty, RecordQueueObservation) => Some(&PUBLIC_REROUTE_DUTY_RECORD),
+        (UnresolvedLoadObservation, RecordQueueObservation) => Some(&PUBLIC_REROUTE_RECORD),
+        (NonServiceRecordDuty, AllocateBoundedReview) => Some(&PUBLIC_NONSERVICE_ALLOCATION),
+        (NonServiceRecordDuty, RecordQueueObservation) => Some(&PUBLIC_NONSERVICE_DUTY_RECORD),
+        (NonServiceLoadObservation, RecordQueueObservation) => Some(&PUBLIC_NONSERVICE_RECORD),
+        (DurableClosureLoadObservation, RecordQueueObservation) => Some(&PUBLIC_CLOSURE_RECORD),
+        (
+            ServiceLoadObservation
+            | UnresolvedLoadObservation
+            | NonServiceLoadObservation
+            | DurableClosureLoadObservation,
+            AllocateBoundedReview,
+        ) => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActTwoHearingDecisionDef {
     pub prior_service_state: ActTwoServiceContinuityId,

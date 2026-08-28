@@ -5,8 +5,9 @@ use crate::campaign_content::{
     ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoCivicConsequenceOperationId,
     ActTwoCounterpartyResponseId, ActTwoDownstreamOperationId, ActTwoHandoffDispositionId,
     ActTwoHearingRemedyId, ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId,
-    ActTwoLaborSettlementOperationId, ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId,
-    PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActTwoLaborSettlementOperationId, ActTwoPublicResourceOperationId, ActTwoReviewChoiceId,
+    DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId,
+    PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -65,6 +66,7 @@ pub enum Command {
     CampaignActTwoDownstreamObligation(ActTwoDownstreamOperationId),
     CampaignActTwoCivicConsequence(ActTwoCivicConsequenceOperationId),
     CampaignActTwoLaborSettlement(ActTwoLaborSettlementOperationId),
+    CampaignActTwoPublicResource(ActTwoPublicResourceOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -339,6 +341,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoLaborSettlementOperationId::from_key(key)
                 .map(Command::CampaignActTwoLaborSettlement)
                 .ok_or_else(|| format!("unknown Tidegate labor-settlement operation '{key}'"))
+        }
+        "public" | "public-resource" | "public-queue" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: public <allocate|record>".to_string())?;
+            ActTwoPublicResourceOperationId::from_key(key)
+                .map(Command::CampaignActTwoPublicResource)
+                .ok_or_else(|| format!("unknown Breakwater public-resource operation '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
