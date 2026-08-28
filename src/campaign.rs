@@ -4,17 +4,18 @@ use std::fmt;
 use crate::campaign_content::{
     act_two_actor_definition, act_two_civic_consequence_decision, act_two_counterparty_decision,
     act_two_downstream_decision, act_two_handoff_decision, act_two_hearing_decision,
-    act_two_implementation_decision, act_two_institutional_choice, act_two_review_choice,
-    actor_definition, branch_definition, contract_definition, dialogue_choice,
-    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
+    act_two_implementation_decision, act_two_institutional_choice,
+    act_two_labor_settlement_decision, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
+    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
+    ActTwoActorId, ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
     ActTwoCivicConsequenceDecisionDef, ActTwoCivicConsequenceOperationId,
     ActTwoCounterpartyArtifactId, ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId,
     ActTwoDownstreamArtifactId, ActTwoDownstreamDecisionDef, ActTwoDownstreamOperationId,
     ActTwoHandoffDispositionId, ActTwoHandoffMechanismId, ActTwoHearingDecisionDef,
     ActTwoHearingRemedyId, ActTwoImplementationArtifactId, ActTwoImplementationDecisionDef,
-    ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoRecoveryStateId,
+    ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoLaborSettlementArtifactId,
+    ActTwoLaborSettlementDecisionDef, ActTwoLaborSettlementOperationId, ActTwoRecoveryStateId,
     ActTwoReviewChoiceId, ActTwoServiceContinuityId, ArcUnlock, DialogueChoiceId, DialogueNodeId,
     LocationRef, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost,
     PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
@@ -24,9 +25,10 @@ use crate::campaign_content::{
     ACT_TWO_CREDENTIAL_HANDOFF_CASE, ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
     ACT_TWO_DOWNSTREAM_OBLIGATION_CASE, ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
     ACT_TWO_IMPLEMENTATION_DAY_CASE, ACT_TWO_IMPLEMENTATION_DAY_CASE_ID,
-    ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_REVIEW_CHOICES,
-    BREAKWATER_FORUM, NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE,
-    POST_ACT_ONE_ACTORS, REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
+    ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
+    ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
+    PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
+    REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
 use crate::knowledge::{LearningEvent, QuestId, PASSING_SCORE};
 use crate::mastery::{MasteryGraph, MasteryNodeId, MasteryState, INSTITUTIONAL_REASONED_AUTHORITY};
@@ -168,6 +170,73 @@ fn validate_act_two_civic_consequence_resources(
     {
         return Err(CampaignError::State(
             "paused or closed Relay-17 service cannot be reactivated by Tidegate civic settlement",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_act_two_labor_settlement_resources(
+    recorded_choice: ActTwoInstitutionalChoiceId,
+    recorded_aftermath: ActTwoAftermathServiceId,
+    civic_artifact: ActTwoCivicConsequenceArtifactId,
+    decision: &ActTwoLaborSettlementDecisionDef,
+    emergency_authority_ticks: u8,
+    relief_capacity: u8,
+) -> Result<(), CampaignError> {
+    if recorded_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+        && emergency_authority_ticks != 0
+    {
+        return Err(CampaignError::State(
+            "reciprocal-provider labor settlement cannot manufacture emergency entitlement",
+        ));
+    }
+    if emergency_authority_ticks != 0 {
+        return Err(CampaignError::State(
+            "Phase-13 Tidegate labor settlement requires emergency authority to remain zero",
+        ));
+    }
+    if relief_capacity < decision.relief_capacity_cost {
+        return Err(CampaignError::State(
+            "Tidegate labor settlement requires unavailable worker-controlled relief-loading capacity",
+        ));
+    }
+    if matches!(
+        civic_artifact,
+        ActTwoCivicConsequenceArtifactId::InteroperableReroute
+            | ActTwoCivicConsequenceArtifactId::UnresolvedRerouteRecord
+    ) && decision.treats_source_as_fulfilled_service
+    {
+        return Err(CampaignError::State(
+            "a Phase-12 reroute or unresolved route record cannot become implicit fulfillment through labor settlement",
+        ));
+    }
+    if matches!(
+        civic_artifact,
+        ActTwoCivicConsequenceArtifactId::NonServiceInteropRoute
+            | ActTwoCivicConsequenceArtifactId::NonServiceLocalRecord
+            | ActTwoCivicConsequenceArtifactId::DurableClosureRecord
+    ) && decision.treats_source_as_fulfilled_service
+    {
+        return Err(CampaignError::State(
+            "Phase-12 recovery, portability, or closure artifacts cannot reactivate service through labor settlement",
+        ));
+    }
+    if matches!(
+        recorded_aftermath,
+        ActTwoAftermathServiceId::PausedWithRecovery
+            | ActTwoAftermathServiceId::ClosedWithRecovery
+            | ActTwoAftermathServiceId::DurableClosure
+    ) && decision.treats_source_as_fulfilled_service
+    {
+        return Err(CampaignError::State(
+            "paused or closed Relay-17 service cannot be reactivated by Tidegate labor settlement",
+        ));
+    }
+    if civic_artifact == ActTwoCivicConsequenceArtifactId::DurableClosureRecord
+        && decision.labor_duty_completed
+    {
+        return Err(CampaignError::State(
+            "durable closure permits a labor load record only; no service shift can be staffed",
         ));
     }
     Ok(())
@@ -732,6 +801,7 @@ pub enum CampaignObjectiveId {
     RelayCounterpartyRelianceComplete,
     RelayDownstreamObligationComplete,
     RelayCivicSettlementComplete,
+    RelayLaborSettlementComplete,
 }
 
 impl CampaignObjectiveId {
@@ -762,6 +832,7 @@ impl CampaignObjectiveId {
             Self::RelayCounterpartyRelianceComplete => "act2.relay-counterparty-reliance-complete",
             Self::RelayDownstreamObligationComplete => "act2.relay-downstream-obligation-complete",
             Self::RelayCivicSettlementComplete => "act2.relay-civic-settlement-complete",
+            Self::RelayLaborSettlementComplete => "act2.relay-labor-settlement-complete",
         }
     }
 }
@@ -906,6 +977,25 @@ pub enum CampaignEventKind {
         operation: ActTwoCivicConsequenceOperationId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoLaborSettlementCompleted {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        counterparty_response: ActTwoCounterpartyResponseId,
+        counterparty_artifact: ActTwoCounterpartyArtifactId,
+        downstream_operation: ActTwoDownstreamOperationId,
+        downstream_artifact: ActTwoDownstreamArtifactId,
+        civic_operation: ActTwoCivicConsequenceOperationId,
+        civic_artifact: ActTwoCivicConsequenceArtifactId,
+        operation: ActTwoLaborSettlementOperationId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -954,6 +1044,10 @@ pub struct CampaignState {
     act_two_civic_consequence_operation: Option<ActTwoCivicConsequenceOperationId>,
     act_two_civic_consequence_artifact: Option<ActTwoCivicConsequenceArtifactId>,
     act_two_civic_nonfulfillment_or_nonservice_observed: bool,
+    act_two_labor_settlement_operation: Option<ActTwoLaborSettlementOperationId>,
+    act_two_labor_settlement_artifact: Option<ActTwoLaborSettlementArtifactId>,
+    act_two_labor_duty_completed: bool,
+    act_two_unresolved_load_observed: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -1047,6 +1141,10 @@ impl CampaignState {
             act_two_civic_consequence_operation: None,
             act_two_civic_consequence_artifact: None,
             act_two_civic_nonfulfillment_or_nonservice_observed: false,
+            act_two_labor_settlement_operation: None,
+            act_two_labor_settlement_artifact: None,
+            act_two_labor_duty_completed: false,
+            act_two_unresolved_load_observed: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -1248,6 +1346,26 @@ impl CampaignState {
         self.act_two_civic_nonfulfillment_or_nonservice_observed
     }
 
+    pub const fn act_two_labor_settlement_operation(
+        &self,
+    ) -> Option<ActTwoLaborSettlementOperationId> {
+        self.act_two_labor_settlement_operation
+    }
+
+    pub const fn act_two_labor_settlement_artifact(
+        &self,
+    ) -> Option<ActTwoLaborSettlementArtifactId> {
+        self.act_two_labor_settlement_artifact
+    }
+
+    pub const fn act_two_labor_duty_completed(&self) -> bool {
+        self.act_two_labor_duty_completed
+    }
+
+    pub const fn act_two_unresolved_load_observed(&self) -> bool {
+        self.act_two_unresolved_load_observed
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -1291,6 +1409,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_labor_settlement_operation.is_some() {
+                return CampaignObjectiveId::RelayLaborSettlementComplete;
             }
             if self.act_two_civic_consequence_operation.is_some() {
                 return CampaignObjectiveId::RelayCivicSettlementComplete;
@@ -1382,7 +1503,10 @@ impl CampaignState {
             CampaignObjectiveId::RelayDownstreamObligationComplete => {
                 " | next=talk npc.nia-calder at 32,11 then interop route|record as available"
             }
-            CampaignObjectiveId::RelayCivicSettlementComplete => "",
+            CampaignObjectiveId::RelayCivicSettlementComplete => {
+                " | next=talk npc.tamsin-vale at 32,11 then labor staff|record as available"
+            }
+            CampaignObjectiveId::RelayLaborSettlementComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -1492,8 +1616,23 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_thirteen = match (
+            self.act_two_labor_settlement_operation,
+            self.act_two_labor_settlement_artifact,
+        ) {
+            (Some(operation), Some(artifact)) => format!(
+                " labor-settlement-case={} labor-operation={} labor-artifact={} relief-capacity={} labor-duty-completed={} unresolved-load-observed={}",
+                ACT_TWO_LABOR_SETTLEMENT_CASE_ID,
+                operation.key(),
+                artifact.key(),
+                self.phase_three_relief_capacity,
+                self.act_two_labor_duty_completed,
+                self.act_two_unresolved_load_observed,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -1517,6 +1656,7 @@ impl CampaignState {
             phase_ten,
             phase_eleven,
             phase_twelve,
+            phase_thirteen,
             next,
         )
     }
@@ -1943,6 +2083,105 @@ impl CampaignState {
             self.act_two_recovery_state?.key(),
             self.faction(FactionId::Meshwrights).capacity,
             self.act_two_civic_nonfulfillment_or_nonservice_observed,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn labor_settlement_summary(&self) -> String {
+        let (
+            Some(choice),
+            Some(disposition),
+            Some(mechanism),
+            Some(historical_service),
+            Some(remedy),
+            Some(aftermath_service),
+            Some(recovery_state),
+            Some(implementation_operation),
+            Some(implementation_artifact),
+            Some(counterparty_response),
+            Some(counterparty_artifact),
+            Some(downstream_operation),
+            Some(downstream_artifact),
+            Some(civic_operation),
+            Some(civic_artifact),
+        ) = (
+            self.act_two_institutional_choice,
+            self.act_two_handoff_disposition,
+            self.act_two_handoff_mechanism,
+            self.act_two_service_continuity,
+            self.act_two_hearing_remedy,
+            self.act_two_aftermath_service,
+            self.act_two_recovery_state,
+            self.act_two_implementation_operation,
+            self.act_two_implementation_artifact,
+            self.act_two_counterparty_response,
+            self.act_two_counterparty_artifact,
+            self.act_two_downstream_operation,
+            self.act_two_downstream_artifact,
+            self.act_two_civic_consequence_operation,
+            self.act_two_civic_consequence_artifact,
+        )
+        else {
+            return format!(
+                "TIDEGATE LABOR SETTLEMENT LOCKED: {} requires act2.relay-civic-settlement-complete",
+                ACT_TWO_LABOR_SETTLEMENT_CASE_ID
+            );
+        };
+        let tamsin = post_act_one_actor_definition(PostActOneActorId::TamsinVale);
+        let options = ActTwoLaborSettlementOperationId::ALL
+            .iter()
+            .filter_map(|operation| {
+                act_two_labor_settlement_decision(civic_artifact, *operation).map(|decision| {
+                    format!(
+                        "{} -> {} cost={} // {}",
+                        operation.key(),
+                        decision.local_artifact.key(),
+                        decision.relief_capacity_cost,
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 TIDEGATE LABOR SETTLEMENT {} @ {} {},{}: {} // exact-phase12-input={} + {} + {} + historical:{} + {} + {} + {} + {} + {} + {} + {} + {} + {} + {} + {} // relief-loading-capacity={} emergency-authority-ticks={} // available: {} // labor staff|record",
+            ACT_TWO_LABOR_SETTLEMENT_CASE_ID,
+            tamsin.name,
+            TIDEGATE_SWITCHYARD.coord.x,
+            TIDEGATE_SWITCHYARD.coord.y,
+            ACT_TWO_LABOR_SETTLEMENT_CASE,
+            choice.key(),
+            disposition.key(),
+            mechanism.key(),
+            historical_service.key(),
+            remedy.key(),
+            aftermath_service.key(),
+            recovery_state.key(),
+            implementation_operation.key(),
+            implementation_artifact.key(),
+            counterparty_response.key(),
+            counterparty_artifact.key(),
+            downstream_operation.key(),
+            downstream_artifact.key(),
+            civic_operation.key(),
+            civic_artifact.key(),
+            self.phase_three_relief_capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn labor_settlement_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "TIDEGATE LABOR RESULT: case={} operation={} phase12-operation={} phase12-artifact={} local-artifact={} relief-loading-capacity-remaining={} labor-duty-completed={} unresolved-load-observed={} emergency-authority-ticks={}",
+            ACT_TWO_LABOR_SETTLEMENT_CASE_ID,
+            self.act_two_labor_settlement_operation?.key(),
+            self.act_two_civic_consequence_operation?.key(),
+            self.act_two_civic_consequence_artifact?.key(),
+            self.act_two_labor_settlement_artifact?.key(),
+            self.phase_three_relief_capacity,
+            self.act_two_labor_duty_completed,
+            self.act_two_unresolved_load_observed,
             self.act_two_emergency_authority_ticks,
         ))
     }
@@ -2890,6 +3129,113 @@ impl CampaignState {
                 counterparty_artifact,
                 downstream_operation,
                 downstream_artifact,
+                operation,
+                receipt,
+            },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn complete_act_two_labor_settlement(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        operation: ActTwoLaborSettlementOperationId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let institutional_choice = self
+            .act_two_institutional_choice
+            .ok_or(CampaignError::State(
+            "Tidegate labor settlement is unreachable before act2.relay-civic-settlement-complete",
+        ))?;
+        let handoff_disposition = self
+            .act_two_handoff_disposition
+            .ok_or(CampaignError::State(
+                "Tidegate labor settlement requires the authoritative Phase-7 disposition",
+            ))?;
+        let handoff_mechanism = self.act_two_handoff_mechanism.ok_or(CampaignError::State(
+            "Tidegate labor settlement requires the authoritative Phase-7 mechanism",
+        ))?;
+        let historical_service_state = self
+            .act_two_service_continuity
+            .ok_or(CampaignError::State(
+            "Tidegate labor settlement requires the authoritative historical Phase-7 service state",
+        ))?;
+        let hearing_remedy = self.act_two_hearing_remedy.ok_or(CampaignError::State(
+            "Tidegate labor settlement requires the authoritative Phase-8 hearing remedy",
+        ))?;
+        let aftermath_service_state =
+            self.act_two_aftermath_service.ok_or(CampaignError::State(
+                "Tidegate labor settlement requires the authoritative Phase-8 aftermath service",
+            ))?;
+        let recovery_state = self.act_two_recovery_state.ok_or(CampaignError::State(
+            "Tidegate labor settlement requires the authoritative Phase-8 recovery state",
+        ))?;
+        let implementation_operation =
+            self.act_two_implementation_operation
+                .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-9 operation",
+                ))?;
+        let implementation_artifact =
+            self.act_two_implementation_artifact
+                .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-9 artifact",
+                ))?;
+        let counterparty_response =
+            self.act_two_counterparty_response
+                .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-10 response",
+                ))?;
+        let counterparty_artifact =
+            self.act_two_counterparty_artifact
+                .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-10 local artifact",
+                ))?;
+        let downstream_operation =
+            self.act_two_downstream_operation
+                .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-11 operation",
+                ))?;
+        let downstream_artifact = self
+            .act_two_downstream_artifact
+            .ok_or(CampaignError::State(
+                "Tidegate labor settlement requires the authoritative Phase-11 local artifact",
+            ))?;
+        let civic_operation =
+            self.act_two_civic_consequence_operation
+                .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-12 operation",
+                ))?;
+        let civic_artifact =
+            self.act_two_civic_consequence_artifact
+                .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-12 local artifact",
+                ))?;
+        let receipt = self
+            .act_two_knowledge_receipt
+            .ok_or(CampaignError::LearningReceipt(
+                "Tidegate labor settlement requires the canonical institutional reasoning receipt",
+            ))?;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoLaborSettlementCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                downstream_operation,
+                downstream_artifact,
+                civic_operation,
+                civic_artifact,
                 operation,
                 receipt,
             },
@@ -4485,6 +4831,250 @@ impl CampaignState {
                 next.act_two_civic_nonfulfillment_or_nonservice_observed =
                     decision.nonfulfillment_or_nonservice_observed;
             }
+            CampaignEventKind::ActTwoLaborSettlementCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                downstream_operation,
+                downstream_artifact,
+                civic_operation,
+                civic_artifact,
+                operation,
+                receipt,
+            } => {
+                if next.current_objective() != CampaignObjectiveId::RelayCivicSettlementComplete {
+                    return Err(CampaignError::State(
+                        "Tidegate labor settlement is unreachable before act2.relay-civic-settlement-complete and may resolve only once",
+                    ));
+                }
+                if next.act_two_labor_settlement_operation.is_some()
+                    || next.act_two_labor_settlement_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "the Relay-17 Tidegate labor settlement already has one final operation",
+                    ));
+                }
+
+                let recorded_choice = next
+                    .act_two_institutional_choice
+                    .ok_or(CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-6 institutional choice",
+                    ))?;
+                let recorded_disposition =
+                    next.act_two_handoff_disposition
+                        .ok_or(CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-7 disposition",
+                    ))?;
+                let recorded_mechanism =
+                    next.act_two_handoff_mechanism.ok_or(CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-7 mechanism",
+                    ))?;
+                let recorded_historical_service = next.act_two_service_continuity.ok_or(
+                    CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative historical Phase-7 service state",
+                    ),
+                )?;
+                let recorded_remedy = next.act_two_hearing_remedy.ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-8 hearing remedy",
+                ))?;
+                let recorded_aftermath = next.act_two_aftermath_service.ok_or(
+                    CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-8 aftermath service state",
+                    ),
+                )?;
+                let recorded_recovery = next.act_two_recovery_state.ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-8 recovery state",
+                ))?;
+                let recorded_implementation_operation = next
+                    .act_two_implementation_operation
+                    .ok_or(CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-9 operation",
+                    ))?;
+                let recorded_implementation_artifact =
+                    next.act_two_implementation_artifact
+                        .ok_or(CampaignError::State(
+                            "Tidegate labor settlement requires the authoritative Phase-9 artifact",
+                        ))?;
+                let recorded_counterparty_response =
+                    next.act_two_counterparty_response
+                        .ok_or(CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-10 response",
+                    ))?;
+                let recorded_counterparty_artifact = next
+                    .act_two_counterparty_artifact
+                    .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-10 local artifact",
+                ))?;
+                let recorded_downstream_operation =
+                    next.act_two_downstream_operation
+                        .ok_or(CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-11 operation",
+                    ))?;
+                let recorded_downstream_artifact = next
+                    .act_two_downstream_artifact
+                    .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-11 local artifact",
+                ))?;
+                let recorded_civic_operation =
+                    next.act_two_civic_consequence_operation
+                        .ok_or(CampaignError::State(
+                        "Tidegate labor settlement requires the authoritative Phase-12 operation",
+                    ))?;
+                let recorded_civic_artifact = next
+                    .act_two_civic_consequence_artifact
+                    .ok_or(CampaignError::State(
+                    "Tidegate labor settlement requires the authoritative Phase-12 local artifact",
+                ))?;
+
+                if institutional_choice != recorded_choice
+                    || handoff_disposition != recorded_disposition
+                    || handoff_mechanism != recorded_mechanism
+                    || historical_service_state != recorded_historical_service
+                    || hearing_remedy != recorded_remedy
+                    || aftermath_service_state != recorded_aftermath
+                    || recovery_state != recorded_recovery
+                    || implementation_operation != recorded_implementation_operation
+                    || implementation_artifact != recorded_implementation_artifact
+                    || counterparty_response != recorded_counterparty_response
+                    || counterparty_artifact != recorded_counterparty_artifact
+                    || downstream_operation != recorded_downstream_operation
+                    || downstream_artifact != recorded_downstream_artifact
+                    || civic_operation != recorded_civic_operation
+                    || civic_artifact != recorded_civic_artifact
+                {
+                    return Err(CampaignError::State(
+                        "Tidegate labor settlement input does not exactly match the authoritative Phase-6/7/8/9/10/11/12 tuple and local artifacts",
+                    ));
+                }
+
+                let handoff_definition =
+                    act_two_handoff_decision(recorded_choice, recorded_disposition);
+                if handoff_definition.mechanism != recorded_mechanism
+                    || handoff_definition.service_state != recorded_historical_service
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-7 mechanism/service state is inconsistent at Tidegate labor settlement",
+                    ));
+                }
+                let hearing_definition =
+                    act_two_hearing_decision(recorded_historical_service, recorded_remedy);
+                if hearing_definition.aftermath_service_state != recorded_aftermath
+                    || hearing_definition.recovery_state != recorded_recovery
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-8 aftermath/recovery state is inconsistent at Tidegate labor settlement",
+                    ));
+                }
+                let implementation_definition = act_two_implementation_decision(
+                    recorded_aftermath,
+                    recorded_implementation_operation,
+                )
+                .ok_or(CampaignError::State(
+                    "authoritative Phase-9 operation is unavailable for its retained aftermath at Tidegate labor settlement",
+                ))?;
+                if implementation_definition.required_recovery_state != recorded_recovery
+                    || implementation_definition.artifact != recorded_implementation_artifact
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-9 operation/artifact is inconsistent at Tidegate labor settlement",
+                    ));
+                }
+                let counterparty_definition = act_two_counterparty_decision(
+                    recorded_implementation_artifact,
+                    recorded_counterparty_response,
+                )
+                .ok_or(CampaignError::State(
+                    "authoritative Phase-10 response is unavailable for its retained Phase-9 artifact at Tidegate labor settlement",
+                ))?;
+                if counterparty_definition.acknowledgment_artifact != recorded_counterparty_artifact
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-10 response/local artifact is inconsistent at Tidegate labor settlement",
+                    ));
+                }
+                let downstream_definition = act_two_downstream_decision(
+                    recorded_counterparty_artifact,
+                    recorded_downstream_operation,
+                )
+                .ok_or(CampaignError::State(
+                    "authoritative Phase-11 operation is unavailable for its retained Phase-10 artifact at Tidegate labor settlement",
+                ))?;
+                if downstream_definition.local_artifact != recorded_downstream_artifact {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-11 operation/local artifact is inconsistent at Tidegate labor settlement",
+                    ));
+                }
+                let civic_definition = act_two_civic_consequence_decision(
+                    recorded_downstream_artifact,
+                    recorded_civic_operation,
+                )
+                .ok_or(CampaignError::State(
+                    "authoritative Phase-12 operation is unavailable for its retained Phase-11 local artifact at Tidegate labor settlement",
+                ))?;
+                if civic_definition.local_artifact != recorded_civic_artifact
+                    || next.act_two_civic_nonfulfillment_or_nonservice_observed
+                        != civic_definition.nonfulfillment_or_nonservice_observed
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-12 operation/local artifact is inconsistent at Tidegate labor settlement",
+                    ));
+                }
+
+                let recorded_receipt = next.act_two_knowledge_receipt.ok_or(
+                    CampaignError::LearningReceipt(
+                        "Tidegate labor settlement requires the canonical institutional reasoning receipt",
+                    ),
+                )?;
+                if receipt != recorded_receipt {
+                    return Err(CampaignError::LearningReceipt(
+                        "Tidegate labor settlement receipt does not match the recorded Phase-5 provenance",
+                    ));
+                }
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "Tidegate labor settlement replay requires canonical learning authority",
+                ))?;
+                validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
+
+                let tamsin = post_act_one_actor_definition(PostActOneActorId::TamsinVale);
+                ensure_point_radius(event.actor_coord, TIDEGATE_SWITCHYARD.coord, tamsin.name)?;
+                let decision =
+                    act_two_labor_settlement_decision(recorded_civic_artifact, operation).ok_or(
+                        CampaignError::State(
+                            "selected Tidegate labor-settlement operation is unavailable for the authoritative Phase-12 local artifact",
+                        ),
+                    )?;
+                validate_act_two_labor_settlement_resources(
+                    recorded_choice,
+                    recorded_aftermath,
+                    recorded_civic_artifact,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                    next.phase_three_relief_capacity,
+                )?;
+
+                next.phase_three_relief_capacity -= decision.relief_capacity_cost;
+                let harbor = next
+                    .factions
+                    .get_mut(&FactionId::HarborMutual)
+                    .expect("stable Harbor Mutual labor-settlement faction");
+                harbor.trust_basis_points = apply_signed_u16(
+                    harbor.trust_basis_points,
+                    decision.harbor_trust_delta,
+                    10_000,
+                );
+                next.act_two_labor_settlement_operation = Some(operation);
+                next.act_two_labor_settlement_artifact = Some(decision.local_artifact);
+                next.act_two_labor_duty_completed = decision.labor_duty_completed;
+                next.act_two_unresolved_load_observed = decision.unresolved_load_observed;
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -4692,6 +5282,115 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase13_resource_tests {
+    use super::*;
+
+    #[test]
+    fn labor_resource_guards_reject_capacity_emergency_fulfillment_and_reactivation() {
+        let service = act_two_labor_settlement_decision(
+            ActTwoCivicConsequenceArtifactId::InteroperableServiceRoute,
+            ActTwoLaborSettlementOperationId::StaffBoundedDuty,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_labor_settlement_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoCivicConsequenceArtifactId::InteroperableServiceRoute,
+                service,
+                0,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Tidegate labor settlement requires unavailable worker-controlled relief-loading capacity"
+            ))
+        ));
+        assert!(matches!(
+            validate_act_two_labor_settlement_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::AuthorizedReciprocalService,
+                ActTwoCivicConsequenceArtifactId::InteroperableServiceRoute,
+                service,
+                1,
+                1,
+            ),
+            Err(CampaignError::State(
+                "reciprocal-provider labor settlement cannot manufacture emergency entitlement"
+            ))
+        ));
+
+        let reroute = act_two_labor_settlement_decision(
+            ActTwoCivicConsequenceArtifactId::InteroperableReroute,
+            ActTwoLaborSettlementOperationId::StaffBoundedDuty,
+        )
+        .unwrap();
+        let forged_fulfillment = ActTwoLaborSettlementDecisionDef {
+            treats_source_as_fulfilled_service: true,
+            ..*reroute
+        };
+        assert!(matches!(
+            validate_act_two_labor_settlement_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoCivicConsequenceArtifactId::InteroperableReroute,
+                &forged_fulfillment,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "a Phase-12 reroute or unresolved route record cannot become implicit fulfillment through labor settlement"
+            ))
+        ));
+
+        let nonservice = act_two_labor_settlement_decision(
+            ActTwoCivicConsequenceArtifactId::NonServiceInteropRoute,
+            ActTwoLaborSettlementOperationId::StaffBoundedDuty,
+        )
+        .unwrap();
+        let forged_reactivation = ActTwoLaborSettlementDecisionDef {
+            treats_source_as_fulfilled_service: true,
+            ..*nonservice
+        };
+        assert!(matches!(
+            validate_act_two_labor_settlement_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ClosedWithRecovery,
+                ActTwoCivicConsequenceArtifactId::NonServiceInteropRoute,
+                &forged_reactivation,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "Phase-12 recovery, portability, or closure artifacts cannot reactivate service through labor settlement"
+            ))
+        ));
+
+        let closure = act_two_labor_settlement_decision(
+            ActTwoCivicConsequenceArtifactId::DurableClosureRecord,
+            ActTwoLaborSettlementOperationId::RecordLoadObservation,
+        )
+        .unwrap();
+        let forged_staffing = ActTwoLaborSettlementDecisionDef {
+            labor_duty_completed: true,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_labor_settlement_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoCivicConsequenceArtifactId::DurableClosureRecord,
+                &forged_staffing,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "durable closure permits a labor load record only; no service shift can be staffed"
+            ))
+        ));
+    }
+}
 
 #[cfg(test)]
 mod phase12_resource_tests {

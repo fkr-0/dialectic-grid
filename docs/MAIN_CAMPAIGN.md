@@ -570,7 +570,27 @@ All Phase-12 decisions require emergency authority to remain exactly zero. Recip
 
 A successful Tidegate operation appends exactly one event for a **24-event** state with objective `act2.relay-civic-settlement-complete`. The result remains local, typed, bounded, and non-cryptographic; it is not a DGF1 kind or snapshot payload.
 
-## Campaign commands through Phase 12
+## Phase 13: Tidegate shift-loading settlement
+
+Phase 13 begins only from the exact **24-event** `act2.relay-civic-settlement-complete` state. It does not reopen Nia's route/record choice or send the case back to Relay-17, Charter Freehouse, or Harbor. **Tamsin Vale at the existing Tidegate Switchyard** receives the exact Phase-12 civic operation/local artifact as already-decided loading context and converts it into one bounded night-shift labor duty or one typed load observation.
+
+The single new transition is `ActTwoLaborSettlementCompleted`. It carries the exact retained Phase-6/7/8/9/10/11 tuple, the exact Phase-12 civic operation/artifact, the new labor operation, and the canonical Phase-5 receipt. `replay_with_learning` recomputes the Phase-7 handoff, Phase-8 hearing, Phase-9 implementation, Phase-10 Freehouse response, Phase-11 Harbor result, and Phase-12 Tidegate route-maintenance artifact before any Phase-13 mutation.
+
+`labor staff` spends one existing worker-controlled `relief-capacity` point created by the earlier Tidegate bargain, increases Harbor trust, and records one bounded shift duty when the exact Phase-12 artifact can support labor. `labor record` spends no loading capacity but still changes Harbor trust and writes one narrow local labor/load artifact. The Phase-10, Phase-11, and Phase-12 operation/artifact dimensions remain untouched.
+
+| Exact Phase-12 civic artifact class | `labor staff` | `labor record` |
+|---|---|---|
+| interoperable service route / local service settlement record | spend one relief-loading point on one bounded service-shift duty | record the already-completed service settlement's local shift load |
+| interoperable reroute / unresolved reroute record | spend one relief-loading point on a bounded mitigation duty while keeping the original reroute/refusal non-fulfillment visible | record unresolved loading demand without creating fulfillment |
+| non-service interoperability route | spend one relief-loading point on record-transfer/staging work only; service remains inactive | record the recovery/portability staging burden as non-service evidence |
+| non-service local record | **unavailable** | record the non-service labor/staging consequence; no service work is assigned |
+| durable closure record | **unavailable** | record that durable closure leaves no service shift to staff |
+
+Every Phase-13 path requires emergency authority to remain exactly zero. Reciprocal provider identity, voluntary exit, and fresh terms remain historical authority rather than emergency entitlement. Reroute/refusal artifacts cannot become implicit fulfillment; recovery, re-entry, portability, export, and closure artifacts cannot activate service; durable closure permits a load record only. Insufficient worker-controlled relief capacity, skipped Phase 12, mismatched Phase-6/7/8/9/10/11/12 tuple/artifacts, wrong actor/site, oversized actor, unavailable operation, duplicate/out-of-order event, or stale/missing learning authority all reject before mutation.
+
+A successful labor settlement appends exactly one event for a **25-event** state with objective `act2.relay-labor-settlement-complete`. Depending on the operation it changes at least the typed local artifact plus Harbor trust, and a staffed path additionally consumes bounded relief-loading capacity and records labor-duty completion. Reroute/non-service/closure paths retain an explicit unresolved-load observation. No morality, legitimacy, ideology, cryptographic, federation, or snapshot scalar is introduced.
+
+## Campaign commands through Phase 13
 
 ```text
 story
@@ -595,6 +615,7 @@ relay fulfill|recover
 counterparty rely|decline
 harbor coordinate|reroute
 interop route|record
+labor staff|record
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -607,14 +628,14 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–12 append exactly one typed event each through `ActTwoCivicSettlementCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–12 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11 tuples, substituted historical artifacts, unavailable operations/resources, emergency-authority resurrection, hidden service-reactivation interpretations, and duplicate Phase-9/10/11/12 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–13 append exactly one typed event each through `ActTwoLaborSettlementCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–13 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12 tuples, substituted historical artifacts, unavailable operations/resources, emergency-authority resurrection, hidden service-reactivation interpretations, and duplicate Phase-9/10/11/12/13 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 12
+## Remaining architecture/content gaps after Phase 13
 
-Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement chain. Every Phase-11 local artifact reaches Nia through an explicit route/record availability rule, and durable closure cannot be routed back into service. A meaningful next segment should consume the new civic-settlement result rather than retry any Relay-17, Freehouse, Harbor, or Tidegate decision; it should remain a substantial gameplay consequence rather than a generic quest pack or federation tranche.
+Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading consequence chain. Every Phase-12 local artifact reaches Tamsin through an explicit staff/record availability rule; bounded worker capacity can absorb one local duty without rewriting service history, while durable closure can only produce an observation. A meaningful next segment should consume the new labor/resource result at a different civic seam rather than retry Relay-17, Freehouse, Harbor, Nia, or Tamsin's loading choice.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 12 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 13 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.

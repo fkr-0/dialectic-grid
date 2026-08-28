@@ -944,6 +944,189 @@ pub fn act_two_civic_consequence_decision(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoLaborSettlementOperationId {
+    StaffBoundedDuty,
+    RecordLoadObservation,
+}
+
+impl ActTwoLaborSettlementOperationId {
+    pub const ALL: [Self; 2] = [Self::StaffBoundedDuty, Self::RecordLoadObservation];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::StaffBoundedDuty => "operation.tidegate-staff-bounded-duty",
+            Self::RecordLoadObservation => "operation.tidegate-record-load-observation",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "staff" | "load" | "duty" | "staff-duty" | "operation.tidegate-staff-bounded-duty" => {
+                Some(Self::StaffBoundedDuty)
+            }
+            "record"
+            | "observe"
+            | "load-record"
+            | "record-load"
+            | "operation.tidegate-record-load-observation" => Some(Self::RecordLoadObservation),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoLaborSettlementArtifactId {
+    ServiceShiftDuty,
+    ServiceLoadObservation,
+    RerouteMitigationDuty,
+    UnresolvedLoadObservation,
+    NonServiceRecordDuty,
+    NonServiceLoadObservation,
+    DurableClosureLoadObservation,
+}
+
+impl ActTwoLaborSettlementArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceShiftDuty => "artifact.tidegate-labor-service-shift-duty",
+            Self::ServiceLoadObservation => "artifact.tidegate-labor-service-load-observation",
+            Self::RerouteMitigationDuty => "artifact.tidegate-labor-reroute-mitigation-duty",
+            Self::UnresolvedLoadObservation => {
+                "artifact.tidegate-labor-unresolved-load-observation"
+            }
+            Self::NonServiceRecordDuty => "artifact.tidegate-labor-nonservice-record-duty",
+            Self::NonServiceLoadObservation => {
+                "artifact.tidegate-labor-nonservice-load-observation"
+            }
+            Self::DurableClosureLoadObservation => {
+                "artifact.tidegate-labor-durable-closure-load-observation"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoLaborSettlementDecisionDef {
+    pub operation: ActTwoLaborSettlementOperationId,
+    pub local_artifact: ActTwoLaborSettlementArtifactId,
+    pub relief_capacity_cost: u8,
+    pub harbor_trust_delta: i16,
+    pub labor_duty_completed: bool,
+    pub unresolved_load_observed: bool,
+    pub treats_source_as_fulfilled_service: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_LABOR_SETTLEMENT_CASE_ID: &str = "case.relay-17-tidegate-shift-settlement";
+pub const ACT_TWO_LABOR_SETTLEMENT_CASE: &str = "Tamsin Vale receives Nia's exact Tidegate civic-settlement result as already-decided loading context. She may spend one remaining worker-controlled relief-loading capacity point on one bounded shift duty when that artifact can support labor, or record the local load consequence without spending capacity. She cannot reroute the route again, turn refusal or unresolved routing into fulfillment, reactivate recovery/portability/closure records as service, or create emergency entitlement.";
+
+const LABOR_SERVICE_DUTY: ActTwoLaborSettlementDecisionDef = ActTwoLaborSettlementDecisionDef {
+    operation: ActTwoLaborSettlementOperationId::StaffBoundedDuty,
+    local_artifact: ActTwoLaborSettlementArtifactId::ServiceShiftDuty,
+    relief_capacity_cost: 1,
+    harbor_trust_delta: 100,
+    labor_duty_completed: true,
+    unresolved_load_observed: false,
+    treats_source_as_fulfilled_service: true,
+    consequence: "Tamsin assigns one bounded night-shift loading duty to the already-completed local service settlement and spends one worker-controlled relief-capacity point. The duty is this shift's material consequence, not a new provider route or standing service entitlement.",
+};
+
+const LABOR_SERVICE_RECORD: ActTwoLaborSettlementDecisionDef = ActTwoLaborSettlementDecisionDef {
+    operation: ActTwoLaborSettlementOperationId::RecordLoadObservation,
+    local_artifact: ActTwoLaborSettlementArtifactId::ServiceLoadObservation,
+    relief_capacity_cost: 0,
+    harbor_trust_delta: 50,
+    labor_duty_completed: false,
+    unresolved_load_observed: false,
+    treats_source_as_fulfilled_service: true,
+    consequence: "Tamsin records the completed service settlement's shift-loading consequence without allocating another worker-controlled capacity point. The service result remains exactly Nia's prior civic artifact.",
+};
+
+const LABOR_REROUTE_DUTY: ActTwoLaborSettlementDecisionDef = ActTwoLaborSettlementDecisionDef {
+    operation: ActTwoLaborSettlementOperationId::StaffBoundedDuty,
+    local_artifact: ActTwoLaborSettlementArtifactId::RerouteMitigationDuty,
+    relief_capacity_cost: 1,
+    harbor_trust_delta: 75,
+    labor_duty_completed: true,
+    unresolved_load_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Tamsin spends one relief-loading capacity point on a bounded mitigation duty for the unresolved reroute load. Workers absorb one local handling obligation, but the originating reroute/refusal remains non-fulfillment and no provider is credited with service it did not perform.",
+};
+
+const LABOR_REROUTE_RECORD: ActTwoLaborSettlementDecisionDef = ActTwoLaborSettlementDecisionDef {
+    operation: ActTwoLaborSettlementOperationId::RecordLoadObservation,
+    local_artifact: ActTwoLaborSettlementArtifactId::UnresolvedLoadObservation,
+    relief_capacity_cost: 0,
+    harbor_trust_delta: 50,
+    labor_duty_completed: false,
+    unresolved_load_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Tamsin records the unresolved shift load created by Nia's reroute record. No loading capacity is spent, the unresolved burden remains visible, and non-fulfillment is not converted into a service result.",
+};
+
+const LABOR_NONSERVICE_DUTY: ActTwoLaborSettlementDecisionDef = ActTwoLaborSettlementDecisionDef {
+    operation: ActTwoLaborSettlementOperationId::StaffBoundedDuty,
+    local_artifact: ActTwoLaborSettlementArtifactId::NonServiceRecordDuty,
+    relief_capacity_cost: 1,
+    harbor_trust_delta: 75,
+    labor_duty_completed: true,
+    unresolved_load_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Tamsin spends one relief-loading capacity point on a bounded record-transfer and staging duty for the interoperable recovery/portability artifact. Workers move records and staging material only; paused or closed service stays inactive.",
+};
+
+const LABOR_NONSERVICE_RECORD: ActTwoLaborSettlementDecisionDef = ActTwoLaborSettlementDecisionDef {
+    operation: ActTwoLaborSettlementOperationId::RecordLoadObservation,
+    local_artifact: ActTwoLaborSettlementArtifactId::NonServiceLoadObservation,
+    relief_capacity_cost: 0,
+    harbor_trust_delta: 50,
+    labor_duty_completed: false,
+    unresolved_load_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Tamsin records the labor/staging consequence of the recovery, re-entry, portability, or export record without assigning service work. The artifact remains non-service evidence and cannot reactivate a provider lane.",
+};
+
+const LABOR_CLOSURE_RECORD: ActTwoLaborSettlementDecisionDef = ActTwoLaborSettlementDecisionDef {
+    operation: ActTwoLaborSettlementOperationId::RecordLoadObservation,
+    local_artifact: ActTwoLaborSettlementArtifactId::DurableClosureLoadObservation,
+    relief_capacity_cost: 0,
+    harbor_trust_delta: 75,
+    labor_duty_completed: false,
+    unresolved_load_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Tamsin records that the durable closure leaves no service shift to staff. No worker capacity is spent and the closed route remains durably inactive.",
+};
+
+pub fn act_two_labor_settlement_decision(
+    civic_artifact: ActTwoCivicConsequenceArtifactId,
+    operation: ActTwoLaborSettlementOperationId,
+) -> Option<&'static ActTwoLaborSettlementDecisionDef> {
+    use ActTwoCivicConsequenceArtifactId::*;
+    use ActTwoLaborSettlementOperationId::{RecordLoadObservation, StaffBoundedDuty};
+
+    match (civic_artifact, operation) {
+        (InteroperableServiceRoute | LocalServiceSettlementRecord, StaffBoundedDuty) => {
+            Some(&LABOR_SERVICE_DUTY)
+        }
+        (InteroperableServiceRoute | LocalServiceSettlementRecord, RecordLoadObservation) => {
+            Some(&LABOR_SERVICE_RECORD)
+        }
+        (InteroperableReroute | UnresolvedRerouteRecord, StaffBoundedDuty) => {
+            Some(&LABOR_REROUTE_DUTY)
+        }
+        (InteroperableReroute | UnresolvedRerouteRecord, RecordLoadObservation) => {
+            Some(&LABOR_REROUTE_RECORD)
+        }
+        (NonServiceInteropRoute, StaffBoundedDuty) => Some(&LABOR_NONSERVICE_DUTY),
+        (NonServiceInteropRoute | NonServiceLocalRecord, RecordLoadObservation) => {
+            Some(&LABOR_NONSERVICE_RECORD)
+        }
+        (DurableClosureRecord, RecordLoadObservation) => Some(&LABOR_CLOSURE_RECORD),
+        (NonServiceLocalRecord | DurableClosureRecord, StaffBoundedDuty) => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActTwoHearingDecisionDef {
     pub prior_service_state: ActTwoServiceContinuityId,
