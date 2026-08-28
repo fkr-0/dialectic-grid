@@ -317,6 +317,228 @@ pub fn act_two_public_notice_decision(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicWatchOperationId {
+    MirrorReviewWatchBulletin,
+    MirrorAccountabilityWatchBulletin,
+}
+
+impl ActTwoCivicWatchOperationId {
+    pub const ALL: [Self; 2] = [
+        Self::MirrorReviewWatchBulletin,
+        Self::MirrorAccountabilityWatchBulletin,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::MirrorReviewWatchBulletin => "operation.harbor-mirror-review-watch-bulletin",
+            Self::MirrorAccountabilityWatchBulletin => {
+                "operation.harbor-mirror-accountability-watch-bulletin"
+            }
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "review"
+            | "review-watch"
+            | "watch-review"
+            | "mirror-review"
+            | "operation.harbor-mirror-review-watch-bulletin" => {
+                Some(Self::MirrorReviewWatchBulletin)
+            }
+            "index"
+            | "accountability"
+            | "accountability-watch"
+            | "watch-accountability"
+            | "mirror-index"
+            | "operation.harbor-mirror-accountability-watch-bulletin" => {
+                Some(Self::MirrorAccountabilityWatchBulletin)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicWatchArtifactId {
+    ServiceReview,
+    ServiceAccountability,
+    RerouteMitigationReview,
+    UnresolvedAccountability,
+    NonServiceStagingReview,
+    NonServiceAccountability,
+    DurableClosureAccountability,
+}
+
+impl ActTwoCivicWatchArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReview => "artifact.harbor-service-review-watch-bulletin",
+            Self::ServiceAccountability => "artifact.harbor-service-accountability-watch-bulletin",
+            Self::RerouteMitigationReview => {
+                "artifact.harbor-reroute-mitigation-review-watch-bulletin"
+            }
+            Self::UnresolvedAccountability => {
+                "artifact.harbor-unresolved-accountability-watch-bulletin"
+            }
+            Self::NonServiceStagingReview => {
+                "artifact.harbor-nonservice-staging-review-watch-bulletin"
+            }
+            Self::NonServiceAccountability => {
+                "artifact.harbor-nonservice-accountability-watch-bulletin"
+            }
+            Self::DurableClosureAccountability => {
+                "artifact.harbor-durable-closure-accountability-watch-bulletin"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoCivicWatchDecisionDef {
+    pub operation: ActTwoCivicWatchOperationId,
+    pub source_public_notice_artifact: ActTwoPublicNoticeArtifactId,
+    pub local_artifact: ActTwoCivicWatchArtifactId,
+    pub review_watch_completed: bool,
+    pub accountability_watch_completed: bool,
+    pub civic_readership_visible: bool,
+    pub harbor_trust_delta: i16,
+    pub creates_review_admission: bool,
+    pub adds_service_fulfillment: bool,
+    pub creates_labor_duty: bool,
+    pub creates_provider_entitlement: bool,
+    pub reactivates_service: bool,
+    pub creates_emergency_authority: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_CIVIC_WATCH_CASE_ID: &str = "case.relay-17-harbor-civic-watch-bulletin";
+pub const ACT_TWO_CIVIC_WATCH_CASE: &str = "Imani Cross receives the exact already-public Public Key Lab publication as civic-readership input. A public review notice may be mirrored only as one review-watch bulletin acknowledging that the already-admitted review is publicly monitorable; an accountability index may be mirrored only as one accountability-watch bulletin. Harbor circulation observes public records only: it admits no review, fulfills no service, allocates no public resource, creates no labor or provider entitlement, exercises no emergency authority, and reopens no earlier Relay-17 decision.";
+
+const fn civic_watch_decision(
+    operation: ActTwoCivicWatchOperationId,
+    source_public_notice_artifact: ActTwoPublicNoticeArtifactId,
+    local_artifact: ActTwoCivicWatchArtifactId,
+    review_watch_completed: bool,
+    harbor_trust_delta: i16,
+    consequence: &'static str,
+) -> ActTwoCivicWatchDecisionDef {
+    ActTwoCivicWatchDecisionDef {
+        operation,
+        source_public_notice_artifact,
+        local_artifact,
+        review_watch_completed,
+        accountability_watch_completed: !review_watch_completed,
+        civic_readership_visible: true,
+        harbor_trust_delta,
+        creates_review_admission: false,
+        adds_service_fulfillment: false,
+        creates_labor_duty: false,
+        creates_provider_entitlement: false,
+        reactivates_service: false,
+        creates_emergency_authority: false,
+        consequence,
+    }
+}
+
+const WATCH_SERVICE_REVIEW: ActTwoCivicWatchDecisionDef = civic_watch_decision(
+    ActTwoCivicWatchOperationId::MirrorReviewWatchBulletin,
+    ActTwoPublicNoticeArtifactId::ServiceReviewNotice,
+    ActTwoCivicWatchArtifactId::ServiceReview,
+    true,
+    50,
+    "Imani mirrors the already-admitted service review as a Harbor review-watch bulletin. Readers can monitor that public review without creating another admission or service entitlement.",
+);
+const WATCH_SERVICE_INDEX: ActTwoCivicWatchDecisionDef = civic_watch_decision(
+    ActTwoCivicWatchOperationId::MirrorAccountabilityWatchBulletin,
+    ActTwoPublicNoticeArtifactId::ServiceAccountabilityIndex,
+    ActTwoCivicWatchArtifactId::ServiceAccountability,
+    false,
+    25,
+    "Imani mirrors the public service-load index as an accountability-watch bulletin; queue evidence stays record-only and supplies no fulfillment credit.",
+);
+const WATCH_REROUTE_REVIEW: ActTwoCivicWatchDecisionDef = civic_watch_decision(
+    ActTwoCivicWatchOperationId::MirrorReviewWatchBulletin,
+    ActTwoPublicNoticeArtifactId::RerouteMitigationReviewNotice,
+    ActTwoCivicWatchArtifactId::RerouteMitigationReview,
+    true,
+    50,
+    "Imani mirrors the existing mitigation review notice for public watch while preserving the underlying reroute or refusal as non-fulfillment.",
+);
+const WATCH_UNRESOLVED_INDEX: ActTwoCivicWatchDecisionDef = civic_watch_decision(
+    ActTwoCivicWatchOperationId::MirrorAccountabilityWatchBulletin,
+    ActTwoPublicNoticeArtifactId::UnresolvedAccountabilityIndex,
+    ActTwoCivicWatchArtifactId::UnresolvedAccountability,
+    false,
+    25,
+    "Imani makes unresolved load visible to Harbor readers as accountability-watch evidence only; no review admission or service action follows.",
+);
+const WATCH_NONSERVICE_REVIEW: ActTwoCivicWatchDecisionDef = civic_watch_decision(
+    ActTwoCivicWatchOperationId::MirrorReviewWatchBulletin,
+    ActTwoPublicNoticeArtifactId::NonServiceStagingReviewNotice,
+    ActTwoCivicWatchArtifactId::NonServiceStagingReview,
+    true,
+    50,
+    "Imani mirrors the already-admitted staging review while keeping recovery, portability, export, and record transfer explicitly non-service.",
+);
+const WATCH_NONSERVICE_INDEX: ActTwoCivicWatchDecisionDef = civic_watch_decision(
+    ActTwoCivicWatchOperationId::MirrorAccountabilityWatchBulletin,
+    ActTwoPublicNoticeArtifactId::NonServiceAccountabilityIndex,
+    ActTwoCivicWatchArtifactId::NonServiceAccountability,
+    false,
+    25,
+    "Imani circulates the non-service accountability index to Harbor readers without reactivating service, labor, or provider access.",
+);
+const WATCH_CLOSURE_INDEX: ActTwoCivicWatchDecisionDef = civic_watch_decision(
+    ActTwoCivicWatchOperationId::MirrorAccountabilityWatchBulletin,
+    ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+    ActTwoCivicWatchArtifactId::DurableClosureAccountability,
+    false,
+    50,
+    "Imani mirrors the durable-closure accountability entry as a public bulletin. Closure remains inactive and record-only, with no re-entry or emergency authority.",
+);
+
+pub fn act_two_civic_watch_decision(
+    notice_artifact: ActTwoPublicNoticeArtifactId,
+    operation: ActTwoCivicWatchOperationId,
+) -> Option<&'static ActTwoCivicWatchDecisionDef> {
+    use ActTwoCivicWatchOperationId::{
+        MirrorAccountabilityWatchBulletin, MirrorReviewWatchBulletin,
+    };
+    use ActTwoPublicNoticeArtifactId::*;
+    match (notice_artifact, operation) {
+        (ServiceReviewNotice, MirrorReviewWatchBulletin) => Some(&WATCH_SERVICE_REVIEW),
+        (ServiceAccountabilityIndex, MirrorAccountabilityWatchBulletin) => {
+            Some(&WATCH_SERVICE_INDEX)
+        }
+        (RerouteMitigationReviewNotice, MirrorReviewWatchBulletin) => Some(&WATCH_REROUTE_REVIEW),
+        (UnresolvedAccountabilityIndex, MirrorAccountabilityWatchBulletin) => {
+            Some(&WATCH_UNRESOLVED_INDEX)
+        }
+        (NonServiceStagingReviewNotice, MirrorReviewWatchBulletin) => {
+            Some(&WATCH_NONSERVICE_REVIEW)
+        }
+        (NonServiceAccountabilityIndex, MirrorAccountabilityWatchBulletin) => {
+            Some(&WATCH_NONSERVICE_INDEX)
+        }
+        (DurableClosureAccountabilityIndex, MirrorAccountabilityWatchBulletin) => {
+            Some(&WATCH_CLOSURE_INDEX)
+        }
+        (
+            ServiceReviewNotice | RerouteMitigationReviewNotice | NonServiceStagingReviewNotice,
+            MirrorAccountabilityWatchBulletin,
+        )
+        | (
+            ServiceAccountabilityIndex
+            | UnresolvedAccountabilityIndex
+            | NonServiceAccountabilityIndex
+            | DurableClosureAccountabilityIndex,
+            MirrorReviewWatchBulletin,
+        ) => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoCivicDocketOperationId {
     AdmitAllocatedReview,
     RecordAccountabilityDocket,

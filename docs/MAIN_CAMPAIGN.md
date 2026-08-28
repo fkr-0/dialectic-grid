@@ -1,6 +1,6 @@
 # Main campaign architecture
 
-Status: Act-II Phase 16 Public Key Lab civic publication/audit-index consequence implemented. Phases 1–15 remain stable compatibility boundaries; Phase 16 consumes the exact Phase-15 Registry civic-docket operation/artifact plus review-admitted/accountability-recorded state at the existing Public Key Lab / Jun Park public-record seam without reopening the Phase-6 institutional choice or any Phase-9–15 service, recovery, civic, labor, resource, or docket decision, and without rewriting learning/mastery, faction capacity, reward, federation, snapshot, capability, or cryptographic authority.
+Status: Act-II Phase 17 Harbor civic-watch/public-bulletin consequence implemented. Phases 1–16 remain stable compatibility boundaries; Phase 17 consumes the exact already-public Phase-16 Public Key Lab publication operation/artifact plus publication flags at the existing Harbor Study Cell / Imani Cross public-evidence seam without reopening Jun's publication, Mira's docket, Mara's allocation, or any earlier service/recovery/labor decision. It is civic readership only: no new review admission, capacity spend, service fulfillment, labor duty, provider entitlement, emergency authority, mastery reward, cryptographic verification, federation, snapshot, or provenance entitlement.
 
 ## Premise
 
@@ -82,6 +82,10 @@ CampaignState
 │   ├── publish-review-notice or publish-accountability-index operation
 │   ├── bounded local public-notice/audit-index artifact + Meshwright trust consequence
 │   └── public visibility flags; no capacity spend, review admission, service, labor, or crypto authority
+├── optional Harbor civic watch/public bulletin (Phase 17)
+│   ├── mirror-review-watch or mirror-accountability-watch operation
+│   ├── bounded local Harbor bulletin artifact + Harbor Mutual trust consequence
+│   └── civic-readership visibility/watch flags; no capacity spend or earlier-authority reopening
 ├── last_event_sequence
 └── bounded CampaignEvent log (max 64)
     ├── ContractInspected
@@ -110,10 +114,12 @@ CampaignState
     ├── ActTwoCivicSettlementCompleted
     ├── ActTwoLaborSettlementCompleted
     ├── ActTwoPublicResourceConsequenceCompleted
-    └── ActTwoCivicDocketConsequenceCompleted
+    ├── ActTwoCivicDocketConsequenceCompleted
+    ├── ActTwoPublicNoticeConsequenceCompleted
+    └── ActTwoCivicWatchBulletinCompleted
 ```
 
-Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–15 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
+Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–17 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
 
 Campaign events are **not yet a DGF1 federation tag**. Phase 1 deliberately avoids changing the already-qualified world/learning/governance/interaction tags or schema-2 snapshot authority. A later persistence/federation phase must first determine whether campaign progress can be canonically derived from existing semantic events or justifies a compact new domain. Until then, the campaign event log is local replay authority only.
 
@@ -679,7 +685,31 @@ Application is atomic on a cloned next state and requires the exact 27-event Pha
 
 A successful publication appends exactly one event for a **28-event** state with objective `act2.relay-public-notice-complete`. RSA/ElGamal/institutional mastery, Tidegate, governance, semantic entities, terminal/TTY foundations, campaign DGF1, federation transport, snapshot semantics, capability semantics, and crypto/security implementation remain unchanged.
 
-## Campaign commands through Phase 16
+## Phase 17: Harbor civic watch / public bulletin mirror
+
+Phase 17 begins only from the exact **28-event** `act2.relay-public-notice-complete` state. It does not ask Jun to revise publication or reopen Mira's docket, Mara's public-resource decision, Phase-11 Harbor service coordination, Freehouse reliance, Relay-17 service/recovery, labor, or institutional design. **Imani Cross at the existing Harbor Study Cell**, already established as a Harbor Mutual organizer and public-evidence tutor, receives the exact Phase-16 public-notice operation, local publication artifact, and publication flags as civic-readership input only.
+
+The single new transition is `ActTwoCivicWatchBulletinCompleted`. It carries and revalidates the exact retained Phase-6/7/8/9/10/11/12/13/14/15/16 tuple, artifacts, duty/load/allocation/accountability/docket/publication flags, Imani's existing civic identity, the selected watch operation, and the canonical Phase-5 receipt. `replay_with_learning` reconstructs that full chain before mutation. Phase 16 remains exactly 28 events before the Phase-17 event.
+
+Phase 17 introduces and consumes **no capacity**. Review Bench capacity, Meshwright capacity, and the already-spent/remaining Phase-11 Harbor coordination capacity are unchanged. The only mutable consequence is a typed Harbor civic-watch operation/artifact, one mutually exclusive watch-completed flag, a civic-readership-visible flag, and Harbor Mutual trust. `watch review` is available only for an already-public review notice and acknowledges that the already-admitted review is publicly monitorable; `watch index` is available only for an accountability index and makes that recorded item visible to Harbor's civic readers.
+
+| Exact Phase-16 local publication artifact | Phase-17 operation | Harbor civic-readership consequence |
+|---|---|---|
+| `artifact.public-key-lab-service-review-notice` | `watch review` | one service review-watch bulletin; existing Phase-15 admission remains sole authority |
+| `artifact.public-key-lab-service-accountability-index` | `watch index` | one service-load accountability-watch bulletin; queue evidence remains record-only |
+| `artifact.public-key-lab-reroute-mitigation-review-notice` | `watch review` | one mitigation review-watch bulletin while reroute/refusal remains non-fulfillment |
+| `artifact.public-key-lab-unresolved-accountability-index` | `watch index` | one unresolved-load accountability-watch bulletin with no fulfillment or review admission |
+| `artifact.public-key-lab-nonservice-staging-review-notice` | `watch review` | one already-admitted staging review-watch bulletin while recovery/portability/export stay non-service |
+| `artifact.public-key-lab-nonservice-accountability-index` | `watch index` | one non-service accountability-watch bulletin; no service/labor/provider re-entry |
+| `artifact.public-key-lab-durable-closure-accountability-index` | `watch index` | one durable-closure accountability-watch bulletin while closure remains inactive/record-only |
+
+All seven typed Phase-16 artifacts have exactly one watch interpretation. Six remain reachable under the current valid resource projection; the non-service staging review notice remains typed but currently unreachable because its Phase-15 predecessor is unreachable without spare Review Bench capacity. Phase 17 does not manufacture that history. A review notice cannot create a second admission, and an accountability index cannot become review, funded service, labor duty, provider entitlement, emergency authority, appeal/recovery reopening, or implicit fulfillment.
+
+Application is atomic on a cloned next state and requires the exact 28-event Phase-16 boundary, exact retained Phase-6–16 tuple/artifacts/flags, canonical learning receipt, Imani Cross, Harbor Study Cell, bounded actor size, exact sequence, and the watch operation available for the exact Phase-16 publication artifact. Wrong site/actor, skipped Phase 16, any tuple/artifact/flag substitution, stale or missing learning authority, unavailable operation, duplicate/out-of-order event, emergency resurrection, reciprocal emergency entitlement, hidden service/labor/provider reactivation, synthetic review, second review admission, or conversion of refusal/reroute/non-service/closure/accountability history into fulfillment rejects before mutation.
+
+A successful civic-watch mirror appends exactly one event for a **29-event** state with objective `act2.relay-civic-watch-complete`. RSA/ElGamal/institutional mastery, Tidegate, governance, semantic entities, terminal/TTY foundations, campaign DGF1, federation transport, snapshot semantics, capability semantics, and crypto/security implementation remain unchanged.
+
+## Campaign commands through Phase 17
 
 ```text
 story
@@ -708,6 +738,7 @@ labor staff|record
 public allocate|record
 docket admit|record
 notice review|index
+watch review|index
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -720,14 +751,14 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–16 append exactly one typed event each through `ActTwoPublicNoticeConsequenceCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–16 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource/civic-docket/public-notice projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13/14/15 tuples, substituted historical artifacts, labor flags, public allocation/accountability flags, or docket review/accountability flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service/labor/provider reactivation interpretations, accountability-to-review conversion, and duplicate Phase-9/10/11/12/13/14/15/16 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–17 append exactly one typed event each through `ActTwoCivicWatchBulletinCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–17 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource/civic-docket/public-notice/civic-watch projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13/14/15/16 tuples, substituted historical artifacts, duty/load flags, public allocation/accountability flags, docket review/accountability flags, or publication flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service/labor/provider reactivation interpretations, accountability-to-review conversion, second review admission, and duplicate Phase-9/10/11/12/13/14/15/16/17 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 16
+## Remaining architecture/content gaps after Phase 17
 
-Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability → Registry civic-docket → Public Key Lab civic-publication chain. Every Phase-15 local docket artifact has exactly one explicit downstream publication interpretation: admitted reviews receive one bounded public notice, while accountability-only records receive one civic index entry. Neither path creates capacity, service, labor, provider entitlement, emergency authority, cryptographic authority, or a new review admission. Durable closure remains record-only. A meaningful next segment should consume the settled public publication/index result rather than reopening Phase-6 institutional design or any Phase-9–15 choice.
+Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability → Registry civic-docket → Public Key Lab civic-publication → Harbor civic-watch/public-bulletin chain. Every Phase-16 publication artifact has exactly one bounded civic-readership interpretation: review notices become watch bulletins for already-admitted reviews, while accountability indexes become accountability-watch bulletins. Neither path creates capacity, service, labor, provider entitlement, emergency authority, cryptographic authority, or a new review admission. Durable closure remains record-only. A meaningful next segment should consume the settled civic-watch result without turning public readership into service, adjudication, funding, labor, cryptographic, or emergency authority.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 16 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 17 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.

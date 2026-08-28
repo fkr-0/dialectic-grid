@@ -3,15 +3,17 @@ use std::fmt;
 
 use crate::campaign_content::{
     act_two_actor_definition, act_two_civic_consequence_decision, act_two_civic_docket_decision,
-    act_two_counterparty_decision, act_two_downstream_decision, act_two_handoff_decision,
-    act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
-    act_two_labor_settlement_decision, act_two_public_notice_decision,
-    act_two_public_resource_decision, act_two_review_choice, actor_definition, branch_definition,
-    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
-    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
-    ActTwoActorId, ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
+    act_two_civic_watch_decision, act_two_counterparty_decision, act_two_downstream_decision,
+    act_two_handoff_decision, act_two_hearing_decision, act_two_implementation_decision,
+    act_two_institutional_choice, act_two_labor_settlement_decision,
+    act_two_public_notice_decision, act_two_public_resource_decision, act_two_review_choice,
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
+    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
+    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
     ActTwoCivicConsequenceDecisionDef, ActTwoCivicConsequenceOperationId,
     ActTwoCivicDocketArtifactId, ActTwoCivicDocketDecisionDef, ActTwoCivicDocketOperationId,
+    ActTwoCivicWatchArtifactId, ActTwoCivicWatchDecisionDef, ActTwoCivicWatchOperationId,
     ActTwoCounterpartyArtifactId, ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId,
     ActTwoDownstreamArtifactId, ActTwoDownstreamDecisionDef, ActTwoDownstreamOperationId,
     ActTwoHandoffDispositionId, ActTwoHandoffMechanismId, ActTwoHearingDecisionDef,
@@ -26,12 +28,12 @@ use crate::campaign_content::{
     PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
     ACT_TWO_ACCOUNTABILITY_HEARING, ACT_TWO_ACCOUNTABILITY_HEARING_ID, ACT_TWO_ACTORS,
     ACT_TWO_CIVIC_CONSEQUENCE_CASE, ACT_TWO_CIVIC_CONSEQUENCE_CASE_ID, ACT_TWO_CIVIC_DOCKET_CASE,
-    ACT_TWO_CIVIC_DOCKET_CASE_ID, ACT_TWO_COUNTERPARTY_RELIANCE_CASE,
-    ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID, ACT_TWO_CREDENTIAL_HANDOFF_CASE,
-    ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID, ACT_TWO_DOWNSTREAM_OBLIGATION_CASE,
-    ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID, ACT_TWO_IMPLEMENTATION_DAY_CASE,
-    ACT_TWO_IMPLEMENTATION_DAY_CASE_ID, ACT_TWO_INSTITUTIONAL_CHOICES,
-    ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
+    ACT_TWO_CIVIC_DOCKET_CASE_ID, ACT_TWO_CIVIC_WATCH_CASE, ACT_TWO_CIVIC_WATCH_CASE_ID,
+    ACT_TWO_COUNTERPARTY_RELIANCE_CASE, ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
+    ACT_TWO_CREDENTIAL_HANDOFF_CASE, ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
+    ACT_TWO_DOWNSTREAM_OBLIGATION_CASE, ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
+    ACT_TWO_IMPLEMENTATION_DAY_CASE, ACT_TWO_IMPLEMENTATION_DAY_CASE_ID,
+    ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
     ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_PUBLIC_NOTICE_CASE, ACT_TWO_PUBLIC_NOTICE_CASE_ID,
     ACT_TWO_PUBLIC_RESOURCE_CASE, ACT_TWO_PUBLIC_RESOURCE_CASE_ID, ACT_TWO_REVIEW_CHOICES,
     BREAKWATER_FORUM, NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE,
@@ -112,6 +114,126 @@ fn validate_act_two_knowledge_receipt(
     if !mastery.node_mastered(&graph, receipt.mastery_node) {
         return Err(CampaignError::LearningReceipt(
             "institutional receipt mastery capability is not proven at its learning cursor",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActTwoPhase16AuthorityInput {
+    phase15: ActTwoPhase15AuthorityInput,
+    public_notice_operation: ActTwoPublicNoticeOperationId,
+    public_notice_artifact: ActTwoPublicNoticeArtifactId,
+    review_notice_published: bool,
+    accountability_index_published: bool,
+    public_visibility_recorded: bool,
+}
+
+fn validate_act_two_phase16_authority(
+    state: &CampaignState,
+    input: ActTwoPhase16AuthorityInput,
+    learning_events: &[LearningEvent],
+) -> Result<(), CampaignError> {
+    let recorded = state.phase16_authority_input()?;
+    if input != recorded {
+        return Err(CampaignError::State(
+            "Harbor civic-watch input does not exactly match the authoritative Phase-6/7/8/9/10/11/12/13/14/15/16 tuple, artifacts, docket state, and publication state",
+        ));
+    }
+    validate_act_two_phase15_authority(state, input.phase15, learning_events)?;
+    let notice = act_two_public_notice_decision(
+        input.phase15.docket_artifact,
+        input.public_notice_operation,
+    )
+    .ok_or(CampaignError::State(
+        "authoritative Phase-16 publication operation is unavailable for its retained Phase-15 docket artifact at Harbor civic watch",
+    ))?;
+    if notice.local_artifact != input.public_notice_artifact
+        || notice.review_notice_published != input.review_notice_published
+        || notice.accountability_index_published != input.accountability_index_published
+        || notice.public_visibility_recorded != input.public_visibility_recorded
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-16 publication operation/local artifact or visibility state is inconsistent at Harbor civic watch",
+        ));
+    }
+    validate_act_two_public_notice_resources(
+        input.phase15.phase14.phase13.institutional_choice,
+        input.phase15.phase14.phase13.aftermath_service_state,
+        input.phase15.docket_artifact,
+        input.phase15.docket_review_admitted,
+        input.phase15.docket_accountability_recorded,
+        notice,
+        state.act_two_emergency_authority_ticks,
+    )?;
+    Ok(())
+}
+
+fn validate_act_two_civic_watch_resources(
+    public_notice_artifact: ActTwoPublicNoticeArtifactId,
+    review_notice_published: bool,
+    accountability_index_published: bool,
+    public_visibility_recorded: bool,
+    docket_review_admitted: bool,
+    decision: &ActTwoCivicWatchDecisionDef,
+    emergency_authority_ticks: u8,
+) -> Result<(), CampaignError> {
+    if decision.source_public_notice_artifact != public_notice_artifact {
+        return Err(CampaignError::State(
+            "Harbor civic-watch operation does not match the authoritative Phase-16 public-notice artifact",
+        ));
+    }
+    if emergency_authority_ticks != 0 || decision.creates_emergency_authority {
+        return Err(CampaignError::State(
+            "Phase-17 Harbor civic watch requires emergency authority to remain zero",
+        ));
+    }
+    if !public_visibility_recorded || !decision.civic_readership_visible {
+        return Err(CampaignError::State(
+            "Phase-17 Harbor civic watch requires an already-public Phase-16 record and explicit civic readership visibility",
+        ));
+    }
+    if review_notice_published == accountability_index_published {
+        return Err(CampaignError::State(
+            "Phase-16 publication must remain exactly one review notice or accountability index at Harbor civic watch",
+        ));
+    }
+    if review_notice_published {
+        if !docket_review_admitted
+            || !decision.review_watch_completed
+            || decision.accountability_watch_completed
+        {
+            return Err(CampaignError::State(
+                "an already-admitted public review may become exactly one review-watch bulletin without a second review admission",
+            ));
+        }
+    } else if docket_review_admitted
+        || decision.review_watch_completed
+        || !decision.accountability_watch_completed
+    {
+        return Err(CampaignError::State(
+            "an accountability index may become only an accountability-watch bulletin and cannot synthesize review admission",
+        ));
+    }
+    if decision.creates_review_admission
+        || decision.adds_service_fulfillment
+        || decision.creates_labor_duty
+        || decision.creates_provider_entitlement
+        || decision.reactivates_service
+    {
+        return Err(CampaignError::State(
+            "Harbor civic watch cannot create review admission, service fulfillment, labor duty, provider entitlement, or service reactivation",
+        ));
+    }
+    if matches!(
+        public_notice_artifact,
+        ActTwoPublicNoticeArtifactId::UnresolvedAccountabilityIndex
+            | ActTwoPublicNoticeArtifactId::NonServiceAccountabilityIndex
+            | ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex
+    ) && decision.review_watch_completed
+    {
+        return Err(CampaignError::State(
+            "unresolved, non-service, or durable-closure accountability history cannot become a Harbor review-watch bulletin",
         ));
     }
     Ok(())
@@ -1310,6 +1432,7 @@ pub enum CampaignObjectiveId {
     RelayPublicResourceComplete,
     RelayCivicDocketComplete,
     RelayPublicNoticeComplete,
+    RelayCivicWatchComplete,
 }
 
 impl CampaignObjectiveId {
@@ -1344,6 +1467,7 @@ impl CampaignObjectiveId {
             Self::RelayPublicResourceComplete => "act2.relay-public-resource-complete",
             Self::RelayCivicDocketComplete => "act2.relay-civic-docket-complete",
             Self::RelayPublicNoticeComplete => "act2.relay-public-notice-complete",
+            Self::RelayCivicWatchComplete => "act2.relay-civic-watch-complete",
         }
     }
 }
@@ -1591,6 +1715,43 @@ pub enum CampaignEventKind {
         operation: ActTwoPublicNoticeOperationId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoCivicWatchBulletinCompleted {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        counterparty_response: ActTwoCounterpartyResponseId,
+        counterparty_artifact: ActTwoCounterpartyArtifactId,
+        downstream_operation: ActTwoDownstreamOperationId,
+        downstream_artifact: ActTwoDownstreamArtifactId,
+        civic_operation: ActTwoCivicConsequenceOperationId,
+        civic_artifact: ActTwoCivicConsequenceArtifactId,
+        labor_operation: ActTwoLaborSettlementOperationId,
+        labor_artifact: ActTwoLaborSettlementArtifactId,
+        labor_duty_completed: bool,
+        unresolved_load_observed: bool,
+        public_operation: ActTwoPublicResourceOperationId,
+        public_artifact: ActTwoPublicResourceArtifactId,
+        public_allocation_completed: bool,
+        public_accountability_observed: bool,
+        docket_operation: ActTwoCivicDocketOperationId,
+        docket_artifact: ActTwoCivicDocketArtifactId,
+        docket_review_admitted: bool,
+        docket_accountability_recorded: bool,
+        public_notice_operation: ActTwoPublicNoticeOperationId,
+        public_notice_artifact: ActTwoPublicNoticeArtifactId,
+        review_notice_published: bool,
+        accountability_index_published: bool,
+        public_visibility_recorded: bool,
+        civic_actor: NamedActorId,
+        operation: ActTwoCivicWatchOperationId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1656,6 +1817,11 @@ pub struct CampaignState {
     act_two_public_review_notice_published: bool,
     act_two_public_accountability_index_published: bool,
     act_two_public_visibility_recorded: bool,
+    act_two_civic_watch_operation: Option<ActTwoCivicWatchOperationId>,
+    act_two_civic_watch_artifact: Option<ActTwoCivicWatchArtifactId>,
+    act_two_review_watch_completed: bool,
+    act_two_accountability_watch_completed: bool,
+    act_two_civic_readership_visible: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -1766,6 +1932,11 @@ impl CampaignState {
             act_two_public_review_notice_published: false,
             act_two_public_accountability_index_published: false,
             act_two_public_visibility_recorded: false,
+            act_two_civic_watch_operation: None,
+            act_two_civic_watch_artifact: None,
+            act_two_review_watch_completed: false,
+            act_two_accountability_watch_completed: false,
+            act_two_civic_readership_visible: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -2041,6 +2212,26 @@ impl CampaignState {
         self.act_two_public_visibility_recorded
     }
 
+    pub const fn act_two_civic_watch_operation(&self) -> Option<ActTwoCivicWatchOperationId> {
+        self.act_two_civic_watch_operation
+    }
+
+    pub const fn act_two_civic_watch_artifact(&self) -> Option<ActTwoCivicWatchArtifactId> {
+        self.act_two_civic_watch_artifact
+    }
+
+    pub const fn act_two_review_watch_completed(&self) -> bool {
+        self.act_two_review_watch_completed
+    }
+
+    pub const fn act_two_accountability_watch_completed(&self) -> bool {
+        self.act_two_accountability_watch_completed
+    }
+
+    pub const fn act_two_civic_readership_visible(&self) -> bool {
+        self.act_two_civic_readership_visible
+    }
+
     fn phase13_authority_input(&self) -> Result<ActTwoPhase13AuthorityInput, CampaignError> {
         Ok(ActTwoPhase13AuthorityInput {
             institutional_choice: self.act_two_institutional_choice.ok_or(
@@ -2122,6 +2313,25 @@ impl CampaignState {
         })
     }
 
+    fn phase16_authority_input(&self) -> Result<ActTwoPhase16AuthorityInput, CampaignError> {
+        Ok(ActTwoPhase16AuthorityInput {
+            phase15: self.phase15_authority_input()?,
+            public_notice_operation: self.act_two_public_notice_operation.ok_or(
+                CampaignError::State(
+                    "Harbor civic watch is unreachable before act2.relay-public-notice-complete",
+                ),
+            )?,
+            public_notice_artifact: self.act_two_public_notice_artifact.ok_or(
+                CampaignError::State(
+                    "Harbor civic watch requires the authoritative Phase-16 public-notice artifact",
+                ),
+            )?,
+            review_notice_published: self.act_two_public_review_notice_published,
+            accountability_index_published: self.act_two_public_accountability_index_published,
+            public_visibility_recorded: self.act_two_public_visibility_recorded,
+        })
+    }
+
     fn phase15_authority_input(&self) -> Result<ActTwoPhase15AuthorityInput, CampaignError> {
         Ok(ActTwoPhase15AuthorityInput {
             phase14: self.phase14_authority_input()?,
@@ -2195,6 +2405,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_civic_watch_operation.is_some() {
+                return CampaignObjectiveId::RelayCivicWatchComplete;
             }
             if self.act_two_public_notice_operation.is_some() {
                 return CampaignObjectiveId::RelayPublicNoticeComplete;
@@ -2310,7 +2523,10 @@ impl CampaignState {
             CampaignObjectiveId::RelayCivicDocketComplete => {
                 " | next=talk npc.jun-park at 36,16 then notice review|index as available"
             }
-            CampaignObjectiveId::RelayPublicNoticeComplete => "",
+            CampaignObjectiveId::RelayPublicNoticeComplete => {
+                " | next=talk npc.imani-cross at 18,10 then watch review|index as available"
+            }
+            CampaignObjectiveId::RelayCivicWatchComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -2479,8 +2695,23 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_seventeen = match (
+            self.act_two_civic_watch_operation,
+            self.act_two_civic_watch_artifact,
+        ) {
+            (Some(operation), Some(artifact)) => format!(
+                " civic-watch-case={} civic-watch-operation={} civic-watch-artifact={} review-watch-completed={} accountability-watch-completed={} civic-readership-visible={}",
+                ACT_TWO_CIVIC_WATCH_CASE_ID,
+                operation.key(),
+                artifact.key(),
+                self.act_two_review_watch_completed,
+                self.act_two_accountability_watch_completed,
+                self.act_two_civic_readership_visible,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -2508,6 +2739,7 @@ impl CampaignState {
             phase_fourteen,
             phase_fifteen,
             phase_sixteen,
+            phase_seventeen,
             next,
         )
     }
@@ -2617,6 +2849,73 @@ impl CampaignState {
             self.act_two_public_review_notice_published,
             self.act_two_public_accountability_index_published,
             self.act_two_public_visibility_recorded,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn civic_watch_summary(&self) -> String {
+        let Some(notice_artifact) = self.act_two_public_notice_artifact else {
+            return format!(
+                "HARBOR CIVIC WATCH LOCKED: {} requires act2.relay-public-notice-complete",
+                ACT_TWO_CIVIC_WATCH_CASE_ID
+            );
+        };
+        let imani = actor_definition(NamedActorId::ImaniCross);
+        let options = ActTwoCivicWatchOperationId::ALL
+            .iter()
+            .filter_map(|operation| {
+                act_two_civic_watch_decision(notice_artifact, *operation).map(|decision| {
+                    format!(
+                        "{} -> {} // {}",
+                        operation.key(),
+                        decision.local_artifact.key(),
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 HARBOR CIVIC WATCH {} @ {} {},{}: {} // exact-phase16-input={} + {} + review-notice-published={} + accountability-index-published={} + public-visibility-recorded={} // review-bench-capacity={} meshwright-capacity={} harbor-coordination-capacity={} emergency-authority-ticks={} // available: {} // watch review|index",
+            ACT_TWO_CIVIC_WATCH_CASE_ID,
+            imani.name,
+            imani.location.coord().x,
+            imani.location.coord().y,
+            ACT_TWO_CIVIC_WATCH_CASE,
+            self.act_two_public_notice_operation
+                .map(ActTwoPublicNoticeOperationId::key)
+                .unwrap_or("none"),
+            notice_artifact.key(),
+            self.act_two_public_review_notice_published,
+            self.act_two_public_accountability_index_published,
+            self.act_two_public_visibility_recorded,
+            self.faction(FactionId::ReviewBench).capacity,
+            self.faction(FactionId::Meshwrights).capacity,
+            self.act_two_harbor_coordination_capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn civic_watch_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "HARBOR CIVIC WATCH RESULT: case={} operation={} phase16-operation={} phase16-artifact={} local-artifact={} review-watch-completed={} accountability-watch-completed={} civic-readership-visible={} civic-review-admitted={} civic-accountability-recorded={} review-notice-published={} accountability-index-published={} public-visibility-recorded={} review-bench-capacity-remaining={} meshwright-capacity-remaining={} harbor-coordination-capacity-remaining={} emergency-authority-ticks={}",
+            ACT_TWO_CIVIC_WATCH_CASE_ID,
+            self.act_two_civic_watch_operation?.key(),
+            self.act_two_public_notice_operation?.key(),
+            self.act_two_public_notice_artifact?.key(),
+            self.act_two_civic_watch_artifact?.key(),
+            self.act_two_review_watch_completed,
+            self.act_two_accountability_watch_completed,
+            self.act_two_civic_readership_visible,
+            self.act_two_civic_docket_review_admitted,
+            self.act_two_civic_docket_accountability_recorded,
+            self.act_two_public_review_notice_published,
+            self.act_two_public_accountability_index_published,
+            self.act_two_public_visibility_recorded,
+            self.faction(FactionId::ReviewBench).capacity,
+            self.faction(FactionId::Meshwrights).capacity,
+            self.act_two_harbor_coordination_capacity,
             self.act_two_emergency_authority_ticks,
         ))
     }
@@ -3826,6 +4125,63 @@ impl CampaignState {
                 docket_review_admitted: input.docket_review_admitted,
                 docket_accountability_recorded: input.docket_accountability_recorded,
                 public_actor: NamedActorId::JunPark,
+                operation,
+                receipt: phase13.receipt,
+            },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn complete_act_two_civic_watch_bulletin(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        operation: ActTwoCivicWatchOperationId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let input = self.phase16_authority_input()?;
+        let phase13 = input.phase15.phase14.phase13;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoCivicWatchBulletinCompleted {
+                institutional_choice: phase13.institutional_choice,
+                handoff_disposition: phase13.handoff_disposition,
+                handoff_mechanism: phase13.handoff_mechanism,
+                historical_service_state: phase13.historical_service_state,
+                hearing_remedy: phase13.hearing_remedy,
+                aftermath_service_state: phase13.aftermath_service_state,
+                recovery_state: phase13.recovery_state,
+                implementation_operation: phase13.implementation_operation,
+                implementation_artifact: phase13.implementation_artifact,
+                counterparty_response: phase13.counterparty_response,
+                counterparty_artifact: phase13.counterparty_artifact,
+                downstream_operation: phase13.downstream_operation,
+                downstream_artifact: phase13.downstream_artifact,
+                civic_operation: phase13.civic_operation,
+                civic_artifact: phase13.civic_artifact,
+                labor_operation: phase13.labor_operation,
+                labor_artifact: phase13.labor_artifact,
+                labor_duty_completed: phase13.labor_duty_completed,
+                unresolved_load_observed: phase13.unresolved_load_observed,
+                public_operation: input.phase15.phase14.public_operation,
+                public_artifact: input.phase15.phase14.public_artifact,
+                public_allocation_completed: input.phase15.phase14.public_allocation_completed,
+                public_accountability_observed: input
+                    .phase15
+                    .phase14
+                    .public_accountability_observed,
+                docket_operation: input.phase15.docket_operation,
+                docket_artifact: input.phase15.docket_artifact,
+                docket_review_admitted: input.phase15.docket_review_admitted,
+                docket_accountability_recorded: input.phase15.docket_accountability_recorded,
+                public_notice_operation: input.public_notice_operation,
+                public_notice_artifact: input.public_notice_artifact,
+                review_notice_published: input.review_notice_published,
+                accountability_index_published: input.accountability_index_published,
+                public_visibility_recorded: input.public_visibility_recorded,
+                civic_actor: NamedActorId::ImaniCross,
                 operation,
                 receipt: phase13.receipt,
             },
@@ -6573,6 +6929,139 @@ impl CampaignState {
                     decision.accountability_index_published;
                 next.act_two_public_visibility_recorded = decision.public_visibility_recorded;
             }
+            CampaignEventKind::ActTwoCivicWatchBulletinCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                downstream_operation,
+                downstream_artifact,
+                civic_operation,
+                civic_artifact,
+                labor_operation,
+                labor_artifact,
+                labor_duty_completed,
+                unresolved_load_observed,
+                public_operation,
+                public_artifact,
+                public_allocation_completed,
+                public_accountability_observed,
+                docket_operation,
+                docket_artifact,
+                docket_review_admitted,
+                docket_accountability_recorded,
+                public_notice_operation,
+                public_notice_artifact,
+                review_notice_published,
+                accountability_index_published,
+                public_visibility_recorded,
+                civic_actor,
+                operation,
+                receipt,
+            } => {
+                if next.current_objective() != CampaignObjectiveId::RelayPublicNoticeComplete
+                    || next.events.len() != 28
+                    || next.last_event_sequence != 28
+                {
+                    return Err(CampaignError::State(
+                        "Harbor civic watch is unreachable before exactly the 28-event act2.relay-public-notice-complete boundary and may complete only once",
+                    ));
+                }
+                if next.act_two_civic_watch_operation.is_some()
+                    || next.act_two_civic_watch_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "Harbor civic watch already has one final bulletin operation",
+                    ));
+                }
+                if civic_actor != NamedActorId::ImaniCross {
+                    return Err(CampaignError::State(
+                        "Harbor civic watch requires Imani Cross as the existing civic readership actor",
+                    ));
+                }
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "Harbor civic-watch replay requires canonical learning authority",
+                ))?;
+                let input = ActTwoPhase16AuthorityInput {
+                    phase15: ActTwoPhase15AuthorityInput {
+                        phase14: ActTwoPhase14AuthorityInput {
+                            phase13: ActTwoPhase13AuthorityInput {
+                                institutional_choice,
+                                handoff_disposition,
+                                handoff_mechanism,
+                                historical_service_state,
+                                hearing_remedy,
+                                aftermath_service_state,
+                                recovery_state,
+                                implementation_operation,
+                                implementation_artifact,
+                                counterparty_response,
+                                counterparty_artifact,
+                                downstream_operation,
+                                downstream_artifact,
+                                civic_operation,
+                                civic_artifact,
+                                labor_operation,
+                                labor_artifact,
+                                labor_duty_completed,
+                                unresolved_load_observed,
+                                receipt,
+                            },
+                            public_operation,
+                            public_artifact,
+                            public_allocation_completed,
+                            public_accountability_observed,
+                        },
+                        docket_operation,
+                        docket_artifact,
+                        docket_review_admitted,
+                        docket_accountability_recorded,
+                    },
+                    public_notice_operation,
+                    public_notice_artifact,
+                    review_notice_published,
+                    accountability_index_published,
+                    public_visibility_recorded,
+                };
+                validate_act_two_phase16_authority(&next, input, learning_events)?;
+                let imani = actor_definition(NamedActorId::ImaniCross);
+                ensure_content_location(event.actor_coord, imani.location, imani.name)?;
+                let decision = act_two_civic_watch_decision(public_notice_artifact, operation)
+                    .ok_or(CampaignError::State(
+                        "selected Harbor civic-watch operation is unavailable for the authoritative Phase-16 public-notice artifact",
+                    ))?;
+                validate_act_two_civic_watch_resources(
+                    input.public_notice_artifact,
+                    input.review_notice_published,
+                    input.accountability_index_published,
+                    input.public_visibility_recorded,
+                    input.phase15.docket_review_admitted,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                )?;
+                let harbor = next
+                    .factions
+                    .get_mut(&FactionId::HarborMutual)
+                    .expect("stable Harbor Mutual civic-readership faction");
+                harbor.trust_basis_points = apply_signed_u16(
+                    harbor.trust_basis_points,
+                    decision.harbor_trust_delta,
+                    10_000,
+                );
+                next.act_two_civic_watch_operation = Some(operation);
+                next.act_two_civic_watch_artifact = Some(decision.local_artifact);
+                next.act_two_review_watch_completed = decision.review_watch_completed;
+                next.act_two_accountability_watch_completed =
+                    decision.accountability_watch_completed;
+                next.act_two_civic_readership_visible = decision.civic_readership_visible;
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -6780,6 +7269,107 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase17_resource_tests {
+    use super::*;
+
+    #[test]
+    fn civic_watch_guards_reject_emergency_review_synthesis_hidden_authority_and_visibility_loss() {
+        let closure = act_two_civic_watch_decision(
+            ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+            ActTwoCivicWatchOperationId::MirrorAccountabilityWatchBulletin,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_civic_watch_resources(
+                ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+                false,
+                true,
+                true,
+                false,
+                closure,
+                1,
+            ),
+            Err(CampaignError::State(
+                "Phase-17 Harbor civic watch requires emergency authority to remain zero"
+            ))
+        ));
+
+        let emergency = ActTwoCivicWatchDecisionDef {
+            creates_emergency_authority: true,
+            ..*closure
+        };
+        assert!(validate_act_two_civic_watch_resources(
+            ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+            false,
+            true,
+            true,
+            false,
+            &emergency,
+            0,
+        )
+        .is_err());
+
+        let synthetic_review = ActTwoCivicWatchDecisionDef {
+            review_watch_completed: true,
+            accountability_watch_completed: false,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_civic_watch_resources(
+                ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+                false,
+                true,
+                true,
+                false,
+                &synthetic_review,
+                0,
+            ),
+            Err(CampaignError::State(
+                "an accountability index may become only an accountability-watch bulletin and cannot synthesize review admission"
+            ))
+        ));
+
+        let hidden_authority = ActTwoCivicWatchDecisionDef {
+            creates_review_admission: true,
+            adds_service_fulfillment: true,
+            creates_labor_duty: true,
+            creates_provider_entitlement: true,
+            reactivates_service: true,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_civic_watch_resources(
+                ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+                false,
+                true,
+                true,
+                false,
+                &hidden_authority,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Harbor civic watch cannot create review admission, service fulfillment, labor duty, provider entitlement, or service reactivation"
+            ))
+        ));
+
+        assert!(matches!(
+            validate_act_two_civic_watch_resources(
+                ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+                false,
+                true,
+                false,
+                false,
+                closure,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Phase-17 Harbor civic watch requires an already-public Phase-16 record and explicit civic readership visibility"
+            ))
+        ));
+    }
+}
 
 #[cfg(test)]
 mod phase16_resource_tests {

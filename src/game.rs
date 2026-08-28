@@ -4,14 +4,14 @@ use crate::campaign::{
 };
 use crate::campaign_content::{
     act_two_actor_definition, act_two_civic_consequence_decision, act_two_civic_docket_decision,
-    act_two_counterparty_decision, act_two_downstream_decision, act_two_handoff_decision,
-    act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
-    act_two_labor_settlement_decision, act_two_public_notice_decision,
-    act_two_public_resource_decision, act_two_review_choice, actor_definition, branch_definition,
-    contract_definition, dialogue_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    KnowledgeRequirement, NamedActorId, PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE,
-    BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
+    act_two_civic_watch_decision, act_two_counterparty_decision, act_two_downstream_decision,
+    act_two_handoff_decision, act_two_hearing_decision, act_two_implementation_decision,
+    act_two_institutional_choice, act_two_labor_settlement_decision,
+    act_two_public_notice_decision, act_two_public_resource_decision, act_two_review_choice,
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_resolution, phase_three_scope_choice, post_act_one_actor_definition,
+    ActOneBranchId, ActOneContractId, ActTwoActorId, KnowledgeRequirement, NamedActorId,
+    PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE, BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
 };
 use crate::command::Command;
 use crate::governance::{GovernanceState, ProposalStatus, VotingRule};
@@ -382,6 +382,79 @@ impl Game {
                         );
                     }
                     Err(error) => self.status = format!("PROPOSAL DENIED: {error}"),
+                }
+            }
+            Command::CampaignActTwoCivicWatch(operation) => {
+                let notice_artifact = self.campaign.act_two_public_notice_artifact();
+                let review_capacity_before = self
+                    .campaign
+                    .faction(crate::campaign::FactionId::ReviewBench)
+                    .capacity;
+                let meshwright_capacity_before = self
+                    .campaign
+                    .faction(crate::campaign::FactionId::Meshwrights)
+                    .capacity;
+                let harbor_coordination_before =
+                    self.campaign.act_two_harbor_coordination_capacity();
+                match self.campaign.complete_act_two_civic_watch_bulletin(
+                    &self.player.id,
+                    self.player.pos,
+                    operation,
+                    &self.learning_events,
+                ) {
+                    Ok(()) => {
+                        let notice_artifact = notice_artifact
+                            .expect("successful Harbor civic watch preserves Phase-16 artifact");
+                        let decision = act_two_civic_watch_decision(notice_artifact, operation)
+                            .expect("successful Harbor civic watch uses an available operation");
+                        self.status = format!(
+                            "HARBOR CIVIC WATCH COMPLETE: case.relay-17-harbor-civic-watch-bulletin operation={} civic-actor=npc.imani-cross phase16-operation={} phase16-artifact={} local-artifact={} review-watch-completed={} accountability-watch-completed={} civic-readership-visible={} civic-review-admitted={} civic-accountability-recorded={} review-notice-published={} accountability-index-published={} public-visibility-recorded={} review-bench-capacity-remaining={} meshwright-capacity-remaining={} harbor-coordination-capacity-remaining={} emergency-authority-ticks={} // {}",
+                            operation.key(),
+                            self.campaign
+                                .act_two_public_notice_operation()
+                                .expect("Phase-17 preserves Phase-16 operation")
+                                .key(),
+                            notice_artifact.key(),
+                            decision.local_artifact.key(),
+                            self.campaign.act_two_review_watch_completed(),
+                            self.campaign.act_two_accountability_watch_completed(),
+                            self.campaign.act_two_civic_readership_visible(),
+                            self.campaign.act_two_civic_docket_review_admitted(),
+                            self.campaign.act_two_civic_docket_accountability_recorded(),
+                            self.campaign.act_two_public_review_notice_published(),
+                            self.campaign.act_two_public_accountability_index_published(),
+                            self.campaign.act_two_public_visibility_recorded(),
+                            self.campaign
+                                .faction(crate::campaign::FactionId::ReviewBench)
+                                .capacity,
+                            self.campaign
+                                .faction(crate::campaign::FactionId::Meshwrights)
+                                .capacity,
+                            self.campaign.act_two_harbor_coordination_capacity(),
+                            self.campaign.act_two_emergency_authority_ticks(),
+                            decision.consequence,
+                        );
+                        debug_assert_eq!(
+                            self.campaign
+                                .faction(crate::campaign::FactionId::ReviewBench)
+                                .capacity,
+                            review_capacity_before,
+                            "Phase-17 must not spend Review Bench capacity",
+                        );
+                        debug_assert_eq!(
+                            self.campaign
+                                .faction(crate::campaign::FactionId::Meshwrights)
+                                .capacity,
+                            meshwright_capacity_before,
+                            "Phase-17 must not spend Meshwright capacity",
+                        );
+                        debug_assert_eq!(
+                            self.campaign.act_two_harbor_coordination_capacity(),
+                            harbor_coordination_before,
+                            "Phase-17 civic readership must not reuse Phase-11 Harbor coordination capacity",
+                        );
+                    }
+                    Err(error) => self.status = format!("HARBOR CIVIC WATCH FAIL: {error}"),
                 }
             }
             Command::Vote(id, choice) => match self.governance.vote(id, &self.player.id, choice) {
@@ -1173,6 +1246,15 @@ impl Game {
                 }
             }
             NamedActorId::ImaniCross | NamedActorId::SableQuine => {
+                if actor == NamedActorId::ImaniCross
+                    && self.campaign.act_two_public_notice_artifact().is_some()
+                {
+                    self.status = self
+                        .campaign
+                        .civic_watch_result_summary()
+                        .unwrap_or_else(|| self.campaign.civic_watch_summary());
+                    return;
+                }
                 if actor == NamedActorId::SableQuine
                     && self.campaign.act_two_implementation_artifact().is_some()
                 {
