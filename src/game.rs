@@ -3,13 +3,13 @@ use crate::campaign::{
     SIGNATURE_CONSENT_ARGUMENT,
 };
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_counterparty_decision, act_two_downstream_decision,
-    act_two_handoff_decision, act_two_hearing_decision, act_two_implementation_decision,
-    act_two_institutional_choice, act_two_review_choice, actor_definition, branch_definition,
-    contract_definition, dialogue_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    KnowledgeRequirement, NamedActorId, PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE,
-    BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
+    act_two_actor_definition, act_two_civic_consequence_decision, act_two_counterparty_decision,
+    act_two_downstream_decision, act_two_handoff_decision, act_two_hearing_decision,
+    act_two_implementation_decision, act_two_institutional_choice, act_two_review_choice,
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_resolution, phase_three_scope_choice, post_act_one_actor_definition,
+    ActOneBranchId, ActOneContractId, ActTwoActorId, KnowledgeRequirement, NamedActorId,
+    PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE, BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
 };
 use crate::command::Command;
 use crate::governance::{GovernanceState, ProposalStatus, VotingRule};
@@ -689,6 +689,44 @@ impl Game {
                     }
                 }
             }
+            Command::CampaignActTwoCivicConsequence(operation) => {
+                let downstream_artifact = self.campaign.act_two_downstream_artifact();
+                match self.campaign.complete_act_two_civic_consequence(
+                    &self.player.id,
+                    self.player.pos,
+                    operation,
+                    &self.learning_events,
+                ) {
+                    Ok(()) => {
+                        let downstream_artifact = downstream_artifact.expect(
+                            "successful Tidegate civic settlement preserves Phase-11 artifact",
+                        );
+                        let decision =
+                            act_two_civic_consequence_decision(downstream_artifact, operation)
+                                .expect(
+                                "successful Tidegate civic settlement uses an available operation",
+                            );
+                        self.status = format!(
+                            "TIDEGATE CIVIC SETTLEMENT COMPLETE: case.relay-17-tidegate-civic-settlement operation={} phase11-operation={} phase11-artifact={} local-artifact={} meshwright-capacity-remaining={} nonfulfillment-or-nonservice-observed={} emergency-authority-ticks={} // {}",
+                            operation.key(),
+                            self.campaign
+                                .act_two_downstream_operation()
+                                .expect("Phase-12 preserves Phase-11 operation")
+                                .key(),
+                            downstream_artifact.key(),
+                            decision.local_artifact.key(),
+                            self.campaign
+                                .faction(crate::campaign::FactionId::Meshwrights)
+                                .capacity,
+                            self.campaign
+                                .act_two_civic_nonfulfillment_or_nonservice_observed(),
+                            self.campaign.act_two_emergency_authority_ticks(),
+                            decision.consequence,
+                        );
+                    }
+                    Err(error) => self.status = format!("TIDEGATE CIVIC SETTLEMENT FAIL: {error}"),
+                }
+            }
             Command::VoluntaryContractInspect(contract) => {
                 self.inspect_voluntary_contract(contract)
             }
@@ -1034,6 +1072,15 @@ impl Game {
                 }
             }
             PostActOneActorId::TamsinVale | PostActOneActorId::NiaCalder => {
+                if actor == PostActOneActorId::NiaCalder
+                    && self.campaign.act_two_downstream_artifact().is_some()
+                {
+                    self.status = self
+                        .campaign
+                        .civic_consequence_result_summary()
+                        .unwrap_or_else(|| self.campaign.civic_consequence_summary());
+                    return;
+                }
                 if !self.campaign.post_act_one_entered() {
                     self.status = format!(
                         "{}: STORY LOCK: talk Rafi first so the emergency order and its scope are on the record.",

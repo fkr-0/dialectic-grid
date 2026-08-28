@@ -752,6 +752,198 @@ pub fn act_two_downstream_decision(
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicConsequenceOperationId {
+    RouteThroughInterop,
+    RecordOutcome,
+}
+
+impl ActTwoCivicConsequenceOperationId {
+    pub const ALL: [Self; 2] = [Self::RouteThroughInterop, Self::RecordOutcome];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::RouteThroughInterop => "operation.tidegate-route-interoperable",
+            Self::RecordOutcome => "operation.tidegate-record-outcome",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "route"
+            | "interop"
+            | "interoperate"
+            | "route-interoperable"
+            | "operation.tidegate-route-interoperable" => Some(Self::RouteThroughInterop),
+            "record" | "observe" | "record-outcome" | "operation.tidegate-record-outcome" => {
+                Some(Self::RecordOutcome)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicConsequenceArtifactId {
+    InteroperableServiceRoute,
+    LocalServiceSettlementRecord,
+    InteroperableReroute,
+    UnresolvedRerouteRecord,
+    NonServiceInteropRoute,
+    NonServiceLocalRecord,
+    DurableClosureRecord,
+}
+
+impl ActTwoCivicConsequenceArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::InteroperableServiceRoute => {
+                "artifact.tidegate-relay-17-interoperable-service-route"
+            }
+            Self::LocalServiceSettlementRecord => {
+                "artifact.tidegate-relay-17-local-service-settlement"
+            }
+            Self::InteroperableReroute => "artifact.tidegate-relay-17-interoperable-reroute",
+            Self::UnresolvedRerouteRecord => "artifact.tidegate-relay-17-unresolved-reroute",
+            Self::NonServiceInteropRoute => {
+                "artifact.tidegate-relay-17-nonservice-interoperability-route"
+            }
+            Self::NonServiceLocalRecord => "artifact.tidegate-relay-17-nonservice-local-record",
+            Self::DurableClosureRecord => "artifact.tidegate-relay-17-durable-closure-record",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoCivicConsequenceDecisionDef {
+    pub operation: ActTwoCivicConsequenceOperationId,
+    pub local_artifact: ActTwoCivicConsequenceArtifactId,
+    pub meshwright_capacity_cost: u8,
+    pub meshwright_trust_delta: i16,
+    pub nonfulfillment_or_nonservice_observed: bool,
+    pub treats_source_as_fulfilled_service: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_CIVIC_CONSEQUENCE_CASE_ID: &str = "case.relay-17-tidegate-civic-settlement";
+pub const ACT_TWO_CIVIC_CONSEQUENCE_CASE: &str = "Nia Calder receives Harbor's exact local settlement, reroute, refusal, recovery, portability, or closure record at Tidegate. She may spend one remaining Meshwright interoperability capacity point to assign a bounded cross-provider route duty, or preserve the outcome as a local route-maintenance record. The Harbor result remains authoritative history: a reroute stays a reroute, refusal stays refusal, fresh terms stay scoped, reciprocal provider identity stays independent, and recovery/closure records never reactivate service.";
+
+const CIVIC_SERVICE_ROUTE: ActTwoCivicConsequenceDecisionDef = ActTwoCivicConsequenceDecisionDef {
+    operation: ActTwoCivicConsequenceOperationId::RouteThroughInterop,
+    local_artifact: ActTwoCivicConsequenceArtifactId::InteroperableServiceRoute,
+    meshwright_capacity_cost: 1,
+    meshwright_trust_delta: 100,
+    nonfulfillment_or_nonservice_observed: false,
+    treats_source_as_fulfilled_service: true,
+    consequence: "Nia spends one Meshwright interoperability capacity point to carry the already-completed Harbor service settlement into one bounded cross-provider route duty. The duty is scoped to this record and cannot become standing entitlement against Relay-17 or any provider.",
+};
+
+const CIVIC_SERVICE_RECORD: ActTwoCivicConsequenceDecisionDef = ActTwoCivicConsequenceDecisionDef {
+    operation: ActTwoCivicConsequenceOperationId::RecordOutcome,
+    local_artifact: ActTwoCivicConsequenceArtifactId::LocalServiceSettlementRecord,
+    meshwright_capacity_cost: 0,
+    meshwright_trust_delta: 50,
+    nonfulfillment_or_nonservice_observed: false,
+    treats_source_as_fulfilled_service: true,
+    consequence: "Nia records the completed Harbor service settlement as local route-maintenance evidence without spending shared interoperability capacity or creating a new cross-provider entitlement.",
+};
+
+const CIVIC_REROUTE_ROUTE: ActTwoCivicConsequenceDecisionDef = ActTwoCivicConsequenceDecisionDef {
+    operation: ActTwoCivicConsequenceOperationId::RouteThroughInterop,
+    local_artifact: ActTwoCivicConsequenceArtifactId::InteroperableReroute,
+    meshwright_capacity_cost: 1,
+    meshwright_trust_delta: 100,
+    nonfulfillment_or_nonservice_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Nia spends one Meshwright interoperability capacity point to accept Harbor's reroute into a bounded alternate route duty. The original reroute/refusal remains visible and this operation does not claim that Relay-17 or Charter Freehouse fulfilled it.",
+};
+
+const CIVIC_REROUTE_RECORD: ActTwoCivicConsequenceDecisionDef = ActTwoCivicConsequenceDecisionDef {
+    operation: ActTwoCivicConsequenceOperationId::RecordOutcome,
+    local_artifact: ActTwoCivicConsequenceArtifactId::UnresolvedRerouteRecord,
+    meshwright_capacity_cost: 0,
+    meshwright_trust_delta: 50,
+    nonfulfillment_or_nonservice_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Nia records the Harbor reroute/refusal as unresolved route capacity. No provider fulfillment or emergency entitlement is synthesized, and the originating non-fulfillment remains operationally visible.",
+};
+
+const CIVIC_NONSERVICE_ROUTE: ActTwoCivicConsequenceDecisionDef = ActTwoCivicConsequenceDecisionDef {
+    operation: ActTwoCivicConsequenceOperationId::RouteThroughInterop,
+    local_artifact: ActTwoCivicConsequenceArtifactId::NonServiceInteropRoute,
+    meshwright_capacity_cost: 1,
+    meshwright_trust_delta: 100,
+    nonfulfillment_or_nonservice_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Nia spends one Meshwright interoperability capacity point to make the exact recovery, re-entry, portability, or recovery-export record usable across one bounded route. Only the record moves; paused or closed service stays inactive.",
+};
+
+const CIVIC_NONSERVICE_RECORD: ActTwoCivicConsequenceDecisionDef = ActTwoCivicConsequenceDecisionDef {
+    operation: ActTwoCivicConsequenceOperationId::RecordOutcome,
+    local_artifact: ActTwoCivicConsequenceArtifactId::NonServiceLocalRecord,
+    meshwright_capacity_cost: 0,
+    meshwright_trust_delta: 50,
+    nonfulfillment_or_nonservice_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Nia records the exact recovery, re-entry, portability, or recovery-export handoff without spending shared route capacity. The record remains usable evidence but never becomes a service-activation token.",
+};
+
+const CIVIC_CLOSURE_RECORD: ActTwoCivicConsequenceDecisionDef = ActTwoCivicConsequenceDecisionDef {
+    operation: ActTwoCivicConsequenceOperationId::RecordOutcome,
+    local_artifact: ActTwoCivicConsequenceArtifactId::DurableClosureRecord,
+    meshwright_capacity_cost: 0,
+    meshwright_trust_delta: 75,
+    nonfulfillment_or_nonservice_observed: true,
+    treats_source_as_fulfilled_service: false,
+    consequence: "Nia records Harbor's durable closure handoff as final route-maintenance evidence. A closed route cannot be reopened by spending interoperability capacity, so service remains durably inactive.",
+};
+
+pub fn act_two_civic_consequence_decision(
+    downstream_artifact: ActTwoDownstreamArtifactId,
+    operation: ActTwoCivicConsequenceOperationId,
+) -> Option<&'static ActTwoCivicConsequenceDecisionDef> {
+    use ActTwoCivicConsequenceOperationId::{RecordOutcome, RouteThroughInterop};
+    use ActTwoDownstreamArtifactId::*;
+
+    match (downstream_artifact, operation) {
+        (
+            OrdinaryServiceSettlement | ReciprocalServiceSettlement | FreshTermsServiceSettlement,
+            RouteThroughInterop,
+        ) => Some(&CIVIC_SERVICE_ROUTE),
+        (
+            OrdinaryServiceSettlement | ReciprocalServiceSettlement | FreshTermsServiceSettlement,
+            RecordOutcome,
+        ) => Some(&CIVIC_SERVICE_RECORD),
+        (
+            OrdinaryServiceReroute
+            | OrdinaryRefusalReroute
+            | ReciprocalServiceReroute
+            | ReciprocalRefusalReroute
+            | FreshTermsServiceReroute
+            | FreshTermsRefusalReroute,
+            RouteThroughInterop,
+        ) => Some(&CIVIC_REROUTE_ROUTE),
+        (
+            OrdinaryServiceReroute
+            | OrdinaryRefusalReroute
+            | ReciprocalServiceReroute
+            | ReciprocalRefusalReroute
+            | FreshTermsServiceReroute
+            | FreshTermsRefusalReroute,
+            RecordOutcome,
+        ) => Some(&CIVIC_REROUTE_RECORD),
+        (
+            RecoveryFilingHandoff | PortableExitHandoff | RecoveryExportHandoff,
+            RouteThroughInterop,
+        ) => Some(&CIVIC_NONSERVICE_ROUTE),
+        (RecoveryFilingHandoff | PortableExitHandoff | RecoveryExportHandoff, RecordOutcome) => {
+            Some(&CIVIC_NONSERVICE_RECORD)
+        }
+        (ClosureRecordHandoff, RecordOutcome) => Some(&CIVIC_CLOSURE_RECORD),
+        (ClosureRecordHandoff, RouteThroughInterop) => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActTwoHearingDecisionDef {
     pub prior_service_state: ActTwoServiceContinuityId,

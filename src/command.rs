@@ -2,11 +2,11 @@ use crate::campaign::{
     ArgumentId, CampaignContractId, EvidenceId, InferenceVerdict, VoluntaryContractDecision,
 };
 use crate::campaign_content::{
-    ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoCounterpartyResponseId,
-    ActTwoDownstreamOperationId, ActTwoHandoffDispositionId, ActTwoHearingRemedyId,
-    ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId,
-    DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId,
-    PostActOneActorId,
+    ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoCivicConsequenceOperationId,
+    ActTwoCounterpartyResponseId, ActTwoDownstreamOperationId, ActTwoHandoffDispositionId,
+    ActTwoHearingRemedyId, ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId,
+    ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId,
+    PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -63,6 +63,7 @@ pub enum Command {
     CampaignActTwoImplementation(ActTwoImplementationOperationId),
     CampaignActTwoCounterpartyReliance(ActTwoCounterpartyResponseId),
     CampaignActTwoDownstreamObligation(ActTwoDownstreamOperationId),
+    CampaignActTwoCivicConsequence(ActTwoCivicConsequenceOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -321,6 +322,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoDownstreamOperationId::from_key(key)
                 .map(Command::CampaignActTwoDownstreamObligation)
                 .ok_or_else(|| format!("unknown Harbor downstream operation '{key}'"))
+        }
+        "interop" | "civic-settlement" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: interop <route|record>".to_string())?;
+            ActTwoCivicConsequenceOperationId::from_key(key)
+                .map(Command::CampaignActTwoCivicConsequence)
+                .ok_or_else(|| format!("unknown Tidegate civic-settlement operation '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
