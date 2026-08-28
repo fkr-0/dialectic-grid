@@ -319,6 +319,208 @@ pub fn act_two_implementation_decision(
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCounterpartyResponseId {
+    RelyWithinScope,
+    DeclineNewService,
+}
+
+impl ActTwoCounterpartyResponseId {
+    pub const ALL: [Self; 2] = [Self::RelyWithinScope, Self::DeclineNewService];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::RelyWithinScope => "response.rely-within-scope",
+            Self::DeclineNewService => "response.decline-new-service",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "rely" | "accept" | "honor" | "rely-within-scope" | "response.rely-within-scope" => {
+                Some(Self::RelyWithinScope)
+            }
+            "decline" | "refuse" | "decline-new-service" | "response.decline-new-service" => {
+                Some(Self::DeclineNewService)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCounterpartyArtifactId {
+    OrdinaryServiceHandoff,
+    OrdinaryServiceRefusalRecord,
+    RecoveryFilingAcknowledgment,
+    ReciprocalServiceHandoff,
+    ReciprocalServiceRefusalRecord,
+    PortableExitAcknowledgment,
+    FreshTermsServiceHandoff,
+    FreshTermsServiceRefusalRecord,
+    RecoveryExportAcknowledgment,
+    ClosureAcknowledgment,
+}
+
+impl ActTwoCounterpartyArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::OrdinaryServiceHandoff => "artifact.charter-freehouse-relay-17-service-handoff",
+            Self::OrdinaryServiceRefusalRecord => {
+                "artifact.charter-freehouse-relay-17-service-refusal"
+            }
+            Self::RecoveryFilingAcknowledgment => "artifact.charter-freehouse-relay-17-reentry-ack",
+            Self::ReciprocalServiceHandoff => {
+                "artifact.charter-freehouse-relay-17-reciprocal-handoff"
+            }
+            Self::ReciprocalServiceRefusalRecord => {
+                "artifact.charter-freehouse-relay-17-reciprocal-refusal"
+            }
+            Self::PortableExitAcknowledgment => {
+                "artifact.charter-freehouse-relay-17-portable-exit-ack"
+            }
+            Self::FreshTermsServiceHandoff => {
+                "artifact.charter-freehouse-relay-17-fresh-terms-handoff"
+            }
+            Self::FreshTermsServiceRefusalRecord => {
+                "artifact.charter-freehouse-relay-17-fresh-terms-refusal"
+            }
+            Self::RecoveryExportAcknowledgment => {
+                "artifact.charter-freehouse-relay-17-recovery-export-ack"
+            }
+            Self::ClosureAcknowledgment => "artifact.charter-freehouse-relay-17-closure-ack",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoCounterpartyDecisionDef {
+    pub implementation_artifact: ActTwoImplementationArtifactId,
+    pub response: ActTwoCounterpartyResponseId,
+    pub acknowledgment_artifact: ActTwoCounterpartyArtifactId,
+    pub counterparty_capacity_cost: u8,
+    pub charter_trust_delta: i16,
+    pub refusal_or_exit_observed: bool,
+    pub activates_downstream_service: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID: &str = "case.relay-17-charter-freehouse-reliance";
+pub const ACT_TWO_COUNTERPARTY_RELIANCE_CASE: &str = "Sable Quine receives Relay-17's exact implementation-day artifact as an independent ordinary counterparty. Charter Freehouse must decide what that artifact actually supports in one bounded transaction: rely on it only for the service, filing, portability, recovery, or closure scope it proves, or exercise an independently available refusal without turning provenance into universal entitlement.";
+
+pub const ACT_TWO_COUNTERPARTY_DECISIONS: [ActTwoCounterpartyDecisionDef; 10] = [
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::OrdinaryServiceUseReceipt,
+        response: ActTwoCounterpartyResponseId::RelyWithinScope,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::OrdinaryServiceHandoff,
+        counterparty_capacity_cost: 1,
+        charter_trust_delta: 75,
+        refusal_or_exit_observed: false,
+        activates_downstream_service: true,
+        consequence: "Sable accepts the ordinary service-use receipt as evidence that one reviewed Relay-17 use actually occurred and spends the Freehouse's single downstream-reliance slot on one bounded handoff. The receipt does not become a universal entitlement against other providers or future transactions.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::OrdinaryServiceUseReceipt,
+        response: ActTwoCounterpartyResponseId::DeclineNewService,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::OrdinaryServiceRefusalRecord,
+        counterparty_capacity_cost: 0,
+        charter_trust_delta: 50,
+        refusal_or_exit_observed: true,
+        activates_downstream_service: false,
+        consequence: "Sable records that an authentic ordinary service-use receipt proves the prior use but does not compel Charter Freehouse to offer a new service. The independent refusal remains visible instead of being overwritten by provenance.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::RecoveryReentryFiling,
+        response: ActTwoCounterpartyResponseId::RelyWithinScope,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::RecoveryFilingAcknowledgment,
+        counterparty_capacity_cost: 1,
+        charter_trust_delta: 75,
+        refusal_or_exit_observed: false,
+        activates_downstream_service: false,
+        consequence: "Sable accepts the re-entry filing only as a bounded recovery filing and spends one downstream-reliance slot to register its portable handoff. Relay-17 remains paused; the filing is not treated as proof that service has already resumed.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::ReciprocalServiceUseReceipt,
+        response: ActTwoCounterpartyResponseId::RelyWithinScope,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::ReciprocalServiceHandoff,
+        counterparty_capacity_cost: 1,
+        charter_trust_delta: 100,
+        refusal_or_exit_observed: false,
+        activates_downstream_service: true,
+        consequence: "Sable relies on the reciprocal service-use receipt for one downstream handoff under the independently authorized incoming-provider terms. The fresh provider remains identifiable and no emergency authority travels with the receipt.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::ReciprocalServiceUseReceipt,
+        response: ActTwoCounterpartyResponseId::DeclineNewService,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::ReciprocalServiceRefusalRecord,
+        counterparty_capacity_cost: 0,
+        charter_trust_delta: 75,
+        refusal_or_exit_observed: true,
+        activates_downstream_service: false,
+        consequence: "Sable exercises the independent provider's refusal despite the valid reciprocal-use receipt. The prior provider's fulfillment stays proven while Charter Freehouse's refusal stays separately observable and creates no emergency entitlement.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::PortableExitRecord,
+        response: ActTwoCounterpartyResponseId::RelyWithinScope,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::PortableExitAcknowledgment,
+        counterparty_capacity_cost: 1,
+        charter_trust_delta: 100,
+        refusal_or_exit_observed: true,
+        activates_downstream_service: false,
+        consequence: "Sable accepts the portable-exit record as evidence that Relay-17 actually exercised refusal and can carry its records elsewhere. One reliance slot is spent on the handoff, but no replacement service or emergency authority is implied.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::FreshTermsServiceUseReceipt,
+        response: ActTwoCounterpartyResponseId::RelyWithinScope,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::FreshTermsServiceHandoff,
+        counterparty_capacity_cost: 1,
+        charter_trust_delta: 100,
+        refusal_or_exit_observed: false,
+        activates_downstream_service: true,
+        consequence: "Sable performs one downstream handoff only under the fresh terms named by Relay-17's first post-re-entry service receipt. The old entitlement is not revived or substituted for the terms that actually authorized the use.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::FreshTermsServiceUseReceipt,
+        response: ActTwoCounterpartyResponseId::DeclineNewService,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::FreshTermsServiceRefusalRecord,
+        counterparty_capacity_cost: 0,
+        charter_trust_delta: 75,
+        refusal_or_exit_observed: true,
+        activates_downstream_service: false,
+        consequence: "Sable records a fresh independent refusal. Relay-17's new terms remain authoritative for the service that occurred, but neither those terms nor the receipt conscript Charter Freehouse into a new provider relationship.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::ClosureRecoveryExport,
+        response: ActTwoCounterpartyResponseId::RelyWithinScope,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::RecoveryExportAcknowledgment,
+        counterparty_capacity_cost: 1,
+        charter_trust_delta: 75,
+        refusal_or_exit_observed: true,
+        activates_downstream_service: false,
+        consequence: "Sable imports the bounded recovery export into one portable downstream record and spends the Freehouse reliance slot. The closed Relay-17 service stays closed; survivable records are not an activation token.",
+    },
+    ActTwoCounterpartyDecisionDef {
+        implementation_artifact: ActTwoImplementationArtifactId::DurableClosureRecord,
+        response: ActTwoCounterpartyResponseId::RelyWithinScope,
+        acknowledgment_artifact: ActTwoCounterpartyArtifactId::ClosureAcknowledgment,
+        counterparty_capacity_cost: 1,
+        charter_trust_delta: 100,
+        refusal_or_exit_observed: true,
+        activates_downstream_service: false,
+        consequence: "Sable accepts the final closure record as closure evidence, spends one reliance slot on a portable final acknowledgment, and leaves Relay-17 inactive. A durable closure record is never interpreted as a service-activation token.",
+    },
+];
+
+pub fn act_two_counterparty_decision(
+    implementation_artifact: ActTwoImplementationArtifactId,
+    response: ActTwoCounterpartyResponseId,
+) -> Option<&'static ActTwoCounterpartyDecisionDef> {
+    ACT_TWO_COUNTERPARTY_DECISIONS.iter().find(|definition| {
+        definition.implementation_artifact == implementation_artifact
+            && definition.response == response
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActTwoHearingDecisionDef {
     pub prior_service_state: ActTwoServiceContinuityId,

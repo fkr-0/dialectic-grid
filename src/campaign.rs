@@ -2,12 +2,13 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_handoff_decision, act_two_hearing_decision,
-    act_two_implementation_decision, act_two_institutional_choice, act_two_review_choice,
-    actor_definition, branch_definition, contract_definition, dialogue_choice,
-    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
+    act_two_actor_definition, act_two_counterparty_decision, act_two_handoff_decision,
+    act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
+    act_two_review_choice, actor_definition, branch_definition, contract_definition,
+    dialogue_choice, phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
     post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoHandoffDispositionId,
+    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCounterpartyArtifactId,
+    ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId, ActTwoHandoffDispositionId,
     ActTwoHandoffMechanismId, ActTwoHearingDecisionDef, ActTwoHearingRemedyId,
     ActTwoImplementationArtifactId, ActTwoImplementationDecisionDef,
     ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoRecoveryStateId,
@@ -15,6 +16,7 @@ use crate::campaign_content::{
     LocationRef, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost,
     PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
     ACT_TWO_ACCOUNTABILITY_HEARING, ACT_TWO_ACCOUNTABILITY_HEARING_ID, ACT_TWO_ACTORS,
+    ACT_TWO_COUNTERPARTY_RELIANCE_CASE, ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
     ACT_TWO_CREDENTIAL_HANDOFF_CASE, ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
     ACT_TWO_IMPLEMENTATION_DAY_CASE, ACT_TWO_IMPLEMENTATION_DAY_CASE_ID,
     ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_REVIEW_CHOICES,
@@ -96,6 +98,50 @@ fn validate_act_two_knowledge_receipt(
     if !mastery.node_mastered(&graph, receipt.mastery_node) {
         return Err(CampaignError::LearningReceipt(
             "institutional receipt mastery capability is not proven at its learning cursor",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_act_two_counterparty_resources(
+    recorded_choice: ActTwoInstitutionalChoiceId,
+    recorded_aftermath: ActTwoAftermathServiceId,
+    implementation_artifact: ActTwoImplementationArtifactId,
+    decision: &ActTwoCounterpartyDecisionDef,
+    emergency_authority_ticks: u8,
+    counterparty_capacity: u8,
+) -> Result<(), CampaignError> {
+    if decision.implementation_artifact != implementation_artifact {
+        return Err(CampaignError::State(
+            "counterparty response does not match the authoritative Phase-9 artifact",
+        ));
+    }
+    if recorded_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+        && emergency_authority_ticks != 0
+    {
+        return Err(CampaignError::State(
+            "reciprocal-route counterparty reliance cannot manufacture emergency entitlement",
+        ));
+    }
+    if emergency_authority_ticks != 0 {
+        return Err(CampaignError::State(
+            "Phase-10 counterparty reliance requires Phase-9 emergency authority to remain zero",
+        ));
+    }
+    if counterparty_capacity < decision.counterparty_capacity_cost {
+        return Err(CampaignError::State(
+            "Charter Freehouse counterparty reliance requires unavailable bounded capacity",
+        ));
+    }
+    if matches!(
+        recorded_aftermath,
+        ActTwoAftermathServiceId::PausedWithRecovery
+            | ActTwoAftermathServiceId::ClosedWithRecovery
+            | ActTwoAftermathServiceId::DurableClosure
+    ) && decision.activates_downstream_service
+    {
+        return Err(CampaignError::State(
+            "recovery or closure evidence cannot be used as a hidden service-reactivation token",
         ));
     }
     Ok(())
@@ -549,6 +595,7 @@ pub enum CampaignObjectiveId {
     CredentialHandoffComplete,
     RelayAccountabilityComplete,
     RelayImplementationComplete,
+    RelayCounterpartyRelianceComplete,
 }
 
 impl CampaignObjectiveId {
@@ -576,6 +623,7 @@ impl CampaignObjectiveId {
             Self::CredentialHandoffComplete => "act2.credential-handoff-complete",
             Self::RelayAccountabilityComplete => "act2.relay-accountability-complete",
             Self::RelayImplementationComplete => "act2.relay-implementation-complete",
+            Self::RelayCounterpartyRelianceComplete => "act2.relay-counterparty-reliance-complete",
         }
     }
 }
@@ -675,6 +723,19 @@ pub enum CampaignEventKind {
         operation: ActTwoImplementationOperationId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoCounterpartyRelianceResolved {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        response: ActTwoCounterpartyResponseId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -712,6 +773,10 @@ pub struct CampaignState {
     act_two_recovery_state: Option<ActTwoRecoveryStateId>,
     act_two_implementation_operation: Option<ActTwoImplementationOperationId>,
     act_two_implementation_artifact: Option<ActTwoImplementationArtifactId>,
+    act_two_counterparty_capacity: u8,
+    act_two_counterparty_response: Option<ActTwoCounterpartyResponseId>,
+    act_two_counterparty_artifact: Option<ActTwoCounterpartyArtifactId>,
+    act_two_counterparty_refusal_or_exit_observed: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -794,6 +859,10 @@ impl CampaignState {
             act_two_recovery_state: None,
             act_two_implementation_operation: None,
             act_two_implementation_artifact: None,
+            act_two_counterparty_capacity: 1,
+            act_two_counterparty_response: None,
+            act_two_counterparty_artifact: None,
+            act_two_counterparty_refusal_or_exit_observed: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -947,6 +1016,22 @@ impl CampaignState {
         self.act_two_implementation_artifact
     }
 
+    pub const fn act_two_counterparty_capacity(&self) -> u8 {
+        self.act_two_counterparty_capacity
+    }
+
+    pub const fn act_two_counterparty_response(&self) -> Option<ActTwoCounterpartyResponseId> {
+        self.act_two_counterparty_response
+    }
+
+    pub const fn act_two_counterparty_artifact(&self) -> Option<ActTwoCounterpartyArtifactId> {
+        self.act_two_counterparty_artifact
+    }
+
+    pub const fn act_two_counterparty_refusal_or_exit_observed(&self) -> bool {
+        self.act_two_counterparty_refusal_or_exit_observed
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -990,6 +1075,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_counterparty_response.is_some() {
+                return CampaignObjectiveId::RelayCounterpartyRelianceComplete;
             }
             if self.act_two_implementation_operation.is_some() {
                 return CampaignObjectiveId::RelayImplementationComplete;
@@ -1063,7 +1151,10 @@ impl CampaignState {
                 }
                 None => "",
             },
-            CampaignObjectiveId::RelayImplementationComplete => "",
+            CampaignObjectiveId::RelayImplementationComplete => {
+                " | next=talk npc.sable-quine at 28,10 then counterparty rely|decline as available"
+            }
+            CampaignObjectiveId::RelayCounterpartyRelianceComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -1131,8 +1222,22 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_ten = match (
+            self.act_two_counterparty_response,
+            self.act_two_counterparty_artifact,
+        ) {
+            (Some(response), Some(artifact)) => format!(
+                " counterparty-case={} counterparty-response={} counterparty-artifact={} counterparty-capacity={} counterparty-refusal-or-exit-observed={}",
+                ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
+                response.key(),
+                artifact.key(),
+                self.act_two_counterparty_capacity,
+                self.act_two_counterparty_refusal_or_exit_observed,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -1153,6 +1258,7 @@ impl CampaignState {
             phase_seven,
             phase_eight,
             phase_nine,
+            phase_ten,
             next,
         )
     }
@@ -1316,6 +1422,86 @@ impl CampaignState {
             self.act_two_aftermath_service?.key(),
             self.act_two_recovery_state?.key(),
             self.act_two_appeal_scope,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn counterparty_reliance_summary(&self) -> String {
+        let (
+            Some(choice),
+            Some(disposition),
+            Some(mechanism),
+            Some(historical_service),
+            Some(remedy),
+            Some(aftermath_service),
+            Some(recovery_state),
+            Some(implementation_operation),
+            Some(implementation_artifact),
+        ) = (
+            self.act_two_institutional_choice,
+            self.act_two_handoff_disposition,
+            self.act_two_handoff_mechanism,
+            self.act_two_service_continuity,
+            self.act_two_hearing_remedy,
+            self.act_two_aftermath_service,
+            self.act_two_recovery_state,
+            self.act_two_implementation_operation,
+            self.act_two_implementation_artifact,
+        )
+        else {
+            return format!(
+                "COUNTERPARTY RELIANCE LOCKED: {} requires act2.relay-implementation-complete",
+                ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID
+            );
+        };
+        let sable = actor_definition(NamedActorId::SableQuine);
+        let options = ActTwoCounterpartyResponseId::ALL
+            .iter()
+            .filter_map(|response| {
+                act_two_counterparty_decision(implementation_artifact, *response).map(|decision| {
+                    format!(
+                        "{} -> {} // {}",
+                        response.key(),
+                        decision.acknowledgment_artifact.key(),
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 COUNTERPARTY RELIANCE {} @ {} {},{}: {} // exact-phase9-input={} + {} + {} + historical:{} + {} + {} + {} + {} + {} // counterparty-capacity={} emergency-authority-ticks={} // available: {} // counterparty rely|decline",
+            ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
+            sable.name,
+            sable.location.coord().x,
+            sable.location.coord().y,
+            ACT_TWO_COUNTERPARTY_RELIANCE_CASE,
+            choice.key(),
+            disposition.key(),
+            mechanism.key(),
+            historical_service.key(),
+            remedy.key(),
+            aftermath_service.key(),
+            recovery_state.key(),
+            implementation_operation.key(),
+            implementation_artifact.key(),
+            self.act_two_counterparty_capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn counterparty_reliance_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "COUNTERPARTY RESULT: case={} response={} phase9-artifact={} acknowledgment-artifact={} aftermath-service={} recovery-state={} counterparty-capacity-remaining={} refusal-or-exit-observed={} emergency-authority-ticks={}",
+            ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
+            self.act_two_counterparty_response?.key(),
+            self.act_two_implementation_artifact?.key(),
+            self.act_two_counterparty_artifact?.key(),
+            self.act_two_aftermath_service?.key(),
+            self.act_two_recovery_state?.key(),
+            self.act_two_counterparty_capacity,
+            self.act_two_counterparty_refusal_or_exit_observed,
             self.act_two_emergency_authority_ticks,
         ))
     }
@@ -2017,6 +2203,76 @@ impl CampaignState {
                 aftermath_service_state,
                 recovery_state,
                 operation,
+                receipt,
+            },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn resolve_act_two_counterparty_reliance(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        response: ActTwoCounterpartyResponseId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let institutional_choice =
+            self.act_two_institutional_choice
+                .ok_or(CampaignError::State(
+                "counterparty reliance is unreachable before act2.relay-implementation-complete",
+            ))?;
+        let handoff_disposition = self
+            .act_two_handoff_disposition
+            .ok_or(CampaignError::State(
+                "counterparty reliance requires the authoritative Phase-7 disposition",
+            ))?;
+        let handoff_mechanism = self.act_two_handoff_mechanism.ok_or(CampaignError::State(
+            "counterparty reliance requires the authoritative Phase-7 mechanism",
+        ))?;
+        let historical_service_state =
+            self.act_two_service_continuity.ok_or(CampaignError::State(
+                "counterparty reliance requires the authoritative historical Phase-7 service state",
+            ))?;
+        let hearing_remedy = self.act_two_hearing_remedy.ok_or(CampaignError::State(
+            "counterparty reliance requires the authoritative Phase-8 hearing remedy",
+        ))?;
+        let aftermath_service_state =
+            self.act_two_aftermath_service.ok_or(CampaignError::State(
+                "counterparty reliance requires the authoritative Phase-8 aftermath service",
+            ))?;
+        let recovery_state = self.act_two_recovery_state.ok_or(CampaignError::State(
+            "counterparty reliance requires the authoritative Phase-8 recovery state",
+        ))?;
+        let implementation_operation =
+            self.act_two_implementation_operation
+                .ok_or(CampaignError::State(
+                    "counterparty reliance requires the authoritative Phase-9 operation",
+                ))?;
+        let implementation_artifact =
+            self.act_two_implementation_artifact
+                .ok_or(CampaignError::State(
+                    "counterparty reliance requires the authoritative Phase-9 artifact",
+                ))?;
+        let receipt = self
+            .act_two_knowledge_receipt
+            .ok_or(CampaignError::LearningReceipt(
+                "counterparty reliance requires the canonical institutional reasoning receipt",
+            ))?;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoCounterpartyRelianceResolved {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                response,
                 receipt,
             },
         };
@@ -2937,6 +3193,245 @@ impl CampaignState {
                 next.act_two_implementation_operation = Some(operation);
                 next.act_two_implementation_artifact = Some(decision.artifact);
             }
+            CampaignEventKind::ActTwoCounterpartyRelianceResolved {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                response,
+                receipt,
+            } => {
+                if next.current_objective() != CampaignObjectiveId::RelayImplementationComplete {
+                    return Err(CampaignError::State(
+                        "counterparty reliance is unreachable before act2.relay-implementation-complete and may resolve only once",
+                    ));
+                }
+                if next.act_two_counterparty_response.is_some()
+                    || next.act_two_counterparty_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "the Relay-17 downstream counterparty case already has one final response",
+                    ));
+                }
+
+                let recorded_choice = next
+                    .act_two_institutional_choice
+                    .ok_or(CampaignError::State(
+                    "counterparty reliance requires the authoritative Phase-6 institutional choice",
+                ))?;
+                let recorded_disposition =
+                    next.act_two_handoff_disposition
+                        .ok_or(CampaignError::State(
+                            "counterparty reliance requires the authoritative Phase-7 disposition",
+                        ))?;
+                let recorded_mechanism =
+                    next.act_two_handoff_mechanism.ok_or(CampaignError::State(
+                        "counterparty reliance requires the authoritative Phase-7 mechanism",
+                    ))?;
+                let recorded_historical_service = next
+                    .act_two_service_continuity
+                    .ok_or(CampaignError::State(
+                        "counterparty reliance requires the authoritative historical Phase-7 service state",
+                    ))?;
+                let recorded_remedy = next.act_two_hearing_remedy.ok_or(CampaignError::State(
+                    "counterparty reliance requires the authoritative Phase-8 hearing remedy",
+                ))?;
+                let recorded_aftermath = next
+                    .act_two_aftermath_service
+                    .ok_or(CampaignError::State(
+                        "counterparty reliance requires the authoritative Phase-8 aftermath service state",
+                    ))?;
+                let recorded_recovery = next.act_two_recovery_state.ok_or(CampaignError::State(
+                    "counterparty reliance requires the authoritative Phase-8 recovery state",
+                ))?;
+                let recorded_operation =
+                    next.act_two_implementation_operation
+                        .ok_or(CampaignError::State(
+                            "counterparty reliance requires the authoritative Phase-9 operation",
+                        ))?;
+                let recorded_artifact =
+                    next.act_two_implementation_artifact
+                        .ok_or(CampaignError::State(
+                            "counterparty reliance requires the authoritative Phase-9 artifact",
+                        ))?;
+                if institutional_choice != recorded_choice
+                    || handoff_disposition != recorded_disposition
+                    || handoff_mechanism != recorded_mechanism
+                    || historical_service_state != recorded_historical_service
+                    || hearing_remedy != recorded_remedy
+                    || aftermath_service_state != recorded_aftermath
+                    || recovery_state != recorded_recovery
+                    || implementation_operation != recorded_operation
+                    || implementation_artifact != recorded_artifact
+                {
+                    return Err(CampaignError::State(
+                        "counterparty input does not exactly match the authoritative Phase-6/7/8/9 tuple and implementation artifact",
+                    ));
+                }
+
+                let handoff_definition =
+                    act_two_handoff_decision(recorded_choice, recorded_disposition);
+                if handoff_definition.mechanism != recorded_mechanism
+                    || handoff_definition.service_state != recorded_historical_service
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-7 mechanism/service state is inconsistent at counterparty reliance",
+                    ));
+                }
+                let hearing_definition =
+                    act_two_hearing_decision(recorded_historical_service, recorded_remedy);
+                if hearing_definition.aftermath_service_state != recorded_aftermath
+                    || hearing_definition.recovery_state != recorded_recovery
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-8 aftermath/recovery state is inconsistent at counterparty reliance",
+                    ));
+                }
+                let implementation_definition =
+                    act_two_implementation_decision(recorded_aftermath, recorded_operation)
+                        .ok_or(CampaignError::State(
+                        "authoritative Phase-9 operation is unavailable for its retained aftermath",
+                    ))?;
+                if implementation_definition.required_recovery_state != recorded_recovery
+                    || implementation_definition.artifact != recorded_artifact
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-9 operation/artifact is inconsistent with its retained aftermath and recovery state",
+                    ));
+                }
+
+                let artifact_context_valid = matches!(
+                    (
+                        recorded_artifact,
+                        recorded_operation,
+                        recorded_aftermath,
+                        recorded_recovery,
+                    ),
+                    (
+                        ActTwoImplementationArtifactId::OrdinaryServiceUseReceipt,
+                        ActTwoImplementationOperationId::FulfillService,
+                        ActTwoAftermathServiceId::ReviewedContinuity,
+                        ActTwoRecoveryStateId::OrdinaryReviewComplete,
+                    ) | (
+                        ActTwoImplementationArtifactId::RecoveryReentryFiling,
+                        ActTwoImplementationOperationId::RecoverOrExport,
+                        ActTwoAftermathServiceId::PausedWithRecovery,
+                        ActTwoRecoveryStateId::RecoveryWindowOpen,
+                    ) | (
+                        ActTwoImplementationArtifactId::ReciprocalServiceUseReceipt,
+                        ActTwoImplementationOperationId::FulfillService,
+                        ActTwoAftermathServiceId::AuthorizedReciprocalService,
+                        ActTwoRecoveryStateId::FreshTermsVerified,
+                    ) | (
+                        ActTwoImplementationArtifactId::PortableExitRecord,
+                        ActTwoImplementationOperationId::RecoverOrExport,
+                        ActTwoAftermathServiceId::AuthorizedReciprocalService,
+                        ActTwoRecoveryStateId::FreshTermsVerified,
+                    ) | (
+                        ActTwoImplementationArtifactId::FreshTermsServiceUseReceipt,
+                        ActTwoImplementationOperationId::FulfillService,
+                        ActTwoAftermathServiceId::ReenteredFreshTerms,
+                        ActTwoRecoveryStateId::ReentryComplete,
+                    ) | (
+                        ActTwoImplementationArtifactId::ClosureRecoveryExport,
+                        ActTwoImplementationOperationId::RecoverOrExport,
+                        ActTwoAftermathServiceId::ClosedWithRecovery,
+                        ActTwoRecoveryStateId::RecoveryWindowOpen,
+                    ) | (
+                        ActTwoImplementationArtifactId::DurableClosureRecord,
+                        ActTwoImplementationOperationId::RecoverOrExport,
+                        ActTwoAftermathServiceId::DurableClosure,
+                        ActTwoRecoveryStateId::DurableClosure,
+                    )
+                );
+                if !artifact_context_valid {
+                    return Err(CampaignError::State(
+                        "Phase-9 artifact cannot be detached from its exact service/recovery meaning",
+                    ));
+                }
+
+                let institutional_definition = act_two_institutional_choice(recorded_choice);
+                let phase_seven_appeal = institutional_definition
+                    .appeal_scope
+                    .checked_sub(handoff_definition.appeal_scope_cost)
+                    .expect("qualified Phase-7 appeal cost is bounded");
+                let phase_seven_emergency = institutional_definition
+                    .emergency_authority_ticks
+                    .checked_sub(handoff_definition.emergency_authority_cost)
+                    .expect("qualified Phase-7 emergency cost is bounded");
+                let phase_eight_appeal = phase_seven_appeal
+                    .checked_sub(hearing_definition.appeal_scope_cost)
+                    .expect("qualified Phase-8 appeal cost is bounded");
+                let phase_eight_emergency = if hearing_definition.retire_unused_emergency_authority
+                {
+                    0
+                } else {
+                    phase_seven_emergency
+                        .checked_sub(hearing_definition.emergency_authority_cost)
+                        .expect("qualified Phase-8 emergency cost is bounded")
+                };
+                let expected_appeal_scope = phase_eight_appeal
+                    .checked_sub(implementation_definition.appeal_scope_cost)
+                    .expect("qualified Phase-9 appeal/recovery cost is bounded");
+                if next.act_two_appeal_scope != expected_appeal_scope
+                    || next.act_two_emergency_authority_ticks != phase_eight_emergency
+                {
+                    return Err(CampaignError::State(
+                        "counterparty reliance appeal/emergency residue does not exactly match the authoritative Phase-9 outcome",
+                    ));
+                }
+
+                let recorded_receipt = next
+                    .act_two_knowledge_receipt
+                    .ok_or(CampaignError::LearningReceipt(
+                    "counterparty reliance requires the canonical institutional reasoning receipt",
+                ))?;
+                if receipt != recorded_receipt {
+                    return Err(CampaignError::LearningReceipt(
+                        "counterparty reliance receipt does not match the recorded Phase-5 provenance",
+                    ));
+                }
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "counterparty reliance replay requires canonical learning authority",
+                ))?;
+                validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
+
+                let sable = actor_definition(NamedActorId::SableQuine);
+                ensure_content_location(event.actor_coord, sable.location, sable.name)?;
+                let decision = act_two_counterparty_decision(recorded_artifact, response).ok_or(
+                    CampaignError::State(
+                        "selected downstream response is unavailable for the authoritative Phase-9 artifact",
+                    ),
+                )?;
+                validate_act_two_counterparty_resources(
+                    recorded_choice,
+                    recorded_aftermath,
+                    recorded_artifact,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                    next.act_two_counterparty_capacity,
+                )?;
+
+                next.act_two_counterparty_capacity -= decision.counterparty_capacity_cost;
+                let charter = next
+                    .factions
+                    .get_mut(&FactionId::CharterLeague)
+                    .expect("stable Charter League counterparty faction");
+                charter.trust_basis_points = apply_signed_u16(
+                    charter.trust_basis_points,
+                    decision.charter_trust_delta,
+                    10_000,
+                );
+                next.act_two_counterparty_response = Some(response);
+                next.act_two_counterparty_artifact = Some(decision.acknowledgment_artifact);
+                next.act_two_counterparty_refusal_or_exit_observed =
+                    decision.refusal_or_exit_observed;
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -3144,6 +3639,88 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase10_resource_tests {
+    use super::*;
+
+    #[test]
+    fn counterparty_resource_guards_reject_capacity_emergency_and_hidden_reactivation() {
+        let ordinary = act_two_counterparty_decision(
+            ActTwoImplementationArtifactId::OrdinaryServiceUseReceipt,
+            ActTwoCounterpartyResponseId::RelyWithinScope,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_counterparty_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoImplementationArtifactId::OrdinaryServiceUseReceipt,
+                ordinary,
+                0,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Charter Freehouse counterparty reliance requires unavailable bounded capacity"
+            ))
+        ));
+        assert!(matches!(
+            validate_act_two_counterparty_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoImplementationArtifactId::OrdinaryServiceUseReceipt,
+                ordinary,
+                1,
+                1,
+            ),
+            Err(CampaignError::State(
+                "Phase-10 counterparty reliance requires Phase-9 emergency authority to remain zero"
+            ))
+        ));
+
+        let reciprocal = act_two_counterparty_decision(
+            ActTwoImplementationArtifactId::ReciprocalServiceUseReceipt,
+            ActTwoCounterpartyResponseId::RelyWithinScope,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_counterparty_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::AuthorizedReciprocalService,
+                ActTwoImplementationArtifactId::ReciprocalServiceUseReceipt,
+                reciprocal,
+                1,
+                1,
+            ),
+            Err(CampaignError::State(
+                "reciprocal-route counterparty reliance cannot manufacture emergency entitlement"
+            ))
+        ));
+
+        let closure = act_two_counterparty_decision(
+            ActTwoImplementationArtifactId::DurableClosureRecord,
+            ActTwoCounterpartyResponseId::RelyWithinScope,
+        )
+        .unwrap();
+        let forged_activation = ActTwoCounterpartyDecisionDef {
+            activates_downstream_service: true,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_counterparty_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoImplementationArtifactId::DurableClosureRecord,
+                &forged_activation,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "recovery or closure evidence cannot be used as a hidden service-reactivation token"
+            ))
+        ));
+    }
+}
 
 #[cfg(test)]
 mod phase9_resource_tests {
