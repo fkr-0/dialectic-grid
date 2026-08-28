@@ -1,0 +1,1321 @@
+use std::collections::BTreeSet;
+use std::fmt;
+
+use crate::campaign::FactionId;
+use crate::knowledge::QuestId;
+use crate::mastery::{MasteryNodeId, PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST};
+use crate::world::Coord;
+
+pub const MAX_ACT_ONE_SITES: usize = 8;
+pub const MAX_ACT_ONE_ACTORS: usize = 8;
+pub const MAX_ACT_ONE_CONTRACTS: usize = 8;
+pub const MAX_DIALOGUE_CHOICES: usize = 4;
+pub const MAX_BRANCH_EFFECTS: usize = 8;
+
+pub const PHASE_ONE_HARBOR_CELL: Coord = Coord::new(18, 10);
+pub const PUBLIC_KEY_LAB: Coord = Coord::new(36, 16);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CivicTendencyId {
+    HarborMutual,
+    CharterLeague,
+    ReviewBench,
+    Meshwrights,
+}
+
+impl CivicTendencyId {
+    pub const ALL: [Self; 4] = [
+        Self::HarborMutual,
+        Self::CharterLeague,
+        Self::ReviewBench,
+        Self::Meshwrights,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::HarborMutual => "faction.harbor-mutual",
+            Self::CharterLeague => "faction.charter-league",
+            Self::ReviewBench => "faction.review-bench",
+            Self::Meshwrights => "faction.meshwrights",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::HarborMutual => "Harbor Mutual",
+            Self::CharterLeague => "Charter League",
+            Self::ReviewBench => "Review Bench",
+            Self::Meshwrights => "Meshwright Cooperative",
+        }
+    }
+
+    pub const fn campaign_faction(self) -> FactionId {
+        match self {
+            Self::HarborMutual => FactionId::HarborMutual,
+            Self::CharterLeague => FactionId::CharterLeague,
+            Self::ReviewBench => FactionId::ReviewBench,
+            Self::Meshwrights => FactionId::Meshwrights,
+        }
+    }
+
+    pub const fn phase_one_faction(self) -> Option<FactionId> {
+        match self {
+            Self::HarborMutual => Some(FactionId::HarborMutual),
+            Self::CharterLeague => Some(FactionId::CharterLeague),
+            Self::ReviewBench | Self::Meshwrights => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActOneSiteId {
+    RegistryAnnex,
+    CharterFreehouse,
+}
+
+impl ActOneSiteId {
+    pub const ALL: [Self; 2] = [Self::RegistryAnnex, Self::CharterFreehouse];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::RegistryAnnex => "site.registry-annex",
+            Self::CharterFreehouse => "site.charter-freehouse",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActOneSiteDef {
+    pub id: ActOneSiteId,
+    pub coord: Coord,
+    pub label: &'static str,
+    pub district_note: &'static str,
+}
+
+pub const ACT_ONE_SITES: [ActOneSiteDef; 2] = [
+    ActOneSiteDef {
+        id: ActOneSiteId::RegistryAnnex,
+        coord: Coord::new(40, 4),
+        label: "Registry Annex / Orbit Arcade",
+        district_note: "a protected administrative block beside the Orbit Archive",
+    },
+    ActOneSiteDef {
+        id: ActOneSiteId::CharterFreehouse,
+        coord: Coord::new(28, 10),
+        label: "Charter Freehouse / Breakbeat Commons",
+        district_note: "an opt-in service exchange on the edge of the Cypher Yard commons",
+    },
+];
+
+pub fn site_definition(id: ActOneSiteId) -> &'static ActOneSiteDef {
+    ACT_ONE_SITES
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("all stable Act-I site ids have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LocationRef {
+    HarborStudyCell,
+    PublicKeyLab,
+    ActOne(ActOneSiteId),
+}
+
+impl LocationRef {
+    pub const fn coord(self) -> Coord {
+        match self {
+            Self::HarborStudyCell => PHASE_ONE_HARBOR_CELL,
+            Self::PublicKeyLab => PUBLIC_KEY_LAB,
+            Self::ActOne(ActOneSiteId::RegistryAnnex) => Coord::new(40, 4),
+            Self::ActOne(ActOneSiteId::CharterFreehouse) => Coord::new(28, 10),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NamedActorId {
+    MiraVoss,
+    ImaniCross,
+    SableQuine,
+    JunPark,
+}
+
+impl NamedActorId {
+    pub const ALL: [Self; 4] = [
+        Self::MiraVoss,
+        Self::ImaniCross,
+        Self::SableQuine,
+        Self::JunPark,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::MiraVoss => "npc.mira-voss",
+            Self::ImaniCross => "npc.imani-cross",
+            Self::SableQuine => "npc.sable-quine",
+            Self::JunPark => "npc.jun-park",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "mira" | "mira-voss" | "npc.mira-voss" => Some(Self::MiraVoss),
+            "imani" | "imani-cross" | "npc.imani-cross" => Some(Self::ImaniCross),
+            "sable" | "sable-quine" | "npc.sable-quine" => Some(Self::SableQuine),
+            "jun" | "jun-park" | "npc.jun-park" => Some(Self::JunPark),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamedActorDef {
+    pub id: NamedActorId,
+    pub name: &'static str,
+    pub affiliation: CivicTendencyId,
+    pub location: LocationRef,
+    pub role: &'static str,
+    pub motivation: &'static str,
+    pub disagreement: &'static str,
+}
+
+pub const NAMED_ACTORS: [NamedActorDef; 4] = [
+    NamedActorDef {
+        id: NamedActorId::MiraVoss,
+        name: "Mira Voss",
+        affiliation: CivicTendencyId::ReviewBench,
+        location: LocationRef::ActOne(ActOneSiteId::RegistryAnnex),
+        role: "Registry administrator and constitutional review clerk",
+        motivation: "A common credential substrate can reduce duplicate verification, contradictory records, and arbitrary desk-by-desk treatment. Mira defends that coordination benefit without claiming every eligibility overlay is justified.",
+        disagreement: "She distrusts dismantling shared infrastructure before a bounded appeal and replacement path exists.",
+    },
+    NamedActorDef {
+        id: NamedActorId::ImaniCross,
+        name: "Imani Cross",
+        affiliation: CivicTendencyId::HarborMutual,
+        location: LocationRef::HarborStudyCell,
+        role: "Harbor Mutual organizer and public evidence tutor",
+        motivation: "People bargain more freely when they can pool verification, contest records together, and keep access questions visible rather than privately absorbing every administrative cost.",
+        disagreement: "She thinks purely individual opt-outs can leave unequal bargaining power untouched even when the paperwork is formally voluntary.",
+    },
+    NamedActorDef {
+        id: NamedActorId::SableQuine,
+        name: "Sable Quine",
+        affiliation: CivicTendencyId::CharterLeague,
+        location: LocationRef::ActOne(ActOneSiteId::CharterFreehouse),
+        role: "Charter League compact drafter",
+        motivation: "Useful contracts need meaningful refusal, intelligible terms, and consequences limited to the service actually offered. Authentic signatures matter, but they cannot manufacture voluntary assent.",
+        disagreement: "Sable resists making a coalition registry the default gatekeeper even when the coalition has benevolent aims.",
+    },
+    NamedActorDef {
+        id: NamedActorId::JunPark,
+        name: "Jun Park",
+        affiliation: CivicTendencyId::Meshwrights,
+        location: LocationRef::PublicKeyLab,
+        role: "Meshwright protocol maintainer",
+        motivation: "Shared verification is useful, but no single service should be the only path. Jun wants interoperable credentials, auditable provenance, and multiple bounded providers rather than a destructive reset.",
+        disagreement: "Jun rejects both opaque central monopoly and romantic claims that coordination can run without standards or maintenance.",
+    },
+];
+
+pub fn actor_definition(id: NamedActorId) -> &'static NamedActorDef {
+    NAMED_ACTORS
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("all stable Act-I actor ids have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EvidenceRefId {
+    ExceptionNotice07,
+    ServiceLatencyLedger03,
+    AppealQueueAudit12,
+}
+
+impl EvidenceRefId {
+    pub const ALL: [Self; 3] = [
+        Self::ExceptionNotice07,
+        Self::ServiceLatencyLedger03,
+        Self::AppealQueueAudit12,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ExceptionNotice07 => "evidence.exception-07",
+            Self::ServiceLatencyLedger03 => "evidence.service-latency-03",
+            Self::AppealQueueAudit12 => "evidence.appeal-queue-12",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EvidenceContentDef {
+    pub id: EvidenceRefId,
+    pub provenance: &'static str,
+    pub supports: &'static str,
+    pub does_not_establish: &'static str,
+}
+
+pub const EVIDENCE_CONTENT: [EvidenceContentDef; 3] = [
+    EvidenceContentDef {
+        id: EvidenceRefId::ExceptionNotice07,
+        provenance:
+            "Phase-1 signed Registry notice; authenticity is verified at the Public Key Lab",
+        supports:
+            "ordinary housing, transit, and market eligibility are bundled to covenant acceptance",
+        does_not_establish:
+            "that a valid signature proves materially free consent or political legitimacy",
+    },
+    EvidenceContentDef {
+        id: EvidenceRefId::ServiceLatencyLedger03,
+        provenance: "fictional Registry service audit with deterministic published sample counts",
+        supports: "shared credential lookup reduced duplicate identity checks in the sampled desks",
+        does_not_establish:
+            "that unrelated civic eligibility must be bundled into one credential contract",
+    },
+    EvidenceContentDef {
+        id: EvidenceRefId::AppealQueueAudit12,
+        provenance: "fictional Review Bench queue audit with named revision and public checksum",
+        supports:
+            "bundled eligibility disputes wait longer when one appeal blocks several services",
+        does_not_establish:
+            "that all centralized standards or all private compacts are inherently coercive",
+    },
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActOneContractId {
+    NightLoopPass,
+    MutualAppealCompact,
+}
+
+impl ActOneContractId {
+    pub const ALL: [Self; 2] = [Self::NightLoopPass, Self::MutualAppealCompact];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::NightLoopPass => "contract.night-loop-pass",
+            Self::MutualAppealCompact => "contract.mutual-appeal-compact",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "night-loop-pass" | "night-pass" | "contract.night-loop-pass" => {
+                Some(Self::NightLoopPass)
+            }
+            "mutual-appeal-compact" | "appeal-compact" | "contract.mutual-appeal-compact" => {
+                Some(Self::MutualAppealCompact)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConsentModel {
+    VoluntaryService,
+    CollectiveCounterCompact,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefusalConsequence {
+    ServiceNotGrantedOnly,
+    NoMembershipRightsOnly,
+}
+
+impl RefusalConsequence {
+    pub const fn preserves_unrelated_civic_access(self) -> bool {
+        true
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoluntaryContractDef {
+    pub id: ActOneContractId,
+    pub title: &'static str,
+    pub offered_at: LocationRef,
+    pub issuer: &'static str,
+    pub service_or_benefit: &'static str,
+    pub consent_model: ConsentModel,
+    pub refusal: RefusalConsequence,
+    pub signature_meaning: &'static str,
+    pub contest_path: &'static str,
+}
+
+pub const VOLUNTARY_CONTRACTS: [VoluntaryContractDef; 2] = [
+    VoluntaryContractDef {
+        id: ActOneContractId::NightLoopPass,
+        title: "North Loop Cooperative Night Pass",
+        offered_at: LocationRef::ActOne(ActOneSiteId::CharterFreehouse),
+        issuer: "North Loop Transit Cooperative",
+        service_or_benefit: "late-night shuttle access and a bounded fare discount",
+        consent_model: ConsentModel::VoluntaryService,
+        refusal: RefusalConsequence::ServiceNotGrantedOnly,
+        signature_meaning: "accepts the stated pass terms and authenticates the record; it does not waive housing, market, or ordinary transit eligibility",
+        contest_path: "cancel the pass or contest a charge without changing unrelated civic eligibility",
+    },
+    VoluntaryContractDef {
+        id: ActOneContractId::MutualAppealCompact,
+        title: "Harbor Mutual Evidence-and-Appeal Compact",
+        offered_at: LocationRef::HarborStudyCell,
+        issuer: "Harbor Mutual study cell",
+        service_or_benefit: "shared evidence review, pooled appeal preparation, and one vote in the local study cell",
+        consent_model: ConsentModel::CollectiveCounterCompact,
+        refusal: RefusalConsequence::NoMembershipRightsOnly,
+        signature_meaning: "joins the bounded mutual service and its published rules; it does not assign the cell authority over unrelated services",
+        contest_path: "leave the compact while retaining public evidence access and ordinary civic eligibility",
+    },
+];
+
+pub fn contract_definition(id: ActOneContractId) -> &'static VoluntaryContractDef {
+    VOLUNTARY_CONTRACTS
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("all stable Act-I contract ids have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DialogueNodeId {
+    RegistryEfficiencyScope,
+}
+
+impl DialogueNodeId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::RegistryEfficiencyScope => "dialogue.registry-efficiency-scope",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DialogueChoiceId {
+    SeparateCredentialFromEligibility,
+    DenyRecordAuthenticity,
+    RejectEveryContract,
+}
+
+impl DialogueChoiceId {
+    pub const ALL: [Self; 3] = [
+        Self::SeparateCredentialFromEligibility,
+        Self::DenyRecordAuthenticity,
+        Self::RejectEveryContract,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::SeparateCredentialFromEligibility => "choice.separate-credential-eligibility",
+            Self::DenyRecordAuthenticity => "choice.deny-authenticity",
+            Self::RejectEveryContract => "choice.reject-all-contracts",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "separate"
+            | "separate-credential-eligibility"
+            | "choice.separate-credential-eligibility" => {
+                Some(Self::SeparateCredentialFromEligibility)
+            }
+            "deny-authenticity" | "choice.deny-authenticity" => Some(Self::DenyRecordAuthenticity),
+            "reject-all-contracts" | "reject-contracts" | "choice.reject-all-contracts" => {
+                Some(Self::RejectEveryContract)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DialogueChoiceDef {
+    pub id: DialogueChoiceId,
+    pub label: &'static str,
+    pub advances: bool,
+    pub reaction: &'static str,
+}
+
+pub const REGISTRY_DIALOGUE_CHOICES: [DialogueChoiceDef; 3] = [
+    DialogueChoiceDef {
+        id: DialogueChoiceId::SeparateCredentialFromEligibility,
+        label: "Credit the coordination evidence, but challenge the inference that service efficiency requires bundled civic eligibility.",
+        advances: true,
+        reaction: "Mira accepts the distinction: the audit supports a common substrate, while Exception Notice 07 and the appeal audit leave the bundling rule open to contest.",
+    },
+    DialogueChoiceDef {
+        id: DialogueChoiceId::DenyRecordAuthenticity,
+        label: "Claim the signed records cannot be authentic because the policy is coercive.",
+        advances: false,
+        reaction: "Mira rejects the inference. The policy can be coercive while its signed provenance is still authentic; those are separate questions.",
+    },
+    DialogueChoiceDef {
+        id: DialogueChoiceId::RejectEveryContract,
+        label: "Claim contracts are always coercive and therefore no service compact can be voluntary.",
+        advances: false,
+        reaction: "Sable's Night Loop pass is a counterexample in the chapter data: refusal loses only the offered service benefit, not unrelated civic access.",
+    },
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DialogueNodeDef {
+    pub id: DialogueNodeId,
+    pub speaker: NamedActorId,
+    pub claim: &'static str,
+    pub premises: &'static [&'static str],
+    pub evidence: &'static [EvidenceRefId],
+    pub prompt: &'static str,
+    pub choices: &'static [DialogueChoiceDef],
+}
+
+pub const REGISTRY_DIALOGUE: DialogueNodeDef = DialogueNodeDef {
+    id: DialogueNodeId::RegistryEfficiencyScope,
+    speaker: NamedActorId::MiraVoss,
+    claim: "A shared credential substrate can improve administrative coherence, so the current bundled eligibility overlay is necessary.",
+    premises: &[
+        "duplicate identity checks consume time and can produce contradictory records",
+        "the service-latency sample shows lower lookup duplication under the shared credential",
+    ],
+    evidence: &[
+        EvidenceRefId::ServiceLatencyLedger03,
+        EvidenceRefId::ExceptionNotice07,
+        EvidenceRefId::AppealQueueAudit12,
+    ],
+    prompt: "Which response preserves the supported coordination premise while challenging the unsupported scope jump?",
+    choices: &REGISTRY_DIALOGUE_CHOICES,
+};
+
+pub fn dialogue_choice(id: DialogueChoiceId) -> &'static DialogueChoiceDef {
+    REGISTRY_DIALOGUE_CHOICES
+        .iter()
+        .find(|choice| choice.id == id)
+        .expect("all stable dialogue choice ids have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KnowledgeRequirement {
+    QuestComplete(QuestId),
+    MasteryAtLeast(MasteryNodeId, u16),
+}
+
+pub const ACT_ONE_KNOWLEDGE_GATE: [KnowledgeRequirement; 4] = [
+    KnowledgeRequirement::QuestComplete(QuestId::RsaWorkshop),
+    KnowledgeRequirement::QuestComplete(QuestId::ElGamalRelay),
+    KnowledgeRequirement::MasteryAtLeast(PKC_IDENTITY_TRUST, 6_000),
+    KnowledgeRequirement::MasteryAtLeast(PKC_AUTHENTICATED_EXCHANGE, 6_000),
+];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RewardDef {
+    pub xp: u32,
+    pub reputation: u32,
+    pub insight: u32,
+    pub cipher_parts: u32,
+    pub trust_marks: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ArcUnlock {
+    PublicAppealDesk,
+    VoluntaryServiceExchange,
+}
+
+impl ArcUnlock {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::PublicAppealDesk => "unlock.public-appeal-desk",
+            Self::VoluntaryServiceExchange => "unlock.voluntary-service-exchange",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActOneBranchId {
+    HarborPublicLedger,
+    CharterCounterCompact,
+}
+
+impl ActOneBranchId {
+    pub const ALL: [Self; 2] = [Self::HarborPublicLedger, Self::CharterCounterCompact];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::HarborPublicLedger => "branch.harbor-public-ledger",
+            Self::CharterCounterCompact => "branch.charter-counter-compact",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "harbor" | "harbor-public-ledger" | "branch.harbor-public-ledger" => {
+                Some(Self::HarborPublicLedger)
+            }
+            "charter" | "charter-counter-compact" | "branch.charter-counter-compact" => {
+                Some(Self::CharterCounterCompact)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TendencyEffect {
+    pub tendency: CivicTendencyId,
+    pub trust_delta: i16,
+    pub capacity_delta: i8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BranchDef {
+    pub id: ActOneBranchId,
+    pub actor: NamedActorId,
+    pub location: LocationRef,
+    pub contract: ActOneContractId,
+    pub pitch: &'static str,
+    pub tradeoff: &'static str,
+    pub effects: &'static [TendencyEffect],
+    pub reward: RewardDef,
+    pub unlock: ArcUnlock,
+    pub sequel_seed: &'static str,
+}
+
+pub const HARBOR_BRANCH_EFFECTS: [TendencyEffect; 4] = [
+    TendencyEffect {
+        tendency: CivicTendencyId::HarborMutual,
+        trust_delta: 900,
+        capacity_delta: 2,
+    },
+    TendencyEffect {
+        tendency: CivicTendencyId::CharterLeague,
+        trust_delta: -250,
+        capacity_delta: 0,
+    },
+    TendencyEffect {
+        tendency: CivicTendencyId::ReviewBench,
+        trust_delta: 400,
+        capacity_delta: 1,
+    },
+    TendencyEffect {
+        tendency: CivicTendencyId::Meshwrights,
+        trust_delta: 100,
+        capacity_delta: 1,
+    },
+];
+
+pub const CHARTER_BRANCH_EFFECTS: [TendencyEffect; 4] = [
+    TendencyEffect {
+        tendency: CivicTendencyId::HarborMutual,
+        trust_delta: -300,
+        capacity_delta: 0,
+    },
+    TendencyEffect {
+        tendency: CivicTendencyId::CharterLeague,
+        trust_delta: 1_500,
+        capacity_delta: 2,
+    },
+    TendencyEffect {
+        tendency: CivicTendencyId::ReviewBench,
+        trust_delta: 250,
+        capacity_delta: 1,
+    },
+    TendencyEffect {
+        tendency: CivicTendencyId::Meshwrights,
+        trust_delta: 500,
+        capacity_delta: 2,
+    },
+];
+
+pub const ACT_ONE_BRANCHES: [BranchDef; 2] = [
+    BranchDef {
+        id: ActOneBranchId::HarborPublicLedger,
+        actor: NamedActorId::ImaniCross,
+        location: LocationRef::HarborStudyCell,
+        contract: ActOneContractId::MutualAppealCompact,
+        pitch: "Publish the verified exception notice into a member-governed evidence-and-appeal desk so neighbors can contest bundled eligibility together.",
+        tradeoff: "Harbor gains collective review capacity, while Charter worries that another default institution is forming around the coalition ledger.",
+        effects: &HARBOR_BRANCH_EFFECTS,
+        reward: RewardDef {
+            xp: 60,
+            reputation: 10,
+            insight: 6,
+            cipher_parts: 0,
+            trust_marks: 1,
+        },
+        unlock: ArcUnlock::PublicAppealDesk,
+        sequel_seed: "The appeal desk exposes a conflict between emergency eligibility rules and ordinary review limits.",
+    },
+    BranchDef {
+        id: ActOneBranchId::CharterCounterCompact,
+        actor: NamedActorId::SableQuine,
+        location: LocationRef::ActOne(ActOneSiteId::CharterFreehouse),
+        contract: ActOneContractId::NightLoopPass,
+        pitch: "Use the verified notice to draft an opt-in service compact whose refusal costs only the offered benefit, then publish it as a working counterexample to bundled assent.",
+        tradeoff: "Charter gains a concrete voluntary alternative, while Harbor argues that individual service choice alone does not equal collective bargaining power.",
+        effects: &CHARTER_BRANCH_EFFECTS,
+        reward: RewardDef {
+            xp: 50,
+            reputation: 8,
+            insight: 2,
+            cipher_parts: 2,
+            trust_marks: 0,
+        },
+        unlock: ArcUnlock::VoluntaryServiceExchange,
+        sequel_seed: "The counter-compact creates competing credential providers whose interoperability becomes the next technical and constitutional problem.",
+    },
+];
+
+pub fn branch_definition(id: ActOneBranchId) -> &'static BranchDef {
+    ACT_ONE_BRANCHES
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("all stable Act-I branch ids have definitions")
+}
+
+pub const MAX_POST_ACT_ONE_ACTORS: usize = 6;
+pub const MAX_PHASE_THREE_SCOPE_CHOICES: usize = 4;
+pub const MAX_PHASE_THREE_BARGAIN_CHOICES: usize = 4;
+pub const MAX_PHASE_THREE_BOUND: u8 = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PostActOneSiteId {
+    TidegateSwitchyard,
+}
+
+impl PostActOneSiteId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::TidegateSwitchyard => "site.tidegate-switchyard",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostActOneSiteDef {
+    pub id: PostActOneSiteId,
+    pub coord: Coord,
+    pub label: &'static str,
+    pub district_note: &'static str,
+}
+
+pub const TIDEGATE_SWITCHYARD: PostActOneSiteDef = PostActOneSiteDef {
+    id: PostActOneSiteId::TidegateSwitchyard,
+    coord: Coord::new(32, 11),
+    label: "Tidegate Switchyard Assembly",
+    district_note: "a shared loading junction where emergency relief, shift labor, and competing credential providers must interoperate",
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PostActOneActorId {
+    TamsinVale,
+    RafiSoren,
+    NiaCalder,
+}
+
+impl PostActOneActorId {
+    pub const ALL: [Self; 3] = [Self::TamsinVale, Self::RafiSoren, Self::NiaCalder];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::TamsinVale => "npc.tamsin-vale",
+            Self::RafiSoren => "npc.rafi-soren",
+            Self::NiaCalder => "npc.nia-calder",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "tamsin" | "tamsin-vale" | "npc.tamsin-vale" => Some(Self::TamsinVale),
+            "rafi" | "rafi-soren" | "npc.rafi-soren" => Some(Self::RafiSoren),
+            "nia" | "nia-calder" | "npc.nia-calder" => Some(Self::NiaCalder),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostActOneActorDef {
+    pub id: PostActOneActorId,
+    pub name: &'static str,
+    pub affiliation: CivicTendencyId,
+    pub role: &'static str,
+    pub motivation: &'static str,
+    pub disagreement: &'static str,
+}
+
+pub const POST_ACT_ONE_ACTORS: [PostActOneActorDef; 3] = [
+    PostActOneActorDef {
+        id: PostActOneActorId::TamsinVale,
+        name: "Tamsin Vale",
+        affiliation: CivicTendencyId::HarborMutual,
+        role: "night-shift steward and relief-loading negotiator",
+        motivation: "Workers who physically keep relief moving should hold enough collective capacity to bargain over unsafe emergency demands instead of receiving a formally voluntary order with no practical leverage.",
+        disagreement: "Tamsin accepts bounded emergency lanes but rejects treating uninterrupted service as a trump card against every strike, refusal, or collective condition.",
+    },
+    PostActOneActorDef {
+        id: PostActOneActorId::RafiSoren,
+        name: "Rafi Soren",
+        affiliation: CivicTendencyId::ReviewBench,
+        role: "continuity clerk for the Tidegate emergency desk",
+        motivation: "A short, reviewable emergency rule can preserve medicine and shelter throughput when ordinary bargaining stalls, provided its scope, sunset, and appeal path remain explicit.",
+        disagreement: "Rafi rejects both permanent exception and the claim that every temporary coordination order is illegitimate merely because it limits some immediate choices.",
+    },
+    PostActOneActorDef {
+        id: PostActOneActorId::NiaCalder,
+        name: "Nia Calder",
+        affiliation: CivicTendencyId::Meshwrights,
+        role: "interoperability mediator and route maintainer",
+        motivation: "Competing institutions can coexist only if relief credentials fail over across providers and if revolt leaves enough shared protocol intact for people outside the dispute to keep moving.",
+        disagreement: "Nia resists both monopoly-by-emergency and sabotage that destroys the common verification layer needed by dissenters as well as administrators.",
+    },
+];
+
+pub fn post_act_one_actor_definition(id: PostActOneActorId) -> &'static PostActOneActorDef {
+    POST_ACT_ONE_ACTORS
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("all stable post-Act-I actor ids have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PhaseThreeEvidenceRefId {
+    EmergencyOrder19,
+    ShiftCapacityLedger08,
+    InteropRunbook04,
+}
+
+impl PhaseThreeEvidenceRefId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::EmergencyOrder19 => "evidence.emergency-order-19",
+            Self::ShiftCapacityLedger08 => "evidence.shift-capacity-08",
+            Self::InteropRunbook04 => "evidence.interop-runbook-04",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhaseThreeEvidenceDef {
+    pub id: PhaseThreeEvidenceRefId,
+    pub provenance: &'static str,
+    pub supports: &'static str,
+    pub does_not_establish: &'static str,
+}
+
+pub const PHASE_THREE_EVIDENCE: [PhaseThreeEvidenceDef; 3] = [
+    PhaseThreeEvidenceDef {
+        id: PhaseThreeEvidenceRefId::EmergencyOrder19,
+        provenance: "fictional Review Bench order with a valid clerk signature, public revision, and explicit two-cycle sunset",
+        supports: "the emergency desk actually authorized a temporary priority lane and recorded who issued it",
+        does_not_establish: "that authenticity makes the order unlimited, voluntarily consented to, or institutionally legitimate",
+    },
+    PhaseThreeEvidenceDef {
+        id: PhaseThreeEvidenceRefId::ShiftCapacityLedger08,
+        provenance: "fictional jointly signed shift ledger recording crews, loading windows, and unavailable labor hours",
+        supports: "relief throughput depends on scarce worker-controlled capacity that can be collectively withheld or committed",
+        does_not_establish: "that either management continuity or a work stoppage automatically overrides every competing obligation",
+    },
+    PhaseThreeEvidenceDef {
+        id: PhaseThreeEvidenceRefId::InteropRunbook04,
+        provenance: "fictional Meshwright failover exercise with deterministic provider and route checks",
+        supports: "two credential providers can share a bounded relief lane without surrendering their separate governance rules",
+        does_not_establish: "that technical interoperability settles consent, bargaining fairness, or political legitimacy",
+    },
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PhaseThreeScopeChoiceId {
+    BoundScopeSunsetAppeal,
+    RejectAuthenticityBecauseUnjust,
+    EmergencyErasesConsent,
+}
+
+impl PhaseThreeScopeChoiceId {
+    pub const ALL: [Self; 3] = [
+        Self::BoundScopeSunsetAppeal,
+        Self::RejectAuthenticityBecauseUnjust,
+        Self::EmergencyErasesConsent,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::BoundScopeSunsetAppeal => "choice.bound-scope-sunset-appeal",
+            Self::RejectAuthenticityBecauseUnjust => "choice.unjust-means-forged",
+            Self::EmergencyErasesConsent => "choice.emergency-erases-consent",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "bounded"
+            | "scope"
+            | "bound-scope-sunset-appeal"
+            | "choice.bound-scope-sunset-appeal" => Some(Self::BoundScopeSunsetAppeal),
+            "forged" | "unjust-means-forged" | "choice.unjust-means-forged" => {
+                Some(Self::RejectAuthenticityBecauseUnjust)
+            }
+            "consent" | "emergency-erases-consent" | "choice.emergency-erases-consent" => {
+                Some(Self::EmergencyErasesConsent)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhaseThreeScopeChoiceDef {
+    pub id: PhaseThreeScopeChoiceId,
+    pub label: &'static str,
+    pub advances: bool,
+    pub reaction: &'static str,
+}
+
+pub const PHASE_THREE_SCOPE_CHOICES: [PhaseThreeScopeChoiceDef; 3] = [
+    PhaseThreeScopeChoiceDef {
+        id: PhaseThreeScopeChoiceId::BoundScopeSunsetAppeal,
+        label: "Accept the authenticated emergency record and the continuity problem, but require narrow scope, a short sunset, and an appeal path instead of inferring unlimited authority.",
+        advances: true,
+        reaction: "Rafi concedes the distinction: authenticity and urgency support a bounded order, not the conclusion that exception can erase ordinary review indefinitely.",
+    },
+    PhaseThreeScopeChoiceDef {
+        id: PhaseThreeScopeChoiceId::RejectAuthenticityBecauseUnjust,
+        label: "Call the signed order forged because its policy may be unjust.",
+        advances: false,
+        reaction: "Nia rejects the shortcut. A record can be authentically signed and still support an invalid inference or an illegitimate institution.",
+    },
+    PhaseThreeScopeChoiceDef {
+        id: PhaseThreeScopeChoiceId::EmergencyErasesConsent,
+        label: "Treat emergency need as proof that affected workers already consented to any continuity condition.",
+        advances: false,
+        reaction: "Tamsin rejects the inference. Urgency changes bargaining conditions; it does not manufacture consent or eliminate responsibility for imposed costs.",
+    },
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhaseThreeScopeDialogueDef {
+    pub id: &'static str,
+    pub speaker: PostActOneActorId,
+    pub claim: &'static str,
+    pub premises: &'static [&'static str],
+    pub evidence: &'static [PhaseThreeEvidenceRefId],
+    pub prompt: &'static str,
+    pub choices: &'static [PhaseThreeScopeChoiceDef],
+}
+
+pub const PHASE_THREE_SCOPE_DIALOGUE: PhaseThreeScopeDialogueDef = PhaseThreeScopeDialogueDef {
+    id: "dialogue.tidegate-emergency-scope",
+    speaker: PostActOneActorId::RafiSoren,
+    claim: "Because an authenticated emergency order preserves critical throughput, the emergency desk may suspend ordinary appeal and bargaining until it decides normal conditions have returned.",
+    premises: &[
+        "the signed emergency order is authentic and explicitly prioritizes a relief lane",
+        "the shift ledger shows a real shortfall in available loading capacity",
+    ],
+    evidence: &[
+        PhaseThreeEvidenceRefId::EmergencyOrder19,
+        PhaseThreeEvidenceRefId::ShiftCapacityLedger08,
+    ],
+    prompt: "Which response preserves the authentic record and real emergency need while testing the inference from temporary necessity to open-ended authority?",
+    choices: &PHASE_THREE_SCOPE_CHOICES,
+};
+
+pub fn phase_three_scope_choice(id: PhaseThreeScopeChoiceId) -> &'static PhaseThreeScopeChoiceDef {
+    PHASE_THREE_SCOPE_CHOICES
+        .iter()
+        .find(|choice| choice.id == id)
+        .expect("all stable Phase-3 scope choices have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PhaseThreeResolutionId {
+    MutualCapacityReserve,
+    SunsetInteroperableWaiver,
+}
+
+impl PhaseThreeResolutionId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::MutualCapacityReserve => "resolution.mutual-capacity-reserve",
+            Self::SunsetInteroperableWaiver => "resolution.sunset-interoperable-waiver",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhaseThreeCapacityCost {
+    ActOneCoalition(u8),
+    Meshwrights(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhaseThreeResolutionDef {
+    pub id: PhaseThreeResolutionId,
+    pub title: &'static str,
+    pub capacity_cost: PhaseThreeCapacityCost,
+    pub relief_capacity: u8,
+    pub collective_action_window: u8,
+    pub temporary_exception_ticks: u8,
+    pub material_tradeoff: &'static str,
+    pub responsibility_limit: &'static str,
+}
+
+pub const PHASE_THREE_RESOLUTIONS: [PhaseThreeResolutionDef; 2] = [
+    PhaseThreeResolutionDef {
+        id: PhaseThreeResolutionId::MutualCapacityReserve,
+        title: "Mutual capacity reserve with a bounded work-stoppage window",
+        capacity_cost: PhaseThreeCapacityCost::ActOneCoalition(1),
+        relief_capacity: 2,
+        collective_action_window: 2,
+        temporary_exception_ticks: 0,
+        material_tradeoff: "the player's Act-I coalition commits one scarce capacity point to a worker-negotiated relief reserve; the reserve increases relief throughput but leaves less coalition capacity for other projects",
+        responsibility_limit: "collective action is mechanically capped at two campaign ticks and must leave one shared relief lane intact",
+    },
+    PhaseThreeResolutionDef {
+        id: PhaseThreeResolutionId::SunsetInteroperableWaiver,
+        title: "Two-tick interoperable emergency waiver",
+        capacity_cost: PhaseThreeCapacityCost::Meshwrights(1),
+        relief_capacity: 1,
+        collective_action_window: 0,
+        temporary_exception_ticks: 2,
+        material_tradeoff: "Meshwrights spend one scarce interoperability capacity point to keep two providers operating the same emergency lane without merging governance",
+        responsibility_limit: "the exception is mechanically capped at two campaign ticks; extending it requires a later ordinary review rather than automatic emergency renewal",
+    },
+];
+
+pub fn phase_three_resolution(id: PhaseThreeResolutionId) -> &'static PhaseThreeResolutionDef {
+    PHASE_THREE_RESOLUTIONS
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("all stable Phase-3 resolution ids have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PhaseThreeBargainChoiceId {
+    MutualReserve,
+    SunsetWaiver,
+    PermanentEmergencyControl,
+}
+
+impl PhaseThreeBargainChoiceId {
+    pub const ALL: [Self; 3] = [
+        Self::MutualReserve,
+        Self::SunsetWaiver,
+        Self::PermanentEmergencyControl,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::MutualReserve => "choice.mutual-reserve",
+            Self::SunsetWaiver => "choice.sunset-waiver",
+            Self::PermanentEmergencyControl => "choice.permanent-emergency-control",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "reserve" | "mutual" | "mutual-reserve" | "choice.mutual-reserve" => {
+                Some(Self::MutualReserve)
+            }
+            "waiver" | "sunset" | "sunset-waiver" | "choice.sunset-waiver" => {
+                Some(Self::SunsetWaiver)
+            }
+            "permanent" | "permanent-control" | "choice.permanent-emergency-control" => {
+                Some(Self::PermanentEmergencyControl)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhaseThreeBargainChoiceDef {
+    pub id: PhaseThreeBargainChoiceId,
+    pub label: &'static str,
+    pub resolution: Option<PhaseThreeResolutionId>,
+    pub reaction: &'static str,
+}
+
+pub const PHASE_THREE_BARGAIN_CHOICES: [PhaseThreeBargainChoiceDef; 3] = [
+    PhaseThreeBargainChoiceDef {
+        id: PhaseThreeBargainChoiceId::MutualReserve,
+        label: "Commit one point of the Act-I coalition's scarce capacity to a worker-negotiated relief reserve, permit a bounded collective-action window, and keep a shared emergency lane open.",
+        resolution: Some(PhaseThreeResolutionId::MutualCapacityReserve),
+        reaction: "Tamsin accepts: the bargain creates material leverage rather than symbolic consent, but the coalition visibly gives up capacity elsewhere and the stoppage has an explicit limit.",
+    },
+    PhaseThreeBargainChoiceDef {
+        id: PhaseThreeBargainChoiceId::SunsetWaiver,
+        label: "Spend one Meshwright capacity point on a two-tick interoperable waiver that keeps relief moving while preserving provider separation and an ordinary-review sunset.",
+        resolution: Some(PhaseThreeResolutionId::SunsetInteroperableWaiver),
+        reaction: "Nia accepts: continuity improves without institutional merger, but scarce protocol capacity is consumed and the temporary exception becomes an explicit responsibility to end on time.",
+    },
+    PhaseThreeBargainChoiceDef {
+        id: PhaseThreeBargainChoiceId::PermanentEmergencyControl,
+        label: "Keep emergency priority permanent because relief throughput is valuable and the order is authentic.",
+        resolution: None,
+        reaction: "Rafi refuses. Useful throughput and authentic provenance do not justify converting a bounded exception into ordinary unlimited authority.",
+    },
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhaseThreeBargainDialogueDef {
+    pub id: &'static str,
+    pub speaker: PostActOneActorId,
+    pub claim: &'static str,
+    pub premises: &'static [&'static str],
+    pub evidence: &'static [PhaseThreeEvidenceRefId],
+    pub prompt: &'static str,
+    pub choices: &'static [PhaseThreeBargainChoiceDef],
+}
+
+pub const PHASE_THREE_BARGAIN_DIALOGUE: PhaseThreeBargainDialogueDef =
+    PhaseThreeBargainDialogueDef {
+        id: "dialogue.tidegate-relief-bargain",
+        speaker: PostActOneActorId::TamsinVale,
+        claim: "The dispute can be resolved only by making either labor or emergency administration surrender its institutional independence.",
+        premises: &[
+            "the shift-capacity ledger shows scarce worker-controlled loading capacity",
+            "the interoperability runbook shows that separate providers can share a relief lane",
+            "the emergency order already contains a finite sunset rather than a permanent jurisdiction transfer",
+        ],
+        evidence: &[
+            PhaseThreeEvidenceRefId::ShiftCapacityLedger08,
+            PhaseThreeEvidenceRefId::InteropRunbook04,
+            PhaseThreeEvidenceRefId::EmergencyOrder19,
+        ],
+        prompt: "Choose a bounded settlement. Both advancing choices preserve distinct institutions but spend a different scarce capacity and impose a different freedom/responsibility limit.",
+        choices: &PHASE_THREE_BARGAIN_CHOICES,
+    };
+
+pub fn phase_three_bargain_choice(
+    id: PhaseThreeBargainChoiceId,
+) -> &'static PhaseThreeBargainChoiceDef {
+    PHASE_THREE_BARGAIN_CHOICES
+        .iter()
+        .find(|choice| choice.id == id)
+        .expect("all stable Phase-3 bargain choices have definitions")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContentValidationError {
+    Capacity(&'static str),
+    DuplicateKey(&'static str),
+    DuplicateCoordinate(Coord),
+    EmptyText(&'static str),
+    InvalidVoluntaryRefusal(ActOneContractId),
+    DialogueShape,
+    BranchShape(ActOneBranchId),
+    PhaseThreeShape(&'static str),
+}
+
+impl fmt::Display for ContentValidationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid Act-I campaign content: {self:?}")
+    }
+}
+
+impl std::error::Error for ContentValidationError {}
+
+pub fn validate_act_one_content() -> Result<(), ContentValidationError> {
+    if ACT_ONE_SITES.len() > MAX_ACT_ONE_SITES {
+        return Err(ContentValidationError::Capacity("sites"));
+    }
+    if NAMED_ACTORS.len() > MAX_ACT_ONE_ACTORS {
+        return Err(ContentValidationError::Capacity("actors"));
+    }
+    if VOLUNTARY_CONTRACTS.len() > MAX_ACT_ONE_CONTRACTS {
+        return Err(ContentValidationError::Capacity("contracts"));
+    }
+    if REGISTRY_DIALOGUE_CHOICES.len() > MAX_DIALOGUE_CHOICES {
+        return Err(ContentValidationError::Capacity("dialogue choices"));
+    }
+
+    let mut keys = BTreeSet::new();
+    let mut coords = BTreeSet::new();
+    for site in ACT_ONE_SITES {
+        if !keys.insert(site.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(site.id.key()));
+        }
+        if !coords.insert(site.coord) {
+            return Err(ContentValidationError::DuplicateCoordinate(site.coord));
+        }
+        require_text("site label", site.label)?;
+        require_text("district note", site.district_note)?;
+    }
+    for actor in NAMED_ACTORS {
+        if !keys.insert(actor.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(actor.id.key()));
+        }
+        require_text("actor name", actor.name)?;
+        require_text("actor role", actor.role)?;
+        require_text("actor motivation", actor.motivation)?;
+        require_text("actor disagreement", actor.disagreement)?;
+    }
+    for evidence in EVIDENCE_CONTENT {
+        if !keys.insert(evidence.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(evidence.id.key()));
+        }
+        require_text("evidence provenance", evidence.provenance)?;
+        require_text("evidence support", evidence.supports)?;
+        require_text("evidence scope", evidence.does_not_establish)?;
+    }
+    for contract in VOLUNTARY_CONTRACTS {
+        if !keys.insert(contract.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(contract.id.key()));
+        }
+        if !contract.refusal.preserves_unrelated_civic_access() {
+            return Err(ContentValidationError::InvalidVoluntaryRefusal(contract.id));
+        }
+        require_text("contract title", contract.title)?;
+        require_text("contract benefit", contract.service_or_benefit)?;
+        require_text("contract signature meaning", contract.signature_meaning)?;
+        require_text("contract contest path", contract.contest_path)?;
+    }
+
+    if !keys.insert(REGISTRY_DIALOGUE.id.key()) {
+        return Err(ContentValidationError::DuplicateKey(
+            REGISTRY_DIALOGUE.id.key(),
+        ));
+    }
+    if REGISTRY_DIALOGUE.choices.is_empty()
+        || REGISTRY_DIALOGUE.choices.len() > MAX_DIALOGUE_CHOICES
+        || REGISTRY_DIALOGUE
+            .choices
+            .iter()
+            .filter(|choice| choice.advances)
+            .count()
+            != 1
+    {
+        return Err(ContentValidationError::DialogueShape);
+    }
+    for choice in REGISTRY_DIALOGUE.choices {
+        if !keys.insert(choice.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(choice.id.key()));
+        }
+        require_text("dialogue choice", choice.label)?;
+        require_text("dialogue reaction", choice.reaction)?;
+    }
+
+    for branch in ACT_ONE_BRANCHES {
+        if !keys.insert(branch.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(branch.id.key()));
+        }
+        if branch.effects.is_empty() || branch.effects.len() > MAX_BRANCH_EFFECTS {
+            return Err(ContentValidationError::BranchShape(branch.id));
+        }
+        let mut tendencies = BTreeSet::new();
+        for effect in branch.effects {
+            if !tendencies.insert(effect.tendency) {
+                return Err(ContentValidationError::BranchShape(branch.id));
+            }
+        }
+        require_text("branch pitch", branch.pitch)?;
+        require_text("branch tradeoff", branch.tradeoff)?;
+        require_text("branch sequel seed", branch.sequel_seed)?;
+    }
+
+    Ok(())
+}
+
+pub fn validate_phase_three_content() -> Result<(), ContentValidationError> {
+    require_text("Phase-3 site label", TIDEGATE_SWITCHYARD.label)?;
+    require_text("Phase-3 district note", TIDEGATE_SWITCHYARD.district_note)?;
+    if POST_ACT_ONE_ACTORS.len() > MAX_POST_ACT_ONE_ACTORS {
+        return Err(ContentValidationError::Capacity("Phase-3 actors"));
+    }
+    let mut actor_names = BTreeSet::new();
+    let mut actor_keys = BTreeSet::new();
+    for actor in POST_ACT_ONE_ACTORS {
+        if !actor_names.insert(actor.name) || !actor_keys.insert(actor.id.key()) {
+            return Err(ContentValidationError::PhaseThreeShape("duplicate actor"));
+        }
+        require_text("Phase-3 actor role", actor.role)?;
+        require_text("Phase-3 actor motivation", actor.motivation)?;
+        require_text("Phase-3 actor disagreement", actor.disagreement)?;
+    }
+    for evidence in PHASE_THREE_EVIDENCE {
+        require_text("Phase-3 evidence provenance", evidence.provenance)?;
+        require_text("Phase-3 evidence support", evidence.supports)?;
+        require_text("Phase-3 evidence scope", evidence.does_not_establish)?;
+    }
+    require_text("Phase-3 scope claim", PHASE_THREE_SCOPE_DIALOGUE.claim)?;
+    require_text("Phase-3 scope prompt", PHASE_THREE_SCOPE_DIALOGUE.prompt)?;
+    if PHASE_THREE_SCOPE_DIALOGUE.premises.is_empty()
+        || PHASE_THREE_SCOPE_DIALOGUE.evidence.is_empty()
+    {
+        return Err(ContentValidationError::PhaseThreeShape(
+            "scope dialogue needs premises and evidence",
+        ));
+    }
+    for choice in PHASE_THREE_SCOPE_CHOICES {
+        require_text("Phase-3 scope choice", choice.label)?;
+        require_text("Phase-3 scope reaction", choice.reaction)?;
+    }
+    if PHASE_THREE_SCOPE_CHOICES.len() > MAX_PHASE_THREE_SCOPE_CHOICES
+        || PHASE_THREE_SCOPE_CHOICES
+            .iter()
+            .filter(|choice| choice.advances)
+            .count()
+            != 1
+    {
+        return Err(ContentValidationError::PhaseThreeShape(
+            "scope dialogue must have exactly one advancing distinction",
+        ));
+    }
+    require_text("Phase-3 bargain claim", PHASE_THREE_BARGAIN_DIALOGUE.claim)?;
+    require_text(
+        "Phase-3 bargain prompt",
+        PHASE_THREE_BARGAIN_DIALOGUE.prompt,
+    )?;
+    if PHASE_THREE_BARGAIN_DIALOGUE.premises.is_empty()
+        || PHASE_THREE_BARGAIN_DIALOGUE.evidence.is_empty()
+    {
+        return Err(ContentValidationError::PhaseThreeShape(
+            "bargain dialogue needs premises and evidence",
+        ));
+    }
+    for choice in PHASE_THREE_BARGAIN_CHOICES {
+        require_text("Phase-3 bargain choice", choice.label)?;
+        require_text("Phase-3 bargain reaction", choice.reaction)?;
+    }
+    if PHASE_THREE_BARGAIN_CHOICES.len() > MAX_PHASE_THREE_BARGAIN_CHOICES
+        || PHASE_THREE_BARGAIN_CHOICES
+            .iter()
+            .filter(|choice| choice.resolution.is_some())
+            .count()
+            != 2
+    {
+        return Err(ContentValidationError::PhaseThreeShape(
+            "bargain dialogue must have exactly two defensible resolutions",
+        ));
+    }
+    let resolutions: BTreeSet<PhaseThreeResolutionId> = PHASE_THREE_BARGAIN_CHOICES
+        .iter()
+        .filter_map(|choice| choice.resolution)
+        .collect();
+    if resolutions.len() != PHASE_THREE_RESOLUTIONS.len() {
+        return Err(ContentValidationError::PhaseThreeShape(
+            "bargain resolutions must be unique and complete",
+        ));
+    }
+    for resolution in PHASE_THREE_RESOLUTIONS {
+        require_text("Phase-3 resolution title", resolution.title)?;
+        require_text("Phase-3 material tradeoff", resolution.material_tradeoff)?;
+        require_text(
+            "Phase-3 responsibility limit",
+            resolution.responsibility_limit,
+        )?;
+        if resolution.relief_capacity > MAX_PHASE_THREE_BOUND
+            || resolution.collective_action_window > MAX_PHASE_THREE_BOUND
+            || resolution.temporary_exception_ticks > MAX_PHASE_THREE_BOUND
+        {
+            return Err(ContentValidationError::PhaseThreeShape(
+                "resolution counters exceed bounded Phase-3 range",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn require_text(label: &'static str, value: &str) -> Result<(), ContentValidationError> {
+    if value.trim().is_empty() {
+        Err(ContentValidationError::EmptyText(label))
+    } else {
+        Ok(())
+    }
+}

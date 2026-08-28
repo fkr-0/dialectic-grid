@@ -1,0 +1,1397 @@
+use crate::campaign::{
+    CampaignObjectiveId, CampaignState, VoluntaryContractDecision, EXCEPTION_NOTICE_07,
+    SIGNATURE_CONSENT_ARGUMENT,
+};
+use crate::campaign_content::{
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_resolution, phase_three_scope_choice, post_act_one_actor_definition,
+    ActOneBranchId, ActOneContractId, KnowledgeRequirement, NamedActorId, PostActOneActorId,
+    RewardDef, ACT_ONE_KNOWLEDGE_GATE, TIDEGATE_SWITCHYARD,
+};
+use crate::command::Command;
+use crate::governance::{GovernanceState, ProposalStatus, VotingRule};
+use crate::interaction::{
+    InteractionActor, InteractionError, InteractionEvent, InteractionState, SemanticEntityId,
+    MAX_INTERACTION_EVENTS, SEMANTIC_ENTITIES,
+};
+use crate::knowledge::{
+    curriculum_summary, topic_catalog, CryptoQuestState, KnowledgeTopic, LearningEvent,
+    QuestAttempt, QuestId, ReviewSchedule,
+};
+use crate::mastery::{
+    MasteryGraph, MasteryNodeId, MasteryState, SYNTH_CONTEXTUAL_TRUST, SYNTH_VERIFIABLE_PUBLICATION,
+};
+use crate::world::{Coord, EditEvent, EditOperation, KnowledgeDomain, MaterialId, StampId, World};
+
+const EVENT_LOG_LIMIT: usize = 64;
+const KNOWLEDGE_INTERACTION_RADIUS: i32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameMode {
+    Explore,
+    Builder,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnowledgeProfile {
+    levels: [u8; 9],
+    mastery_basis_points: [u16; 9],
+    confidence_basis_points: [u16; 9],
+    attempts: [u16; 9],
+}
+
+impl KnowledgeProfile {
+    pub fn starter() -> Self {
+        let mut profile = Self {
+            levels: [0; 9],
+            mastery_basis_points: [0; 9],
+            confidence_basis_points: [0; 9],
+            attempts: [0; 9],
+        };
+        for domain in [
+            KnowledgeDomain::Coding,
+            KnowledgeDomain::UrbanArt,
+            KnowledgeDomain::NinetiesRap,
+        ] {
+            profile.unlock(domain, 1);
+        }
+        profile
+    }
+
+    pub fn level(&self, domain: KnowledgeDomain) -> u8 {
+        self.levels[domain as usize]
+    }
+
+    pub fn unlock(&mut self, domain: KnowledgeDomain, level: u8) {
+        self.levels[domain as usize] = self.levels[domain as usize].max(level);
+        let floor = match level {
+            0 => 0,
+            1 => 3_500,
+            2 => 6_500,
+            _ => 9_000,
+        };
+        self.mastery_basis_points[domain as usize] =
+            self.mastery_basis_points[domain as usize].max(floor);
+    }
+
+    pub fn mastery_basis_points(&self, domain: KnowledgeDomain) -> u16 {
+        self.mastery_basis_points[domain as usize]
+    }
+
+    pub fn confidence_basis_points(&self, domain: KnowledgeDomain) -> u16 {
+        self.confidence_basis_points[domain as usize]
+    }
+
+    fn record_learning(&mut self, domain: KnowledgeDomain, reward_score: u8, confidence: u8) {
+        let index = domain as usize;
+        let gain = u16::from(reward_score) * 25;
+        self.mastery_basis_points[index] = self.mastery_basis_points[index]
+            .saturating_add(gain)
+            .min(10_000);
+
+        let prior_attempts = u32::from(self.attempts[index]);
+        let prior_confidence = u32::from(self.confidence_basis_points[index]);
+        let incoming = u32::from(confidence) * 100;
+        let denominator = prior_attempts + 1;
+        self.confidence_basis_points[index] =
+            u16::try_from((prior_confidence * prior_attempts + incoming) / denominator)
+                .unwrap_or(10_000)
+                .min(10_000);
+        self.attempts[index] = self.attempts[index].saturating_add(1);
+
+        self.levels[index] = match self.mastery_basis_points[index] {
+            9_000..=10_000 => 3,
+            6_500..=8_999 => 2,
+            3_500..=6_499 => 1,
+            _ => 0,
+        };
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KnowledgeResources {
+    pub insight: u32,
+    pub cipher_parts: u32,
+    pub trust_marks: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Player {
+    pub id: String,
+    pub pos: Coord,
+    pub knowledge: KnowledgeProfile,
+    pub topic_focus: KnowledgeTopic,
+    pub xp: u32,
+    pub reputation: u32,
+    pub resources: KnowledgeResources,
+    pub crypto_quests: CryptoQuestState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Game {
+    pub world: World,
+    pub player: Player,
+    pub mode: GameMode,
+    pub selected_material: MaterialId,
+    pub status: String,
+    pub events: Vec<EditEvent>,
+    pub learning_events: Vec<LearningEvent>,
+    pub review_schedule: ReviewSchedule,
+    pub mastery: MasteryState,
+    pub interactions: InteractionState,
+    pub interaction_events: Vec<InteractionEvent>,
+    pub governance: GovernanceState,
+    pub campaign: CampaignState,
+    next_learning_event: u64,
+    next_interaction_event: u64,
+}
+
+impl Game {
+    pub fn starter() -> Self {
+        let knowledge = KnowledgeProfile::starter();
+        let graph = MasteryGraph::canonical().expect("canonical mastery graph is valid");
+        let mastery =
+            MasteryState::genesis(&graph, |domain| knowledge.mastery_basis_points(domain));
+        Self {
+            world: World::starter(),
+            player: Player {
+                id: "local-player".into(),
+                pos: Coord::new(4, 4),
+                knowledge,
+                topic_focus: KnowledgeTopic::PublicKeyCryptography,
+                xp: 0,
+                reputation: 0,
+                resources: KnowledgeResources::default(),
+                crypto_quests: CryptoQuestState::new(),
+            },
+            mode: GameMode::Explore,
+            selected_material: MaterialId::Brick,
+            status: "DROP IN: explore the Grid; type help for the deck.".into(),
+            events: Vec::new(),
+            learning_events: Vec::new(),
+            review_schedule: ReviewSchedule::new(),
+            mastery,
+            interactions: InteractionState::starter(),
+            interaction_events: Vec::new(),
+            governance: GovernanceState::starter(),
+            campaign: CampaignState::starter(),
+            next_learning_event: 1,
+            next_interaction_event: 1,
+        }
+    }
+
+    fn interact(&mut self) {
+        let Some(lab) = self.key_exchange_lab() else {
+            self.status = "INTERACTION: no Key Exchange Lab exists in this world.".into();
+            return;
+        };
+        if within_interaction_radius(self.player.pos, lab.coord) {
+            self.status = format!(
+                "KEY EXCHANGE LAB @ {},{}: nodes rsa | elgamal | synthesis; use quest <node>. review shows deterministic spaced-repetition cards.",
+                lab.coord.x, lab.coord.y
+            );
+        } else {
+            self.status = format!(
+                "INTERACTION: no learning node in reach; Key Exchange Lab K is at {},{}.",
+                lab.coord.x, lab.coord.y
+            );
+        }
+    }
+
+    fn key_exchange_lab(&self) -> Option<&crate::world::Landmark> {
+        self.world
+            .landmarks
+            .iter()
+            .find(|landmark| landmark.domain == KnowledgeDomain::PublicKeyCrypto)
+    }
+
+    pub fn execute(&mut self, command: Command) -> bool {
+        match command {
+            Command::Help => self.status = help_text().into(),
+            Command::Render => self.status = "MAP CHECK: world state is current.".into(),
+            Command::Quit => return true,
+            Command::Move(dx, dy) => self.move_player(dx, dy),
+            Command::Builder(enabled) => {
+                self.mode = match enabled {
+                    Some(true) => GameMode::Builder,
+                    Some(false) => GameMode::Explore,
+                    None => match self.mode {
+                        GameMode::Explore => GameMode::Builder,
+                        GameMode::Builder => GameMode::Explore,
+                    },
+                };
+                self.status = format!("MODE FLIP: {:?}", self.mode);
+            }
+            Command::SelectMaterial(key) => self.select_material(&key),
+            Command::Put(coord) => {
+                self.build(EditOperation::Set {
+                    coord,
+                    material: self.selected_material,
+                });
+            }
+            Command::Remove(coord) => {
+                self.build(EditOperation::Set {
+                    coord,
+                    material: MaterialId::Concrete,
+                });
+            }
+            Command::Line(start, end) => {
+                self.build(EditOperation::Line {
+                    start,
+                    end,
+                    material: self.selected_material,
+                });
+            }
+            Command::Rectangle(a, b, filled) => {
+                self.build(EditOperation::Rectangle {
+                    a,
+                    b,
+                    material: self.selected_material,
+                    filled,
+                });
+            }
+            Command::FloodFill(start) => {
+                self.build(EditOperation::FloodFill {
+                    start,
+                    material: self.selected_material,
+                });
+            }
+            Command::Stamp(stamp, origin) => self.build_stamp(stamp, origin),
+            Command::Events => self.status = self.event_summary(),
+            Command::Rules => {
+                let rules = self.world.rules;
+                self.status = format!(
+                    "RULE DECK: world-rev={} gov-rev={} max-edit={} max-fill={} margin={} public-build={}",
+                    self.world.revision(),
+                    self.governance.revision(),
+                    rules.max_edit_cells,
+                    rules.max_fill_cells,
+                    rules.protected_margin,
+                    rules.public_build
+                );
+            }
+            Command::Topics => self.status = format!("TOPIC DECK: {}", topic_catalog()),
+            Command::Focus(topic) => {
+                self.player.topic_focus = topic;
+                self.status = format!(
+                    "STUDY FOCUS: {} // {}",
+                    topic.label(),
+                    topic.learning_focus()
+                );
+            }
+            Command::Curriculum => self.status = curriculum_summary().into(),
+            Command::Mastery => self.status = self.mastery_summary(),
+            Command::Nearby => self.status = self.nearby_summary(),
+            Command::Interact => self.interact(),
+            Command::UseEntity(key) => self.use_entity(&key),
+            Command::InteractionEvents => self.status = self.interaction_event_summary(),
+            Command::Quests => self.status = self.quest_summary(),
+            Command::StartQuest(quest) => self.start_quest(quest),
+            Command::Answer {
+                response,
+                confidence,
+            } => {
+                self.answer_quest(&response, confidence);
+            }
+            Command::Review => self.status = self.review_summary(),
+            Command::Progress => self.status = self.progress_summary(),
+            Command::LearningEvents => self.status = self.learning_event_summary(),
+            Command::Proposals => self.status = self.proposal_summary(),
+            Command::Propose(change) => {
+                match self
+                    .governance
+                    .propose(&self.player.id, change, VotingRule::default_local())
+                {
+                    Ok(id) => {
+                        self.status = format!(
+                            "BALLOT OPEN: #{id} {} -> {}; electorate={} quorum=1",
+                            change.key(),
+                            change.value_label(),
+                            self.governance.electorate().len()
+                        );
+                    }
+                    Err(error) => self.status = format!("PROPOSAL DENIED: {error}"),
+                }
+            }
+            Command::Vote(id, choice) => match self.governance.vote(id, &self.player.id, choice) {
+                Ok(()) => self.status = format!("VOTE CAST: #{id} {choice:?}"),
+                Err(error) => self.status = format!("VOTE DENIED: {error}"),
+            },
+            Command::Resolve(id) => match self.governance.resolve(id, &mut self.world.rules) {
+                Ok(event) => {
+                    self.status = format!(
+                        "GOV DELTA: #{id} {} yes={} no={} abstain={} -> gov-rev {} ({})",
+                        if event.accepted {
+                            "ACCEPTED"
+                        } else {
+                            "REJECTED"
+                        },
+                        event.tally.yes,
+                        event.tally.no,
+                        event.tally.abstain,
+                        event.revision,
+                        if event.accepted {
+                            format!("{}={}", event.change.key(), event.change.value_label())
+                        } else {
+                            "world rules unchanged".into()
+                        }
+                    );
+                }
+                Err(error) => self.status = format!("TALLY DENIED: {error}"),
+            },
+            Command::CampaignSummary => self.status = self.campaign_summary(),
+            Command::CampaignSites => self.status = self.campaign.sites_summary(),
+            Command::CampaignPeople => {
+                self.status = format!("STORY PEOPLE: {}", self.campaign.people_summary())
+            }
+            Command::CampaignCompacts => {
+                self.status = format!(
+                    "COUNTER-CONTRACTS: {}",
+                    self.campaign.voluntary_contract_summary()
+                )
+            }
+            Command::CampaignTalk(actor) => self.campaign_talk(actor),
+            Command::CampaignPostTalk(actor) => self.campaign_post_talk(actor),
+            Command::CampaignDialogue(choice) => {
+                match self.campaign.resolve_registry_dialogue(
+                    &self.player.id,
+                    self.player.pos,
+                    choice,
+                ) {
+                    Ok(()) => {
+                        self.status = format!(
+                            "ARGUMENT PASS: {} // {} // next=complete RSA + ElGamal and pkc.identity-trust/pkc.authenticated-exchange, then talk jun",
+                            choice.key(),
+                            dialogue_choice(choice).reaction,
+                        );
+                    }
+                    Err(error) => self.status = format!("ARGUMENT FAIL: {error}"),
+                }
+            }
+            Command::CampaignPhaseThreeScope(choice) => {
+                match self.campaign.resolve_phase_three_scope(
+                    &self.player.id,
+                    self.player.pos,
+                    choice,
+                ) {
+                    Ok(()) => {
+                        self.status = format!(
+                            "EMERGENCY SCOPE PASS: {} // authenticity=valid inference=bounded material-consent=unsettled legitimacy=unsettled // {} // next=talk tamsin|nia then settle tidegate reserve|waiver",
+                            choice.key(),
+                            phase_three_scope_choice(choice).reaction,
+                        );
+                    }
+                    Err(error) => self.status = format!("EMERGENCY SCOPE FAIL: {error}"),
+                }
+            }
+            Command::CampaignPhaseThreeBargain(choice) => {
+                match self.campaign.resolve_phase_three_bargain(
+                    &self.player.id,
+                    self.player.pos,
+                    choice,
+                ) {
+                    Ok(resolution) => {
+                        let definition = phase_three_resolution(resolution);
+                        self.status = format!(
+                            "TIDEGATE SETTLED: {} // choice={} // branch={} preserved // relief-capacity={} action-window={} exception-ticks={} // material={} // limit={}",
+                            resolution.key(),
+                            choice.key(),
+                            self.campaign
+                                .branch()
+                                .map(ActOneBranchId::key)
+                                .unwrap_or("none"),
+                            definition.relief_capacity,
+                            definition.collective_action_window,
+                            definition.temporary_exception_ticks,
+                            definition.material_tradeoff,
+                            definition.responsibility_limit,
+                        );
+                    }
+                    Err(error) => self.status = format!("BARGAIN FAIL: {error}"),
+                }
+            }
+            Command::VoluntaryContractInspect(contract) => {
+                self.inspect_voluntary_contract(contract)
+            }
+            Command::VoluntaryContractDecide(contract, decision) => {
+                self.decide_voluntary_contract(contract, decision)
+            }
+            Command::CampaignBranch(branch) => self.commit_campaign_branch(branch),
+            Command::ContractInspect(contract) => {
+                match self
+                    .campaign
+                    .inspect_contract(&self.player.id, self.player.pos, contract)
+                {
+                    Ok(_) => self.status = self.campaign.contract_detail(contract),
+                    Err(error) => self.status = format!("STORY LOCK: {error}"),
+                }
+            }
+            Command::ContractSign(contract) => {
+                match self
+                    .campaign
+                    .sign_contract(&self.player.id, self.player.pos, contract)
+                {
+                    Ok(()) => {
+                        self.status = format!(
+                            "CONTRACT SIGNED: {} authenticity=valid consent=structurally-constrained // a valid signature proves the record was signed, not that refusal was materially free",
+                            contract.key()
+                        );
+                    }
+                    Err(error) => self.status = format!("STORY LOCK: {error}"),
+                }
+            }
+            Command::CampaignReason(argument, verdict) => {
+                match self.campaign.classify_inference(
+                    &self.player.id,
+                    self.player.pos,
+                    argument,
+                    verdict,
+                ) {
+                    Ok(()) => {
+                        self.status = format!(
+                            "ARGUMENT PASS: {} verdict={} score=100 // {} // acquired {} as unverified signed evidence",
+                            argument.key(),
+                            verdict.key(),
+                            SIGNATURE_CONSENT_ARGUMENT.explanation,
+                            EXCEPTION_NOTICE_07.id.key()
+                        );
+                    }
+                    Err(error) => self.status = format!("ARGUMENT FAIL: score=0 // {error}"),
+                }
+            }
+            Command::EvidenceSummary => self.status = self.campaign.evidence_summary(),
+            Command::EvidenceVerify(evidence) => {
+                match self
+                    .campaign
+                    .verify_evidence(&self.player.id, self.player.pos, evidence)
+                {
+                    Ok(()) => {
+                        self.status = format!(
+                            "EVIDENCE VERIFIED: {} signer={} fingerprint={} authenticity=valid // cryptographic authenticity does not itself prove consent, justice, or policy legitimacy",
+                            evidence.key(),
+                            EXCEPTION_NOTICE_07.signer,
+                            EXCEPTION_NOTICE_07.fingerprint
+                        );
+                    }
+                    Err(error) => self.status = format!("VERIFY DENIED: {error}"),
+                }
+            }
+            Command::CivicPresent(evidence) => {
+                match self
+                    .campaign
+                    .present_evidence(&self.player.id, self.player.pos, evidence)
+                {
+                    Ok(()) => {
+                        let harbor = self
+                            .campaign
+                            .faction(crate::campaign::FactionId::HarborMutual);
+                        let charter = self
+                            .campaign
+                            .faction(crate::campaign::FactionId::CharterLeague);
+                        self.status = format!(
+                            "CIVIC DELTA: {} presented to faction.harbor-mutual; study-cell=open harbor-trust={} coalition=true charter-trust={} unchanged // first public contest complete",
+                            evidence.key(), harbor.trust_basis_points, charter.trust_basis_points
+                        );
+                    }
+                    Err(error) => self.status = format!("CIVIC LOCK: {error}"),
+                }
+            }
+            Command::Factions => {
+                self.status = format!("FACTIONS: {}", self.campaign.faction_summary())
+            }
+        }
+        false
+    }
+
+    fn campaign_summary(&self) -> String {
+        let base = self.campaign.summary();
+        if self.campaign.current_objective() != CampaignObjectiveId::CompleteKnowledgeCircuit {
+            return base;
+        }
+        let missing = self.campaign_knowledge_missing();
+        if missing.is_empty() {
+            format!("{base} | crypto-gate=ready; talk jun at 36,16")
+        } else {
+            format!("{base} | crypto-gate missing=[{}]", missing.join(","))
+        }
+    }
+
+    fn campaign_talk(&mut self, actor: NamedActorId) {
+        let definition = actor_definition(actor);
+        if !within_interaction_radius(self.player.pos, definition.location.coord()) {
+            self.status = format!(
+                "STORY LOCK: {} is at {},{}; move into reach before talk {}.",
+                definition.name,
+                definition.location.coord().x,
+                definition.location.coord().y,
+                actor.key(),
+            );
+            return;
+        }
+
+        match actor {
+            NamedActorId::MiraVoss => {
+                match self
+                    .campaign
+                    .meet_actor(actor, &self.player.id, self.player.pos)
+                {
+                    Ok(_) => {
+                        self.status = format!(
+                            "MIRA VOSS: {} // disagreement={} // {}",
+                            definition.motivation,
+                            definition.disagreement,
+                            self.campaign.dialogue_summary(),
+                        );
+                    }
+                    Err(error) => self.status = format!("STORY LOCK: {error}"),
+                }
+            }
+            NamedActorId::JunPark => {
+                if !self.campaign.registry_dialogue_resolved() {
+                    self.status =
+                        "STORY LOCK: resolve Mira's Registry scope argument before Jun audits the crypto circuit."
+                            .into();
+                    return;
+                }
+                if self.campaign.knowledge_gate_learning_sequence().is_some() {
+                    self.status = format!(
+                        "JUN PARK: crypto circuit receipt already recorded at learning cursor {:?}; counter-contract review is open.",
+                        self.campaign.knowledge_gate_learning_sequence(),
+                    );
+                    return;
+                }
+                let missing = self.campaign_knowledge_missing();
+                if !missing.is_empty() {
+                    self.status = format!(
+                        "KNOWLEDGE LOCK: Jun needs existing learning authority [{}]; use quest rsa, quest elgamal, and quest synthesis at K. No campaign-only mastery score exists.",
+                        missing.join(","),
+                    );
+                    return;
+                }
+                let cursor = self.mastery.last_learning_event_sequence();
+                match self
+                    .campaign
+                    .record_knowledge_gate(&self.player.id, self.player.pos, cursor)
+                {
+                    Ok(()) => {
+                        self.status = format!(
+                            "JUN PARK: CRYPTO CIRCUIT VERIFIED learning-cursor={} // RSA+ElGamal complete; identity-trust+authenticated-exchange mastered // inspect story compacts, then visit Imani or Sable.",
+                            cursor,
+                        );
+                    }
+                    Err(error) => self.status = format!("STORY LOCK: {error}"),
+                }
+            }
+            NamedActorId::ImaniCross | NamedActorId::SableQuine => {
+                if self.campaign.knowledge_gate_learning_sequence().is_none() {
+                    self.status = format!(
+                        "{}: {} // STORY LOCK: finish Jun's crypto circuit before this counter-contract can become actionable.",
+                        definition.name.to_ascii_uppercase(),
+                        definition.motivation,
+                    );
+                    return;
+                }
+                let branch = match actor {
+                    NamedActorId::ImaniCross => ActOneBranchId::HarborPublicLedger,
+                    NamedActorId::SableQuine => ActOneBranchId::CharterCounterCompact,
+                    _ => unreachable!(),
+                };
+                let branch_def = branch_definition(branch);
+                let compact = contract_definition(branch_def.contract);
+                self.status = format!(
+                    "{}: {} // pitch={} // tradeoff={} // compact={} benefit={} refusal={:?}",
+                    definition.name.to_ascii_uppercase(),
+                    definition.motivation,
+                    branch_def.pitch,
+                    branch_def.tradeoff,
+                    compact.id.key(),
+                    compact.service_or_benefit,
+                    compact.refusal,
+                );
+            }
+        }
+    }
+
+    fn campaign_post_talk(&mut self, actor: PostActOneActorId) {
+        let definition = post_act_one_actor_definition(actor);
+        if !within_interaction_radius(self.player.pos, TIDEGATE_SWITCHYARD.coord) {
+            self.status = format!(
+                "STORY LOCK: {} is at {},{}; move into reach before talk {}.",
+                definition.name,
+                TIDEGATE_SWITCHYARD.coord.x,
+                TIDEGATE_SWITCHYARD.coord.y,
+                actor.key(),
+            );
+            return;
+        }
+        if self.campaign.branch().is_none() {
+            self.status = format!(
+                "{}: STORY LOCK: finish either qualified Act-I branch before Tidegate.",
+                definition.name.to_ascii_uppercase(),
+            );
+            return;
+        }
+
+        match actor {
+            PostActOneActorId::RafiSoren => {
+                if !self.campaign.post_act_one_entered() {
+                    match self
+                        .campaign
+                        .enter_post_act_one(actor, &self.player.id, self.player.pos)
+                    {
+                        Ok(_) => {
+                            self.status = format!(
+                                "RAFI SOREN: {} // disagreement={} // {}",
+                                definition.motivation,
+                                definition.disagreement,
+                                self.campaign.phase_three_scope_dialogue_summary(),
+                            );
+                        }
+                        Err(error) => self.status = format!("STORY LOCK: {error}"),
+                    }
+                } else if !self.campaign.phase_three_scope_resolved() {
+                    self.status = format!(
+                        "RAFI SOREN: {} // disagreement={} // {}",
+                        definition.motivation,
+                        definition.disagreement,
+                        self.campaign.phase_three_scope_dialogue_summary(),
+                    );
+                } else {
+                    self.status = format!(
+                        "RAFI SOREN: emergency scope is bounded; ordinary legitimacy remains contestable // {}",
+                        self.campaign.phase_three_bargain_dialogue_summary(),
+                    );
+                }
+            }
+            PostActOneActorId::TamsinVale | PostActOneActorId::NiaCalder => {
+                if !self.campaign.post_act_one_entered() {
+                    self.status = format!(
+                        "{}: STORY LOCK: talk Rafi first so the emergency order and its scope are on the record.",
+                        definition.name.to_ascii_uppercase(),
+                    );
+                    return;
+                }
+                let next = if self.campaign.phase_three_scope_resolved() {
+                    self.campaign.phase_three_bargain_dialogue_summary()
+                } else {
+                    "Resolve dialogue.tidegate-emergency-scope first; material bargaining does not erase the record/inference distinction.".into()
+                };
+                self.status = format!(
+                    "{}: {} // disagreement={} // {}",
+                    definition.name.to_ascii_uppercase(),
+                    definition.motivation,
+                    definition.disagreement,
+                    next,
+                );
+            }
+        }
+    }
+
+    fn campaign_knowledge_missing(&self) -> Vec<String> {
+        let graph = MasteryGraph::canonical().expect("canonical mastery graph is valid");
+        ACT_ONE_KNOWLEDGE_GATE
+            .iter()
+            .filter_map(|requirement| match *requirement {
+                KnowledgeRequirement::QuestComplete(quest) => {
+                    (!self.player.crypto_quests.progress(quest).completed())
+                        .then(|| quest.key().to_string())
+                }
+                KnowledgeRequirement::MasteryAtLeast(node, threshold) => {
+                    let progress = self.mastery.progress(node);
+                    let ready = progress.is_some_and(|progress| {
+                        progress.evidence_basis_points >= threshold
+                            && self.mastery.node_mastered(&graph, node)
+                    });
+                    (!ready).then(|| {
+                        let key = graph.node(node).map(|node| node.key).unwrap_or("unknown");
+                        format!("{key}>={threshold}")
+                    })
+                }
+            })
+            .collect()
+    }
+
+    fn inspect_voluntary_contract(&mut self, contract: ActOneContractId) {
+        let definition = contract_definition(contract);
+        match self
+            .campaign
+            .inspect_voluntary_contract(&self.player.id, self.player.pos, contract)
+        {
+            Ok(_) => {
+                self.status = format!(
+                    "COMPACT {} [{}]: issuer={} benefit={} // signature={} // refusal={:?} // contest={} // state={}",
+                    definition.id.key(),
+                    definition.title,
+                    definition.issuer,
+                    definition.service_or_benefit,
+                    definition.signature_meaning,
+                    definition.refusal,
+                    definition.contest_path,
+                    self.campaign.voluntary_contract_state(contract).label(),
+                );
+            }
+            Err(error) => self.status = format!("STORY LOCK: {error}"),
+        }
+    }
+
+    fn decide_voluntary_contract(
+        &mut self,
+        contract: ActOneContractId,
+        decision: VoluntaryContractDecision,
+    ) {
+        let definition = contract_definition(contract);
+        match self.campaign.decide_voluntary_contract(
+            &self.player.id,
+            self.player.pos,
+            contract,
+            decision,
+        ) {
+            Ok(()) => {
+                self.status = format!(
+                    "COMPACT DECISION: {}={} // refusal preserves unrelated civic access={} // consequence={:?} // next=branch harbor|charter at the matching actor site",
+                    definition.id.key(),
+                    decision.key(),
+                    definition.refusal.preserves_unrelated_civic_access(),
+                    definition.refusal,
+                );
+            }
+            Err(error) => self.status = format!("STORY LOCK: {error}"),
+        }
+    }
+
+    fn commit_campaign_branch(&mut self, branch: ActOneBranchId) {
+        let definition = branch_definition(branch);
+        match self
+            .campaign
+            .commit_branch(&self.player.id, self.player.pos, branch)
+        {
+            Ok(reward) => {
+                self.apply_campaign_reward(reward);
+                let effects = definition
+                    .effects
+                    .iter()
+                    .map(|effect| {
+                        format!(
+                            "{} trust{:+} cap{:+}",
+                            effect.tendency.key(),
+                            effect.trust_delta,
+                            effect.capacity_delta,
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                self.status = format!(
+                    "ACT I COMPLETE: {} // unlock={} // reward xp+{} rep+{} insight+{} parts+{} trust+{} // effects=[{}] // sequel={}",
+                    branch.key(),
+                    definition.unlock.key(),
+                    reward.xp,
+                    reward.reputation,
+                    reward.insight,
+                    reward.cipher_parts,
+                    reward.trust_marks,
+                    effects,
+                    definition.sequel_seed,
+                );
+            }
+            Err(error) => self.status = format!("STORY LOCK: {error}"),
+        }
+    }
+
+    fn apply_campaign_reward(&mut self, reward: RewardDef) {
+        self.player.xp = self.player.xp.saturating_add(reward.xp);
+        self.player.reputation = self.player.reputation.saturating_add(reward.reputation);
+        self.player.resources.insight =
+            self.player.resources.insight.saturating_add(reward.insight);
+        self.player.resources.cipher_parts = self
+            .player
+            .resources
+            .cipher_parts
+            .saturating_add(reward.cipher_parts);
+        self.player.resources.trust_marks = self
+            .player
+            .resources
+            .trust_marks
+            .saturating_add(reward.trust_marks);
+    }
+
+    fn move_player(&mut self, dx: i32, dy: i32) {
+        let next = self.player.pos.offset(dx, dy);
+        if self.world.is_passable(next) {
+            self.player.pos = next;
+            self.status = format!("STEP: {},{}", next.x, next.y);
+        } else {
+            self.status = format!("BLOCKED: {},{} is solid.", next.x, next.y);
+        }
+    }
+
+    fn select_material(&mut self, key: &str) {
+        let Some(material) = MaterialId::from_key(key) else {
+            self.status = format!("UNKNOWN MATERIAL: '{key}'");
+            return;
+        };
+        if !material.def().buildable {
+            self.status = format!("LOCKED: {} is world-owned.", material.def().key);
+            return;
+        }
+        if let Some((domain, required)) = material.def().unlock {
+            let level = self.player.knowledge.level(domain);
+            if level < required {
+                self.status = format!(
+                    "KNOWLEDGE LOCK: {} needs {} mastery {} (you have {}).",
+                    material.def().key,
+                    domain.label(),
+                    required,
+                    level
+                );
+                return;
+            }
+        }
+        self.selected_material = material;
+        self.status = format!("KIT SELECT: {}", material.def().key);
+    }
+
+    fn build_stamp(&mut self, stamp: StampId, origin: Coord) {
+        for material in stamp_required_materials(stamp) {
+            if let Some((domain, required)) = material.def().unlock {
+                if self.player.knowledge.level(domain) < required {
+                    self.status = format!(
+                        "KNOWLEDGE LOCK: stamp {} needs {} mastery {}.",
+                        stamp.key(),
+                        domain.label(),
+                        required
+                    );
+                    return;
+                }
+            }
+        }
+        if stamp == StampId::TrustSigil && self.player.resources.trust_marks == 0 {
+            self.status = "RESOURCE LOCK: trust-sigil needs one trust-mark earned by completing a crypto quest.".into();
+            return;
+        }
+        if self.build(EditOperation::Stamp { origin, stamp }) && stamp == StampId::TrustSigil {
+            self.player.resources.trust_marks -= 1;
+            self.status
+                .push_str("; spent 1 trust-mark on signed-wall provenance");
+        }
+    }
+
+    fn build(&mut self, operation: EditOperation) -> bool {
+        if self.mode != GameMode::Builder {
+            self.status = "BUILDER OFF: use 'build on' first.".into();
+            return false;
+        }
+        match self
+            .world
+            .apply_edit(&self.player.id, operation, &[self.player.pos])
+        {
+            Ok(event) => {
+                let count = event.changes.len();
+                let event_id = event.event_id;
+                let revision = event.revision;
+                self.events.push(event);
+                if self.events.len() > EVENT_LOG_LIMIT {
+                    self.events.remove(0);
+                }
+                self.status = format!(
+                    "WORLD DELTA: node {} event {} -> rev {} ({} cells)",
+                    event_id.node, event_id.sequence, revision, count
+                );
+                true
+            }
+            Err(error) => {
+                self.status = format!("EDIT DENIED: {error}");
+                false
+            }
+        }
+    }
+
+    fn start_quest(&mut self, quest: QuestId) {
+        let Some(lab) = self.key_exchange_lab() else {
+            self.status = "LOCATION LOCK: Key Exchange Lab is missing from this world.".into();
+            return;
+        };
+        if !within_interaction_radius(self.player.pos, lab.coord) {
+            self.status = format!(
+                "LOCATION LOCK: {} starts at Key Exchange Lab K {},{}; move onto/next to K and use interact.",
+                quest.label(), lab.coord.x, lab.coord.y
+            );
+            return;
+        }
+        self.player.topic_focus = quest.topic();
+        match self.player.crypto_quests.activate(quest) {
+            Some(stage) => {
+                self.status = format!(
+                    "QUEST {} [{}/4] {} // {} // {}",
+                    quest.label(),
+                    stage.index + 1,
+                    stage.title,
+                    stage.prompt,
+                    stage.synthesis
+                );
+            }
+            None => {
+                self.status = format!("QUEST COMPLETE: {} already cleared.", quest.label());
+            }
+        }
+    }
+
+    fn answer_quest(&mut self, answer: &str, confidence: u8) {
+        match self.player.crypto_quests.submit(answer, confidence) {
+            Ok(attempt) => self.apply_learning_attempt(attempt),
+            Err(error) => self.status = format!("ANSWER DENIED: {error}"),
+        }
+    }
+
+    fn apply_learning_attempt(&mut self, attempt: QuestAttempt) {
+        let domain = KnowledgeDomain::PublicKeyCrypto;
+        let mastery_before = self.player.knowledge.mastery_basis_points(domain);
+        self.player
+            .knowledge
+            .record_learning(domain, attempt.reward_score, attempt.confidence);
+        let mastery_after = self.player.knowledge.mastery_basis_points(domain);
+
+        let xp_delta = u32::from(attempt.reward_score);
+        let insight_delta = u32::from(attempt.reward_score) / 20;
+        let cipher_parts_delta = if attempt.advanced { 1 } else { 0 };
+        let trust_marks_delta = if attempt.completed_now { 1 } else { 0 };
+        let reputation_delta = if attempt.completed_now { 5 } else { 0 };
+
+        self.player.xp = self.player.xp.saturating_add(xp_delta);
+        self.player.resources.insight = self.player.resources.insight.saturating_add(insight_delta);
+        self.player.resources.cipher_parts = self
+            .player
+            .resources
+            .cipher_parts
+            .saturating_add(cipher_parts_delta);
+        self.player.resources.trust_marks = self
+            .player
+            .resources
+            .trust_marks
+            .saturating_add(trust_marks_delta);
+        self.player.reputation = self.player.reputation.saturating_add(reputation_delta);
+
+        let event = LearningEvent {
+            event_sequence: self.next_learning_event,
+            quest: attempt.quest,
+            stage_index: attempt.stage_index,
+            score: attempt.score,
+            confidence: attempt.confidence,
+            mastery_before,
+            mastery_after,
+            xp_delta,
+            insight_delta,
+            cipher_parts_delta,
+            trust_marks_delta,
+            reputation_delta,
+            advanced: attempt.advanced,
+            quest_completed: attempt.completed_now,
+        };
+        self.review_schedule
+            .apply_learning_event(&event)
+            .expect("locally generated learning events are monotonic and bounded");
+        self.mastery
+            .apply_learning_event(
+                &MasteryGraph::canonical().expect("canonical mastery graph is valid"),
+                &event,
+            )
+            .expect("locally generated learning events project monotonically into mastery");
+        self.learning_events.push(event);
+        self.next_learning_event += 1;
+        if self.learning_events.len() > EVENT_LOG_LIMIT {
+            self.learning_events.remove(0);
+        }
+
+        let progression = format!(
+            "score={} confidence={} mastery={:.1}% xp+{} insight+{} parts+{} trust+{} rep+{}",
+            attempt.score,
+            attempt.confidence,
+            f32::from(mastery_after) / 100.0,
+            xp_delta,
+            insight_delta,
+            cipher_parts_delta,
+            trust_marks_delta,
+            reputation_delta
+        );
+        self.status = if attempt.completed_now {
+            format!(
+                "QUEST CLEAR: {} // {} // crypto build unlocks follow mastery; trust-sigil resource awarded",
+                attempt.quest.label(),
+                progression
+            )
+        } else if attempt.advanced {
+            let next = attempt
+                .next_stage
+                .expect("advanced non-final quest has next stage");
+            format!(
+                "STAGE PASS: {} // {} // NEXT [{}/4] {}: {}",
+                attempt.stage_title,
+                progression,
+                next.index + 1,
+                next.title,
+                next.prompt
+            )
+        } else {
+            format!(
+                "PARTIAL CREDIT: {} // {} // need score >=60; retry current stage",
+                attempt.stage_title, progression
+            )
+        };
+    }
+
+    fn use_entity(&mut self, key: &str) {
+        let Some(entity) = SemanticEntityId::from_key(key) else {
+            self.status = format!("UNKNOWN ENTITY: '{key}'; use nearby for stable entity ids.");
+            return;
+        };
+        let graph = MasteryGraph::canonical().expect("canonical mastery graph is valid");
+        let event = match self.interactions.plan_use(
+            &graph,
+            &self.mastery,
+            entity,
+            InteractionActor {
+                id: &self.player.id,
+                coord: self.player.pos,
+                trust_marks: self.player.resources.trust_marks,
+            },
+            self.next_interaction_event,
+        ) {
+            Ok(event) => event,
+            Err(error) => {
+                self.status = self.interaction_error_status(&graph, error);
+                return;
+            }
+        };
+
+        if let Err(error) = self.interactions.apply_event(
+            &graph,
+            &mut self.mastery,
+            &mut self.player.resources.trust_marks,
+            &event,
+        ) {
+            self.status = format!("INTERACTION DENIED: {error}");
+            return;
+        }
+        self.next_interaction_event = self.next_interaction_event.saturating_add(1);
+        self.interaction_events.push(event.clone());
+        if self.interaction_events.len() > MAX_INTERACTION_EVENTS {
+            self.interaction_events.remove(0);
+        }
+        let synthesis = event
+            .synthesis_completion
+            .and_then(|id| graph.node(id))
+            .map(|node| node.key)
+            .unwrap_or("none");
+        self.status = format!(
+            "INTERACTION DELTA: #{} {} {}=>{} synthesis={} trust={}=>{}",
+            event.event_sequence,
+            event.entity.key(),
+            event.prior_state.label(),
+            event.new_state.label(),
+            synthesis,
+            event.trust_marks_before,
+            event.trust_marks_after
+        );
+    }
+
+    fn interaction_error_status(&self, graph: &MasteryGraph, error: InteractionError) -> String {
+        match error {
+            InteractionError::Location {
+                entity,
+                target,
+                radius,
+                ..
+            } => format!(
+                "LOCATION LOCK: {} @ {},{} radius={}; move into reach before use {}.",
+                entity.label(),
+                target.x,
+                target.y,
+                radius,
+                entity.key()
+            ),
+            InteractionError::MissingPrerequisites { entity, missing } => {
+                let labels = mastery_keys(graph, &missing).join(",");
+                format!("GRAPH LOCK: {} missing=[{}]", entity.key(), labels)
+            }
+            InteractionError::ResourceLock {
+                entity,
+                resource,
+                needed,
+            } => format!(
+                "RESOURCE LOCK: {} needs {} {}",
+                entity.key(),
+                needed,
+                resource
+            ),
+            other => format!("INTERACTION DENIED: {other}"),
+        }
+    }
+
+    fn mastery_summary(&self) -> String {
+        let graph = MasteryGraph::canonical().expect("canonical mastery graph is valid");
+        let nodes = graph
+            .nodes()
+            .map(|definition| {
+                let progress = self
+                    .mastery
+                    .progress(definition.id)
+                    .expect("canonical mastery state has every node");
+                let state = if self.mastery.node_mastered(&graph, definition.id) {
+                    "complete".to_string()
+                } else {
+                    let missing = self.mastery.missing_prerequisites(&graph, definition.id);
+                    if !missing.is_empty() {
+                        format!("locked({})", mastery_keys(&graph, &missing).join("+"))
+                    } else if matches!(definition.source, crate::mastery::EvidenceSource::Synthesis)
+                    {
+                        "ready".into()
+                    } else {
+                        format!("evidence={}", progress.evidence_basis_points)
+                    }
+                };
+                format!("{}={state}", definition.key)
+            })
+            .collect::<Vec<_>>();
+        let due = self
+            .mastery
+            .due_nodes(&graph, self.next_learning_event)
+            .len();
+        format!(
+            "MASTERY GRAPH: nodes={} edges={} due={} | {}",
+            graph.len(),
+            graph.edge_count(),
+            due,
+            nodes.join(" | ")
+        )
+    }
+
+    fn nearby_summary(&self) -> String {
+        let nearby = self.interactions.nearby(self.player.pos);
+        if nearby.is_empty() {
+            let locations = SEMANTIC_ENTITIES
+                .iter()
+                .map(|definition| {
+                    format!(
+                        "{}@{},{}",
+                        definition.key(),
+                        definition.coord.x,
+                        definition.coord.y
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" | ");
+            return format!("NEARBY: none in reach; semantic stations {locations}");
+        }
+        let graph = MasteryGraph::canonical().expect("canonical mastery graph is valid");
+        let entries = nearby
+            .into_iter()
+            .map(|(definition, state)| {
+                let lock = match definition.id {
+                    SemanticEntityId::SwitchboardKeeper => self
+                        .mastery
+                        .missing_prerequisites(&graph, SYNTH_VERIFIABLE_PUBLICATION),
+                    SemanticEntityId::ProvenanceRelay
+                        if state == crate::interaction::SemanticEntityState::RelayDormant
+                            && !self
+                                .mastery
+                                .node_mastered(&graph, SYNTH_VERIFIABLE_PUBLICATION) =>
+                    {
+                        vec![SYNTH_VERIFIABLE_PUBLICATION]
+                    }
+                    SemanticEntityId::ProvenanceRelay => self
+                        .mastery
+                        .missing_prerequisites(&graph, SYNTH_CONTEXTUAL_TRUST),
+                };
+                let gap = if lock.is_empty() {
+                    "ready".to_string()
+                } else {
+                    format!("missing={}", mastery_keys(&graph, &lock).join("+"))
+                };
+                format!("{}:{}:{gap}", definition.key(), state.label())
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!("NEARBY: {entries}")
+    }
+
+    fn interaction_event_summary(&self) -> String {
+        match self.interaction_events.last() {
+            Some(event) => format!(
+                "INTERACTION LOG: {} kept; cursor={} latest #{} {} {}=>{} synth={} trust={}=>{}",
+                self.interaction_events.len(),
+                self.next_interaction_event,
+                event.event_sequence,
+                event.entity.key(),
+                event.prior_state.label(),
+                event.new_state.label(),
+                event
+                    .synthesis_completion
+                    .map(|id| id.0.to_string())
+                    .unwrap_or_else(|| "none".into()),
+                event.trust_marks_before,
+                event.trust_marks_after
+            ),
+            None => "INTERACTION LOG: no semantic entity transitions yet.".into(),
+        }
+    }
+
+    fn quest_summary(&self) -> String {
+        let mut parts = Vec::new();
+        for quest in QuestId::ALL {
+            let progress = self.player.crypto_quests.progress(quest);
+            let state = if progress.completed() {
+                "complete".to_string()
+            } else {
+                format!("stage {}/4", progress.stage() + 1)
+            };
+            parts.push(format!("{}={state}", quest.key()));
+        }
+        let active = self
+            .player
+            .crypto_quests
+            .active()
+            .map(|quest| quest.key())
+            .unwrap_or("none");
+        format!("QUEST BOARD: {} | active={active}", parts.join(" | "))
+    }
+
+    fn progress_summary(&self) -> String {
+        let domain = KnowledgeDomain::PublicKeyCrypto;
+        format!(
+            "PLAYER DELTA STATE: xp={} rep={} insight={} cipher-parts={} trust-marks={} pkc-mastery={:.1}% confidence={:.1}% level={} review-cards={}",
+            self.player.xp,
+            self.player.reputation,
+            self.player.resources.insight,
+            self.player.resources.cipher_parts,
+            self.player.resources.trust_marks,
+            f32::from(self.player.knowledge.mastery_basis_points(domain)) / 100.0,
+            f32::from(self.player.knowledge.confidence_basis_points(domain)) / 100.0,
+            self.player.knowledge.level(domain),
+            self.review_schedule.len()
+        )
+    }
+
+    fn review_summary(&self) -> String {
+        let cursor = self.next_learning_event;
+        let due = self.review_schedule.due_at(cursor);
+        if due.is_empty() {
+            match self.review_schedule.next(cursor) {
+                Some(card) => format!(
+                    "REVIEW SCHEDULE: cursor={} cards={} due=0 next={}:{}@{} interval={} events",
+                    cursor,
+                    self.review_schedule.len(),
+                    card.id.quest.key(),
+                    card.id.stage_index + 1,
+                    card.due_event_sequence,
+                    card.interval_events
+                ),
+                None => "REVIEW SCHEDULE: no learning cards yet; complete a Key Exchange Lab challenge stage first.".into(),
+            }
+        } else {
+            let labels = due
+                .iter()
+                .map(|card| {
+                    format!(
+                        "{}:{}@{}",
+                        card.id.quest.key(),
+                        card.id.stage_index + 1,
+                        card.due_event_sequence
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                "REVIEW SCHEDULE: cursor={} cards={} due={} [{}]",
+                cursor,
+                self.review_schedule.len(),
+                due.len(),
+                labels
+            )
+        }
+    }
+
+    fn learning_event_summary(&self) -> String {
+        match self.learning_events.last() {
+            Some(event) => format!(
+                "LEARNING DELTA LOG: {} kept; latest #{} {} stage={} score={} conf={} mastery={}=>{} xp+{} trust+{}",
+                self.learning_events.len(),
+                event.event_sequence,
+                event.quest.key(),
+                event.stage_index + 1,
+                event.score,
+                event.confidence,
+                event.mastery_before,
+                event.mastery_after,
+                event.xp_delta,
+                event.trust_marks_delta
+            ),
+            None => "LEARNING DELTA LOG: no challenge attempts yet.".into(),
+        }
+    }
+
+    fn proposal_summary(&self) -> String {
+        let summaries: Vec<String> = self
+            .governance
+            .proposals()
+            .map(|proposal| {
+                let tally = proposal.tally();
+                let status = match proposal.status {
+                    ProposalStatus::Open => "open",
+                    ProposalStatus::Accepted => "accepted",
+                    ProposalStatus::Rejected => "rejected",
+                };
+                format!(
+                    "#{} {}={} {} y/n/a={}/{}/{} q={}",
+                    proposal.id,
+                    proposal.change.key(),
+                    proposal.change.value_label(),
+                    status,
+                    tally.yes,
+                    tally.no,
+                    tally.abstain,
+                    tally.quorum
+                )
+            })
+            .collect();
+        if summaries.is_empty() {
+            "BALLOT BOARD: no proposals yet.".into()
+        } else {
+            format!("BALLOT BOARD: {}", summaries.join(" | "))
+        }
+    }
+
+    fn event_summary(&self) -> String {
+        match self.events.last() {
+            Some(event) => format!(
+                "DELTA LOG: {} kept; latest {}:{} rev {} changed {} cells",
+                self.events.len(),
+                event.event_id.node,
+                event.event_id.sequence,
+                event.revision,
+                event.changes.len()
+            ),
+            None => "DELTA LOG: no player edits yet.".into(),
+        }
+    }
+}
+
+fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
+    match stamp {
+        StampId::CypherCorner => &[MaterialId::InkWall, MaterialId::NeonGrid],
+        StampId::StudyNook => &[MaterialId::Brick, MaterialId::StudyMat],
+        StampId::TrustSigil => &[MaterialId::InkWall, MaterialId::CipherGlass],
+    }
+}
+
+pub const fn help_text() -> &'static str {
+    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal> | quests | quest <rsa|elgamal|synthesis> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+}
+
+fn mastery_keys(graph: &MasteryGraph, ids: &[MasteryNodeId]) -> Vec<&'static str> {
+    ids.iter()
+        .filter_map(|id| graph.node(*id).map(|node| node.key))
+        .collect()
+}
+
+fn within_interaction_radius(a: Coord, b: Coord) -> bool {
+    (a.x - b.x).abs() + (a.y - b.y).abs() <= KNOWLEDGE_INTERACTION_RADIUS
+}

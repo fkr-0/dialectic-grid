@@ -2,31 +2,142 @@
 
 Federated terminal-native 2D knowledge MMORPG and governance playground in Rust.
 
-## Getting Started
+The current 0.1.0 vertical slice is deliberately small; gameplay/world semantics remain dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle. It is already a real 48x20 world model rendered in a terminal, not a text-menu mock. Players move through the map, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas suitable for a later federation layer.
 
-This project was created using the Workspace Bridge create_project tool.
+The visual language is original: Cypher Yard, neon grid floors, ink walls, archive booths, breakbeat/cypher status language, and a limited ANSI palette evoke a 1990s boom-bap/graffiti atmosphere without copying lyrics, logos, album art, or artist-specific visual work.
 
-## Features
+## Run it
 
-- ✅ Workspace Bridge configuration
-- ✅ Git repository initialized
-- ✅ Test structure
-- ❌ No license specified
+```bash
+cargo run
+```
+
+When both stdin and stdout are real TTYs, `cargo run` starts directly in immediate-play mode. Movement is single-key and needs no Enter: the default `both` profile accepts both `W/A/S/D` and Vim-style `H/J/K/L` aliases. Every accepted direction becomes the existing `Command::Move(dx,dy)` and the frame is redrawn from authoritative `Game` state; the renderer is never movement authority.
+
+Interactive controls are intentionally small: `?` shows the active movement bindings, `q` quits, and `:` opens command entry for the existing command language. In command entry, type a normal command and press Enter, or press Escape to cancel and return to immediate movement. For example, interactive builder entry is `:build on` + Enter, while `:look` redraws through the existing public parser.
+
+Non-TTY stdin keeps the established line-oriented command protocol, and `--line` forces that mode even on a TTY. This preserves shell/script automation while making the normal terminal launch game-like.
+
+Movement configuration is bounded and fail-closed:
+
+```text
+--keys both|wasd|hjkl               select a built-in profile (default: both)
+--bind up=ik                        replace all keys for one direction
+--bind left=ah --bind down=sj       repeat once per direction as needed
+DIALECTIC_GRID_KEYS=hjkl            environment profile
+DIALECTIC_GRID_BINDINGS=up=ik,left=ah,down=sj,right=dl
+```
+
+Precedence is deterministic. Start with `both`; an environment profile selects the base, then environment direction overrides apply. If `--keys` is present it explicitly resets that environment key configuration to the chosen built-in profile; CLI `--bind` overrides then apply last. Without CLI `--keys`, CLI `--bind` overlays the environment result. A direction override replaces that direction's complete alias set. Custom keys are ASCII alphanumeric only; `q` and punctuation/control keys used by terminal UX are reserved, and duplicate, cross-direction, repeated-direction, empty, or otherwise ambiguous mappings are rejected instead of guessed.
+
+Raw terminal lifecycle uses `crossterm` rather than hand-written termios manipulation. Raw mode is held by a scope guard and is disabled on normal quit, handled interrupt, EOF/input/output error propagation, and unwinding exits.
+
+Useful controls (type full commands after `:` in immediate TTY mode):
+
+```text
+w / a / s / d                 move in line/command mode; immediate TTY also accepts h/j/k/l
+build on | build off          enter/leave builder mode
+mat brick                     select material
+mat ink-wall
+mat neon-grid
+put X Y                       place one selected tile
+rm X Y                        restore one cell to concrete
+line X1 Y1 X2 Y2              deterministic Bresenham line
+rect X1 Y1 X2 Y2              rectangle outline
+rect X1 Y1 X2 Y2 fill         filled rectangle
+fill X Y                      bounded deterministic flood fill
+stamp cypher X Y              small two-material construction stamp
+stamp nook X Y                study-nook stamp (currently knowledge-locked)
+events                        inspect latest semantic delta metadata
+rules                         inspect build-rule + governance revisions
+topics                        list current knowledge-topic catalog
+focus pubkey                  focus general public-key cryptography
+focus rsa                     focus RSA
+focus elgamal                 focus ElGamal
+curriculum                    inspect the playable public-key core syllabus
+mastery                       inspect the canonical cross-domain mastery graph
+nearby                        inspect reachable semantic entities and graph locks
+use keeper.switchboard        use the stable Switchboard Keeper entity
+use console.provenance-relay  use the stable Provenance Relay entity
+interactlog                   inspect the bounded semantic interaction audit log
+quests                        inspect RSA/ElGamal/synthesis progress
+interact                      inspect a nearby deterministic learning node
+quest rsa                     start/resume RSA at the Key Exchange Lab
+quest elgamal                 start/resume ElGamal at the Key Exchange Lab
+quest synthesis               start/resume general public-key synthesis there
+answer 55 40 27 confidence=80 submit an answer plus self-reported confidence
+review                        inspect deterministic spaced-repetition due cards
+progress                      inspect XP/resources/reputation/mastery/confidence
+learnlog                      inspect the latest semantic learning delta
+proposals                     inspect proposal/tally board
+propose max-edit 4            propose a bounded world-rule change
+propose public-build off      propose a boolean world-rule change
+vote 1 yes                    cast this player's ballot
+resolve 1                     tally/apply proposal 1 when quorum is met
+look                          redraw
+q                             quit
+```
+
+For a non-interactive smoke frame:
+
+```bash
+cargo run -- --demo
+```
+
+You can also script the line protocol:
+
+```bash
+printf 'build on\nmat brick\nline 5 12 10 12\nevents\nq\n' | cargo run --quiet
+```
+
+## What is real in this phase
+
+- `World` owns a compact flat tile vector using stable `MaterialId` values and explicit integer `Coord`s.
+- World edits are bounded semantic operations: set, line, rectangle, flood fill, and named stamps.
+- Successful edits emit `EditEvent { event_id, actor, base_revision, revision, operation, changes }` with per-cell before/after deltas.
+- Delta replay is strict and deterministic: replicas reject wrong revisions, duplicate cells, out-of-bounds cells, or failed before-state preconditions.
+- Solid constructed terrain affects collision immediately. A build that would trap the local player is rejected atomically.
+- `WorldRules` carries governable constants (`max_edit_cells`, `max_fill_cells`, `protected_margin`, `public_build`). Zones can be public, protected, or owner-claimed.
+- A deterministic governance core is live: proposals snapshot their eligible player electorate and voting rule; duplicate/ineligible votes fail closed; quorum and tie behavior are explicit; accepted results emit replayable revisioned `GovernanceEvent`s and mutate bounded `WorldRules` values.
+- The terminal exposes `propose`, `vote`, `resolve`, and `proposals`. The starter local realm has one eligible local player so the loop is playable now; the same core is tested with a three-player electorate and is ready for multiplayer/federation identity wiring.
+- Simple majority and supermajority tally mechanisms are separate from world-rule policy, leaving a clean experiment seam for approval/ranked/liquid/quadratic systems without changing the proposal/application boundary.
+- Materials can carry knowledge mastery requirements. The starter profile unlocks coding, graffiti, and 1990s-rap materials; the eight requested knowledge domains are represented by starter landmarks and stable domain IDs.
+- Public-key cryptography is a ninth first-class knowledge domain. The starter world adds the `K` / **Key Exchange Lab** landmark, and player state can focus `public-key-crypto`, `rsa`, or `elgamal` through `topics` / `focus` commands.
+- Challenge activation is spatial: `quest rsa`, `quest elgamal`, and `quest synthesis` fail closed unless the player is on or immediately adjacent to the Key Exchange Lab. `interact` reports the nearby node deck, so the learning loop is anchored to world coordinates rather than being globally callable menu state.
+- The Key Exchange Lab curriculum is playable rather than metadata-only. `quest rsa` and `quest elgamal` each drive four deterministic stages with safe toy-sized arithmetic plus conceptual failure analysis. The RSA route covers modular arithmetic, primes/inverses/exponentiation, public/private roles, encryption versus signatures, padding/OAEP as a critical real-world concept, and why textbook RSA is unsafe. The ElGamal route covers a tiny discrete-log group, probabilistic encryption, fresh ephemeral randomness, nonce-reuse hazards, authenticated exchange, hybrid encryption, and the distinction between ephemeral-session forward secrecy and long-term public-key encryption.
+- `quest synthesis` is a third four-stage general public-key node. It reinforces signatures versus fingerprints, key distribution and trust, authenticated exchange versus mere encryption, forward-secrecy boundaries, and hybrid asymmetric/symmetric system design without exposing attack tooling.
+- The canonical cross-domain mastery graph is bounded and deterministic: exactly 7 nodes / 5 prerequisite edges. Three starter-domain evidence nodes (coding reproducible builds, urban provenance mark, rap context/citation) combine with two Public-Key Synthesis learning nodes to unlock two synthesis nodes: verifiable publication and contextual trust.
+- Exactly two semantic world entities consume that mastery without changing renderer geometry: `keeper.switchboard` at `(35,16)` and `console.provenance-relay` at `(18,10)`. The keeper authorizes verifiable publication; the relay transitions dormant -> prepared -> attested, completes contextual trust, and consumes exactly one earned trust-mark on attestation. `nearby`, `use <entity-id>`, `mastery`, and `interactlog` expose these semantics through the public terminal command path.
+- Answers receive deterministic partial credit where appropriate. `confidence=N` records self-reported confidence separately from correctness; improved attempts advance integer mastery, XP, insight, and cipher-parts without letting repeated identical low-scoring answers farm rewards. Clearing a route awards reputation and a `trust-mark`.
+- Learning state emits compact `LearningEvent` semantic deltas containing quest/stage, score, confidence, mastery before/after, and reward deltas. DGF1 federation replicates these integers/identifiers directly; terminal frames are never the authoritative learning state.
+- Every accepted `LearningEvent` also feeds a bounded deterministic `ReviewSchedule` keyed by `(quest, stage)`. The scheduler uses only integer score/confidence/mastery plus the monotonic learning-event cursor, caps intervals at 32 events and cards at 12, rejects duplicate/out-of-order replay, and can be rebuilt exactly from the semantic learning log. `review` presents due/next cards; wall-clock time and terminal frames are not scheduling authority.
+- Crypto progression changes the world. Reaching public-key mastery level 1 unlocks stable material id `cipher-glass`; clearing a crypto route awards the consumable `trust-mark` needed for the `trust-sigil` stamp. That stamp combines crypto `cipher-glass` with graffiti `ink-wall`, while the RSA synthesis stage explicitly joins coding, graffiti provenance, signatures, fingerprints, trust, and hybrid encryption.
+- All arithmetic instances are intentionally tiny educational puzzles. Dialectic Grid does not implement production cryptography, password cracking, key theft, interception, malware, exploit automation, or tools for attacking external systems.
+
+A world `EditEvent` retains its local `(node, sequence)` semantic ID, while federation wraps every semantic event in an explicit `NodeIdentity { peer, node }` plus monotonic transport sequence. Reconnect/reorder/divergence policy therefore does not pretend the world revision counter alone is a cross-peer identity or conflict solution.
+
+## Performance / representation choices
+
+- One terminal-focused runtime dependency (`crossterm`) provides portable raw-key events and terminal restoration; `nix` is dev-only for real PTY qualification.
+- 48x20 starter world = 960 compact enum cells plus a small amount of metadata.
+- Rendering sends text frames only locally. Federation carries bounded semantic events/snapshots, not rendered frames.
+- Knowledge progression likewise records compact semantic `LearningEvent` deltas; scoring and rewards are deterministic integer state transitions.
+- Review scheduling is event-sequence based and bounded (`12` cards, max interval `32` learning events), making the state compact enough for future federation and exact replay.
+- Edit expansion is hard-bounded (256 cells, flood fill 128 by default) before mutation.
+- Flood fill uses fixed neighbor ordering; line rasterization and stamp contents are deterministic.
+- The event log in the playable process keeps only the latest 64 local edit events.
+- Governance state has its own monotonic revision; world tile revisions are not spuriously incremented by votes. A passed vote changes later edit validation, which is demonstrated by both automated and scripted terminal E2E tests.
+- Federation keeps DGF1 semantic tags stable as `world=1`, `learning=2`, `governance=3`, `interaction=4`. Learning and interaction use separate per-subject cursors; interaction application atomically projects synthesis mastery, entity state, and trust-mark authority.
+- DGS1/DGC1 keep their outer framing while snapshot semantic/world schema is explicitly version 2. Projected mastery/entity/cursor state is authoritative at the trusted snapshot cursor; retained interaction tails are bounded audit suffixes, not a second state authority.
+- The Phase 20/21 qualified cross-domain path emits seven DGF1 packets `[86, 86, 86, 86, 91, 91, 91]` bytes (617 total), each below the 960-byte raw-cell frame floor. Its cold semantic snapshot is 2703 bytes, split into 3 DGC1 chunks / 2859 chunk-wire bytes; one post-snapshot semantic delta is 99 bytes; rendered-frame transport bytes remain exactly 0.
 
 ## Development
 
 ```bash
-cargo build
+cargo fmt --check
+cargo check
 cargo test
-cargo run
+cargo clippy --all-targets --all-features -- -D warnings
 ```
 
-## Project Structure
-
-```
-dialectic-grid/
-├── README.md
-├── bridge.yml├── .git/
-├── tests/├── src/
-├── Cargo.toml└── docs/
-```
+See `docs/ROADMAP.md` for the next federation, knowledge progression, multiplayer electorate, and advanced governance-experiment slices.

@@ -1,0 +1,1597 @@
+use std::collections::BTreeMap;
+use std::fmt;
+
+use crate::campaign_content::{
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
+    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ArcUnlock, DialogueChoiceId,
+    DialogueNodeId, LocationRef, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost,
+    PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
+    NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
+    REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
+};
+use crate::world::Coord;
+
+pub const MAX_CAMPAIGN_EVENTS: usize = 64;
+pub const MAX_CAMPAIGN_ACTOR_BYTES: usize = 64;
+pub const CAMPAIGN_INTERACTION_RADIUS: i32 = 1;
+pub const PUBLIC_KEY_LAB_COORD: Coord = Coord::new(36, 16);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum CampaignLocationId {
+    ContractRegistry = 1,
+    HarborStudyCell = 2,
+}
+
+impl CampaignLocationId {
+    pub const ALL: [Self; 2] = [Self::ContractRegistry, Self::HarborStudyCell];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ContractRegistry => "site.contract-registry",
+            Self::HarborStudyCell => "site.harbor-study-cell",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CampaignLocationDef {
+    pub id: CampaignLocationId,
+    pub coord: Coord,
+    pub label: &'static str,
+}
+
+pub const CAMPAIGN_LOCATIONS: [CampaignLocationDef; 2] = [
+    CampaignLocationDef {
+        id: CampaignLocationId::ContractRegistry,
+        coord: Coord::new(6, 4),
+        label: "Contract Registry kiosk",
+    },
+    CampaignLocationDef {
+        id: CampaignLocationId::HarborStudyCell,
+        coord: Coord::new(18, 10),
+        label: "Harbor Mutual study cell",
+    },
+];
+
+pub fn campaign_location(id: CampaignLocationId) -> &'static CampaignLocationDef {
+    CAMPAIGN_LOCATIONS
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("stable campaign locations have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum CampaignContractId {
+    BasicAccess = 1,
+}
+
+impl CampaignContractId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::BasicAccess => "contract.access-01",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "access-01" | "contract.access-01" | "basic-access" => Some(Self::BasicAccess),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContractDefinition {
+    pub id: CampaignContractId,
+    pub title: &'static str,
+    pub issuer: &'static str,
+    pub terms: &'static str,
+    pub policy_context: &'static str,
+}
+
+pub const BASIC_ACCESS_CONTRACT: ContractDefinition = ContractDefinition {
+    id: CampaignContractId::BasicAccess,
+    title: "Universal Access Covenant 01",
+    issuer: "Civic Exchange Authority",
+    terms: "a signed civic identity credential is required for ordinary housing, transit, and market eligibility; refusal is formally permitted",
+    policy_context: "Default Access Schedule plus Exception Notice 07",
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum ArgumentId {
+    SignatureImpliesConsent = 1,
+}
+
+impl ArgumentId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::SignatureImpliesConsent => "claim.signature-implies-consent",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "signature-consent" | "claim.signature-implies-consent" => {
+                Some(Self::SignatureImpliesConsent)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArgumentDefinition {
+    pub id: ArgumentId,
+    pub premise: &'static str,
+    pub conclusion: &'static str,
+    pub explanation: &'static str,
+}
+
+pub const SIGNATURE_CONSENT_ARGUMENT: ArgumentDefinition = ArgumentDefinition {
+    id: ArgumentId::SignatureImpliesConsent,
+    premise: "the access contract carries the player's valid signature",
+    conclusion: "therefore the agreement was freely consented to",
+    explanation: "signature authenticity can establish who signed a record, but it does not by itself establish that refusal was materially available",
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InferenceVerdict {
+    Valid,
+    Invalid,
+}
+
+impl InferenceVerdict {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Valid => "valid",
+            Self::Invalid => "invalid",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "valid" => Some(Self::Valid),
+            "invalid" => Some(Self::Invalid),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum EvidenceId {
+    ExceptionNotice07 = 1,
+}
+
+impl EvidenceId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ExceptionNotice07 => "evidence.exception-07",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "exception-07" | "evidence.exception-07" | "notice-07" => Some(Self::ExceptionNotice07),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EvidenceDefinition {
+    pub id: EvidenceId,
+    pub signer: &'static str,
+    pub fingerprint: &'static str,
+    pub statement: &'static str,
+}
+
+pub const EXCEPTION_NOTICE_07: EvidenceDefinition = EvidenceDefinition {
+    id: EvidenceId::ExceptionNotice07,
+    signer: "registry.notice-key",
+    fingerprint: "D1-A1-EC-07",
+    statement: "declining the civic identity covenant suspends ordinary housing, transit, and market eligibility while Exception Notice 07 is active",
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum FactionId {
+    HarborMutual = 1,
+    CharterLeague = 2,
+    ReviewBench = 3,
+    Meshwrights = 4,
+}
+
+impl FactionId {
+    pub const ALL: [Self; 4] = [
+        Self::HarborMutual,
+        Self::CharterLeague,
+        Self::ReviewBench,
+        Self::Meshwrights,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::HarborMutual => "faction.harbor-mutual",
+            Self::CharterLeague => "faction.charter-league",
+            Self::ReviewBench => "faction.review-bench",
+            Self::Meshwrights => "faction.meshwrights",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::HarborMutual => "Harbor Mutual",
+            Self::CharterLeague => "Charter League",
+            Self::ReviewBench => "Review Bench",
+            Self::Meshwrights => "Meshwright Cooperative",
+        }
+    }
+
+    pub const fn motive(self) -> &'static str {
+        match self {
+            Self::HarborMutual => {
+                "mutual aid, public teaching, and institutions that keep evidence contestable"
+            }
+            Self::CharterLeague => {
+                "voluntary exchange, property, and a strict refusal to call structurally coerced assent a contract"
+            }
+            Self::ReviewBench => {
+                "shared administrative standards constrained by bounded review, appeal, and ordinary legal limits"
+            }
+            Self::Meshwrights => {
+                "interoperable verification infrastructure with plural providers and auditable provenance"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FactionStanding {
+    pub trust_basis_points: u16,
+    pub coalition_member: bool,
+    pub capacity: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoluntaryContractDecision {
+    Accept,
+    Refuse,
+}
+
+impl VoluntaryContractDecision {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Accept => "accept",
+            Self::Refuse => "refuse",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "accept" | "join" | "sign" => Some(Self::Accept),
+            "refuse" | "decline" | "reject" => Some(Self::Refuse),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoluntaryContractState {
+    Unseen,
+    Inspected,
+    Accepted,
+    Refused,
+}
+
+impl VoluntaryContractState {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unseen => "unseen",
+            Self::Inspected => "inspected",
+            Self::Accepted => "accepted-voluntarily",
+            Self::Refused => "refused-without-civic-penalty",
+        }
+    }
+
+    pub const fn decided(self) -> bool {
+        matches!(self, Self::Accepted | Self::Refused)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContractState {
+    Unseen,
+    Inspected,
+    SignedUnderConstraint,
+    Challenged,
+}
+
+impl ContractState {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unseen => "unseen",
+            Self::Inspected => "inspected",
+            Self::SignedUnderConstraint => "signed-under-constraint",
+            Self::Challenged => "challenged",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EvidenceState {
+    Unavailable,
+    HeldUnverified,
+    Verified,
+    Presented,
+}
+
+impl EvidenceState {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unavailable => "unavailable",
+            Self::HeldUnverified => "held-unverified",
+            Self::Verified => "verified",
+            Self::Presented => "presented",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CampaignObjectiveId {
+    ReachRegistry,
+    InspectContract,
+    SignContract,
+    ChallengeConsentInference,
+    VerifyExceptionNotice,
+    PresentEvidenceToCell,
+    FirstContestComplete,
+    ChallengeRegistryScope,
+    CompleteKnowledgeCircuit,
+    DecideCounterContract,
+    CommitBranch,
+    ActOneComplete,
+    ChallengeEmergencyScope,
+    ResolveTidegateBargain,
+    TidegateDisputeComplete,
+}
+
+impl CampaignObjectiveId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ReachRegistry => "act1.reach-registry",
+            Self::InspectContract => "act1.inspect-access-contract",
+            Self::SignContract => "act1.sign-access-contract",
+            Self::ChallengeConsentInference => "act1.challenge-signature-consent",
+            Self::VerifyExceptionNotice => "act1.verify-exception-notice",
+            Self::PresentEvidenceToCell => "act1.present-evidence",
+            Self::FirstContestComplete => "act1.first-contest-complete",
+            Self::ChallengeRegistryScope => "act1.challenge-registry-scope",
+            Self::CompleteKnowledgeCircuit => "act1.complete-crypto-circuit",
+            Self::DecideCounterContract => "act1.decide-counter-contract",
+            Self::CommitBranch => "act1.commit-coalition-branch",
+            Self::ActOneComplete => "act1.complete",
+            Self::ChallengeEmergencyScope => "act2.challenge-emergency-scope",
+            Self::ResolveTidegateBargain => "act2.resolve-tidegate-bargain",
+            Self::TidegateDisputeComplete => "act2.tidegate-dispute-complete",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CampaignEvent {
+    pub event_sequence: u64,
+    pub actor: String,
+    pub actor_coord: Coord,
+    pub kind: CampaignEventKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CampaignEventKind {
+    ContractInspected {
+        contract: CampaignContractId,
+    },
+    ContractSigned {
+        contract: CampaignContractId,
+    },
+    InferenceClassified {
+        argument: ArgumentId,
+        verdict: InferenceVerdict,
+    },
+    EvidenceVerified {
+        evidence: EvidenceId,
+    },
+    EvidencePresented {
+        evidence: EvidenceId,
+        faction: FactionId,
+    },
+    ActorMet {
+        actor: NamedActorId,
+    },
+    DialogueResolved {
+        node: DialogueNodeId,
+        choice: DialogueChoiceId,
+    },
+    KnowledgeGateRecorded {
+        actor: NamedActorId,
+        learning_event_sequence: u64,
+    },
+    VoluntaryContractInspected {
+        contract: ActOneContractId,
+    },
+    VoluntaryContractDecided {
+        contract: ActOneContractId,
+        decision: VoluntaryContractDecision,
+    },
+    BranchCommitted {
+        branch: ActOneBranchId,
+    },
+    PostActOneEntered {
+        actor: PostActOneActorId,
+    },
+    PostActOneScopeResolved {
+        choice: PhaseThreeScopeChoiceId,
+    },
+    PostActOneResolutionCommitted {
+        resolution: PhaseThreeResolutionId,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CampaignState {
+    contract_state: ContractState,
+    evidence_state: EvidenceState,
+    factions: BTreeMap<FactionId, FactionStanding>,
+    civic_cell_open: bool,
+    mira_met: bool,
+    registry_dialogue_resolved: bool,
+    knowledge_gate_learning_sequence: Option<u64>,
+    voluntary_contracts: BTreeMap<ActOneContractId, VoluntaryContractState>,
+    branch: Option<ActOneBranchId>,
+    unlock: Option<ArcUnlock>,
+    post_act_one_entered: bool,
+    phase_three_scope_resolved: bool,
+    phase_three_resolution: Option<PhaseThreeResolutionId>,
+    phase_three_relief_capacity: u8,
+    phase_three_collective_action_window: u8,
+    phase_three_exception_ticks: u8,
+    last_event_sequence: u64,
+    events: Vec<CampaignEvent>,
+}
+
+impl CampaignState {
+    pub fn starter() -> Self {
+        Self {
+            contract_state: ContractState::Unseen,
+            evidence_state: EvidenceState::Unavailable,
+            factions: BTreeMap::from([
+                (
+                    FactionId::HarborMutual,
+                    FactionStanding {
+                        trust_basis_points: 0,
+                        coalition_member: false,
+                        capacity: 0,
+                    },
+                ),
+                (
+                    FactionId::CharterLeague,
+                    FactionStanding {
+                        trust_basis_points: 0,
+                        coalition_member: false,
+                        capacity: 0,
+                    },
+                ),
+                (
+                    FactionId::ReviewBench,
+                    FactionStanding {
+                        trust_basis_points: 0,
+                        coalition_member: false,
+                        capacity: 0,
+                    },
+                ),
+                (
+                    FactionId::Meshwrights,
+                    FactionStanding {
+                        trust_basis_points: 0,
+                        coalition_member: false,
+                        capacity: 0,
+                    },
+                ),
+            ]),
+            civic_cell_open: false,
+            mira_met: false,
+            registry_dialogue_resolved: false,
+            knowledge_gate_learning_sequence: None,
+            voluntary_contracts: BTreeMap::from([
+                (
+                    ActOneContractId::NightLoopPass,
+                    VoluntaryContractState::Unseen,
+                ),
+                (
+                    ActOneContractId::MutualAppealCompact,
+                    VoluntaryContractState::Unseen,
+                ),
+            ]),
+            branch: None,
+            unlock: None,
+            post_act_one_entered: false,
+            phase_three_scope_resolved: false,
+            phase_three_resolution: None,
+            phase_three_relief_capacity: 0,
+            phase_three_collective_action_window: 0,
+            phase_three_exception_ticks: 0,
+            last_event_sequence: 0,
+            events: Vec::new(),
+        }
+    }
+
+    pub const fn contract_state(&self) -> ContractState {
+        self.contract_state
+    }
+
+    pub const fn evidence_state(&self) -> EvidenceState {
+        self.evidence_state
+    }
+
+    pub const fn civic_cell_open(&self) -> bool {
+        self.civic_cell_open
+    }
+
+    pub const fn last_event_sequence(&self) -> u64 {
+        self.last_event_sequence
+    }
+
+    pub fn events(&self) -> &[CampaignEvent] {
+        &self.events
+    }
+
+    pub fn faction(&self, faction: FactionId) -> FactionStanding {
+        self.factions
+            .get(&faction)
+            .copied()
+            .expect("starter campaign contains every stable faction")
+    }
+
+    pub const fn mira_met(&self) -> bool {
+        self.mira_met
+    }
+
+    pub const fn registry_dialogue_resolved(&self) -> bool {
+        self.registry_dialogue_resolved
+    }
+
+    pub const fn knowledge_gate_learning_sequence(&self) -> Option<u64> {
+        self.knowledge_gate_learning_sequence
+    }
+
+    pub fn voluntary_contract_state(&self, contract: ActOneContractId) -> VoluntaryContractState {
+        self.voluntary_contracts
+            .get(&contract)
+            .copied()
+            .expect("starter campaign contains every stable voluntary contract")
+    }
+
+    pub const fn branch(&self) -> Option<ActOneBranchId> {
+        self.branch
+    }
+
+    pub const fn unlock(&self) -> Option<ArcUnlock> {
+        self.unlock
+    }
+
+    pub const fn post_act_one_entered(&self) -> bool {
+        self.post_act_one_entered
+    }
+
+    pub const fn phase_three_scope_resolved(&self) -> bool {
+        self.phase_three_scope_resolved
+    }
+
+    pub const fn phase_three_resolution(&self) -> Option<PhaseThreeResolutionId> {
+        self.phase_three_resolution
+    }
+
+    pub const fn phase_three_relief_capacity(&self) -> u8 {
+        self.phase_three_relief_capacity
+    }
+
+    pub const fn phase_three_collective_action_window(&self) -> u8 {
+        self.phase_three_collective_action_window
+    }
+
+    pub const fn phase_three_exception_ticks(&self) -> u8 {
+        self.phase_three_exception_ticks
+    }
+
+    pub fn current_objective(&self) -> CampaignObjectiveId {
+        if self.contract_state == ContractState::Unseen {
+            return CampaignObjectiveId::ReachRegistry;
+        }
+        if self.contract_state == ContractState::Inspected {
+            return CampaignObjectiveId::SignContract;
+        }
+        if self.contract_state == ContractState::SignedUnderConstraint {
+            return CampaignObjectiveId::ChallengeConsentInference;
+        }
+        if self.evidence_state == EvidenceState::HeldUnverified {
+            return CampaignObjectiveId::VerifyExceptionNotice;
+        }
+        if self.evidence_state == EvidenceState::Verified && !self.civic_cell_open {
+            return CampaignObjectiveId::PresentEvidenceToCell;
+        }
+        if self.evidence_state != EvidenceState::Presented || !self.civic_cell_open {
+            return CampaignObjectiveId::InspectContract;
+        }
+        if self.branch.is_some() {
+            if !self.post_act_one_entered {
+                // Preserve the exact qualified Phase-2 end-state until the
+                // player explicitly enters the Tidegate segment.
+                return CampaignObjectiveId::ActOneComplete;
+            }
+            if !self.phase_three_scope_resolved {
+                return CampaignObjectiveId::ChallengeEmergencyScope;
+            }
+            if self.phase_three_resolution.is_none() {
+                return CampaignObjectiveId::ResolveTidegateBargain;
+            }
+            return CampaignObjectiveId::TidegateDisputeComplete;
+        }
+        if !self.mira_met {
+            // Preserve the qualified Phase-1 end-state label until the player
+            // actually enters the second segment by meeting Mira Voss.
+            return CampaignObjectiveId::FirstContestComplete;
+        }
+        if !self.registry_dialogue_resolved {
+            return CampaignObjectiveId::ChallengeRegistryScope;
+        }
+        if self.knowledge_gate_learning_sequence.is_none() {
+            return CampaignObjectiveId::CompleteKnowledgeCircuit;
+        }
+        if !self
+            .voluntary_contracts
+            .values()
+            .copied()
+            .any(VoluntaryContractState::decided)
+        {
+            return CampaignObjectiveId::DecideCounterContract;
+        }
+        CampaignObjectiveId::CommitBranch
+    }
+
+    pub fn summary(&self) -> String {
+        let branch = self.branch.map(ActOneBranchId::key).unwrap_or("none");
+        let unlock = self.unlock.map(ArcUnlock::key).unwrap_or("none");
+        let next = match self.current_objective() {
+            CampaignObjectiveId::FirstContestComplete => " | next=talk npc.mira-voss at 40,4",
+            CampaignObjectiveId::ActOneComplete => " | next=talk npc.rafi-soren at 32,11",
+            _ => "",
+        };
+        let phase_three = self
+            .phase_three_resolution
+            .map(PhaseThreeResolutionId::key)
+            .unwrap_or("none");
+        format!(
+            "MAIN STORY: act=I Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={}{} | story sites|people|compacts",
+            self.current_objective().key(),
+            self.events.len(),
+            self.contract_state.label(),
+            self.evidence_state.label(),
+            if self.civic_cell_open { "open" } else { "closed" },
+            branch,
+            unlock,
+            self.post_act_one_entered,
+            phase_three,
+            self.phase_three_relief_capacity,
+            self.phase_three_collective_action_window,
+            self.phase_three_exception_ticks,
+            next,
+        )
+    }
+
+    pub fn sites_summary(&self) -> String {
+        let registry = campaign_location(CampaignLocationId::ContractRegistry);
+        let cell = campaign_location(CampaignLocationId::HarborStudyCell);
+        let annex = ACT_ONE_SITES[0];
+        let freehouse = ACT_ONE_SITES[1];
+        format!(
+            "STORY SITES: {}@{},{} | Public Key Lab@{},{} | {}@{},{} | {}@{},{} | {}@{},{} | {}@{},{}",
+            registry.id.key(),
+            registry.coord.x,
+            registry.coord.y,
+            PUBLIC_KEY_LAB_COORD.x,
+            PUBLIC_KEY_LAB_COORD.y,
+            cell.id.key(),
+            cell.coord.x,
+            cell.coord.y,
+            annex.id.key(),
+            annex.coord.x,
+            annex.coord.y,
+            freehouse.id.key(),
+            freehouse.coord.x,
+            freehouse.coord.y,
+            TIDEGATE_SWITCHYARD.id.key(),
+            TIDEGATE_SWITCHYARD.coord.x,
+            TIDEGATE_SWITCHYARD.coord.y,
+        )
+    }
+
+    pub fn people_summary(&self) -> String {
+        let mut people = NAMED_ACTORS
+            .iter()
+            .map(|actor| {
+                format!(
+                    "{} [{}] @{},{} affiliation={} role={}",
+                    actor.id.key(),
+                    actor.name,
+                    actor.location.coord().x,
+                    actor.location.coord().y,
+                    actor.affiliation.key(),
+                    actor.role,
+                )
+            })
+            .collect::<Vec<_>>();
+        people.extend(POST_ACT_ONE_ACTORS.iter().map(|actor| {
+            format!(
+                "{} [{}] @{},{} affiliation={} role={}",
+                actor.id.key(),
+                actor.name,
+                TIDEGATE_SWITCHYARD.coord.x,
+                TIDEGATE_SWITCHYARD.coord.y,
+                actor.affiliation.key(),
+                actor.role,
+            )
+        }));
+        people.join(" | ")
+    }
+
+    pub fn voluntary_contract_summary(&self) -> String {
+        VOLUNTARY_CONTRACTS
+            .iter()
+            .map(|contract| {
+                format!(
+                    "{}={} benefit={} refusal={:?}",
+                    contract.id.key(),
+                    self.voluntary_contract_state(contract.id).label(),
+                    contract.service_or_benefit,
+                    contract.refusal,
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" | ")
+    }
+
+    pub fn dialogue_summary(&self) -> String {
+        let choices = REGISTRY_DIALOGUE
+            .choices
+            .iter()
+            .map(|choice| format!("{}={}", choice.id.key(), choice.label))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "ARGUMENT NODE {} speaker={} claim={} // {} // choices: {}",
+            REGISTRY_DIALOGUE.id.key(),
+            REGISTRY_DIALOGUE.speaker.key(),
+            REGISTRY_DIALOGUE.claim,
+            REGISTRY_DIALOGUE.prompt,
+            choices,
+        )
+    }
+
+    pub fn phase_three_scope_dialogue_summary(&self) -> String {
+        let choices = PHASE_THREE_SCOPE_DIALOGUE
+            .choices
+            .iter()
+            .map(|choice| format!("{}={}", choice.id.key(), choice.label))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "ARGUMENT NODE {} speaker={} claim={} // premises=[{}] // evidence=[{}] // {} // choices: {}",
+            PHASE_THREE_SCOPE_DIALOGUE.id,
+            PHASE_THREE_SCOPE_DIALOGUE.speaker.key(),
+            PHASE_THREE_SCOPE_DIALOGUE.claim,
+            PHASE_THREE_SCOPE_DIALOGUE.premises.join("; "),
+            PHASE_THREE_SCOPE_DIALOGUE
+                .evidence
+                .iter()
+                .map(|evidence| evidence.key())
+                .collect::<Vec<_>>()
+                .join(","),
+            PHASE_THREE_SCOPE_DIALOGUE.prompt,
+            choices,
+        )
+    }
+
+    pub fn phase_three_bargain_dialogue_summary(&self) -> String {
+        let choices = PHASE_THREE_BARGAIN_DIALOGUE
+            .choices
+            .iter()
+            .map(|choice| format!("{}={}", choice.id.key(), choice.label))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "BARGAIN NODE {} speaker={} claim={} // premises=[{}] // evidence=[{}] // {} // choices: {}",
+            PHASE_THREE_BARGAIN_DIALOGUE.id,
+            PHASE_THREE_BARGAIN_DIALOGUE.speaker.key(),
+            PHASE_THREE_BARGAIN_DIALOGUE.claim,
+            PHASE_THREE_BARGAIN_DIALOGUE.premises.join("; "),
+            PHASE_THREE_BARGAIN_DIALOGUE
+                .evidence
+                .iter()
+                .map(|evidence| evidence.key())
+                .collect::<Vec<_>>()
+                .join(","),
+            PHASE_THREE_BARGAIN_DIALOGUE.prompt,
+            choices,
+        )
+    }
+
+    pub fn contract_detail(&self, contract: CampaignContractId) -> String {
+        let definition = match contract {
+            CampaignContractId::BasicAccess => BASIC_ACCESS_CONTRACT,
+        };
+        format!(
+            "CONTRACT {} [{}]: issuer={} // terms={} // context={} // state={}",
+            definition.id.key(),
+            definition.title,
+            definition.issuer,
+            definition.terms,
+            definition.policy_context,
+            self.contract_state.label()
+        )
+    }
+
+    pub fn evidence_summary(&self) -> String {
+        format!(
+            "EVIDENCE BOARD: {}={} signer={} fingerprint={} // authenticity can be verified; legitimacy remains a separate question",
+            EXCEPTION_NOTICE_07.id.key(),
+            self.evidence_state.label(),
+            EXCEPTION_NOTICE_07.signer,
+            EXCEPTION_NOTICE_07.fingerprint
+        )
+    }
+
+    pub fn faction_summary(&self) -> String {
+        let standings = FactionId::ALL
+            .iter()
+            .map(|faction| {
+                let standing = self.faction(*faction);
+                format!(
+                    "{} trust={} coalition={} capacity={}",
+                    faction.key(),
+                    standing.trust_basis_points,
+                    standing.coalition_member,
+                    standing.capacity,
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let motives = FactionId::ALL
+            .iter()
+            .map(|faction| format!("{}={}", faction.label(), faction.motive()))
+            .collect::<Vec<_>>()
+            .join("; ");
+        format!("{standings} || MOTIVES: {motives}")
+    }
+
+    pub fn inspect_contract(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        contract: CampaignContractId,
+    ) -> Result<bool, CampaignError> {
+        ensure_location(coord, CampaignLocationId::ContractRegistry)?;
+        if self.contract_state != ContractState::Unseen {
+            return Ok(false);
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::ContractInspected { contract },
+        )?;
+        Ok(true)
+    }
+
+    pub fn sign_contract(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        contract: CampaignContractId,
+    ) -> Result<(), CampaignError> {
+        self.commit(actor, coord, CampaignEventKind::ContractSigned { contract })
+    }
+
+    pub fn classify_inference(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        argument: ArgumentId,
+        verdict: InferenceVerdict,
+    ) -> Result<(), CampaignError> {
+        if verdict != InferenceVerdict::Invalid {
+            return Err(CampaignError::IncorrectVerdict { argument, verdict });
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::InferenceClassified { argument, verdict },
+        )
+    }
+
+    pub fn verify_evidence(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        evidence: EvidenceId,
+    ) -> Result<(), CampaignError> {
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::EvidenceVerified { evidence },
+        )
+    }
+
+    pub fn present_evidence(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        evidence: EvidenceId,
+    ) -> Result<(), CampaignError> {
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::EvidencePresented {
+                evidence,
+                faction: FactionId::HarborMutual,
+            },
+        )
+    }
+
+    pub fn meet_actor(
+        &mut self,
+        actor_id: NamedActorId,
+        actor: &str,
+        coord: Coord,
+    ) -> Result<bool, CampaignError> {
+        if actor_id != NamedActorId::MiraVoss {
+            return Err(CampaignError::State(
+                "only Mira Voss opens the second campaign segment; other actors become actionable later",
+            ));
+        }
+        if self.mira_met {
+            return Ok(false);
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::ActorMet { actor: actor_id },
+        )?;
+        Ok(true)
+    }
+
+    pub fn resolve_registry_dialogue(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        choice: DialogueChoiceId,
+    ) -> Result<(), CampaignError> {
+        if !dialogue_choice(choice).advances {
+            return Err(CampaignError::IncorrectDialogueChoice(choice));
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::DialogueResolved {
+                node: DialogueNodeId::RegistryEfficiencyScope,
+                choice,
+            },
+        )
+    }
+
+    pub fn record_knowledge_gate(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        learning_event_sequence: u64,
+    ) -> Result<(), CampaignError> {
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::KnowledgeGateRecorded {
+                actor: NamedActorId::JunPark,
+                learning_event_sequence,
+            },
+        )
+    }
+
+    pub fn inspect_voluntary_contract(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        contract: ActOneContractId,
+    ) -> Result<bool, CampaignError> {
+        if self.voluntary_contract_state(contract) != VoluntaryContractState::Unseen {
+            return Ok(false);
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::VoluntaryContractInspected { contract },
+        )?;
+        Ok(true)
+    }
+
+    pub fn decide_voluntary_contract(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        contract: ActOneContractId,
+        decision: VoluntaryContractDecision,
+    ) -> Result<(), CampaignError> {
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::VoluntaryContractDecided { contract, decision },
+        )
+    }
+
+    pub fn commit_branch(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        branch: ActOneBranchId,
+    ) -> Result<RewardDef, CampaignError> {
+        self.commit(actor, coord, CampaignEventKind::BranchCommitted { branch })?;
+        Ok(branch_definition(branch).reward)
+    }
+
+    pub fn enter_post_act_one(
+        &mut self,
+        actor_id: PostActOneActorId,
+        actor: &str,
+        coord: Coord,
+    ) -> Result<bool, CampaignError> {
+        if actor_id != PostActOneActorId::RafiSoren {
+            return Err(CampaignError::State(
+                "Rafi Soren opens the Tidegate emergency-scope dispute",
+            ));
+        }
+        if self.post_act_one_entered {
+            return Ok(false);
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::PostActOneEntered { actor: actor_id },
+        )?;
+        Ok(true)
+    }
+
+    pub fn resolve_phase_three_scope(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        choice: PhaseThreeScopeChoiceId,
+    ) -> Result<(), CampaignError> {
+        if !phase_three_scope_choice(choice).advances {
+            return Err(CampaignError::IncorrectPhaseThreeScopeChoice(choice));
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::PostActOneScopeResolved { choice },
+        )
+    }
+
+    pub fn resolve_phase_three_bargain(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        choice: PhaseThreeBargainChoiceId,
+    ) -> Result<PhaseThreeResolutionId, CampaignError> {
+        let resolution = phase_three_bargain_choice(choice)
+            .resolution
+            .ok_or(CampaignError::IncorrectPhaseThreeBargainChoice(choice))?;
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::PostActOneResolutionCommitted { resolution },
+        )?;
+        Ok(resolution)
+    }
+
+    pub fn replay(events: &[CampaignEvent]) -> Result<Self, CampaignError> {
+        let mut state = Self::starter();
+        for event in events {
+            state.apply_event(event)?;
+        }
+        Ok(state)
+    }
+
+    pub fn apply_event(&mut self, event: &CampaignEvent) -> Result<(), CampaignError> {
+        validate_actor(&event.actor)?;
+        let expected = self.last_event_sequence.saturating_add(1);
+        if event.event_sequence != expected {
+            return Err(CampaignError::Sequence {
+                expected,
+                incoming: event.event_sequence,
+            });
+        }
+        if self.events.len() >= MAX_CAMPAIGN_EVENTS {
+            return Err(CampaignError::EventCapacity(MAX_CAMPAIGN_EVENTS));
+        }
+
+        let mut next = self.clone();
+        match event.kind {
+            CampaignEventKind::ContractInspected { contract } => {
+                ensure_contract(contract)?;
+                ensure_location(event.actor_coord, CampaignLocationId::ContractRegistry)?;
+                if next.contract_state != ContractState::Unseen {
+                    return Err(CampaignError::State("contract inspection must be first"));
+                }
+                next.contract_state = ContractState::Inspected;
+            }
+            CampaignEventKind::ContractSigned { contract } => {
+                ensure_contract(contract)?;
+                ensure_location(event.actor_coord, CampaignLocationId::ContractRegistry)?;
+                if next.contract_state != ContractState::Inspected {
+                    return Err(CampaignError::State(
+                        "inspect the access contract before signing",
+                    ));
+                }
+                next.contract_state = ContractState::SignedUnderConstraint;
+            }
+            CampaignEventKind::InferenceClassified { argument, verdict } => {
+                ensure_argument(argument)?;
+                ensure_location(event.actor_coord, CampaignLocationId::ContractRegistry)?;
+                if next.contract_state != ContractState::SignedUnderConstraint {
+                    return Err(CampaignError::State(
+                        "sign the access contract before challenging its consent claim",
+                    ));
+                }
+                if verdict != InferenceVerdict::Invalid {
+                    return Err(CampaignError::IncorrectVerdict { argument, verdict });
+                }
+                next.contract_state = ContractState::Challenged;
+                next.evidence_state = EvidenceState::HeldUnverified;
+            }
+            CampaignEventKind::EvidenceVerified { evidence } => {
+                ensure_evidence(evidence)?;
+                ensure_point_radius(event.actor_coord, PUBLIC_KEY_LAB_COORD, "Public Key Lab")?;
+                if next.evidence_state != EvidenceState::HeldUnverified {
+                    return Err(CampaignError::State(
+                        "obtain the exception notice before verification",
+                    ));
+                }
+                next.evidence_state = EvidenceState::Verified;
+            }
+            CampaignEventKind::EvidencePresented { evidence, faction } => {
+                ensure_evidence(evidence)?;
+                if faction != FactionId::HarborMutual {
+                    return Err(CampaignError::State(
+                        "Phase 1 evidence is presented to Harbor Mutual",
+                    ));
+                }
+                ensure_location(event.actor_coord, CampaignLocationId::HarborStudyCell)?;
+                if next.evidence_state != EvidenceState::Verified {
+                    return Err(CampaignError::State(
+                        "verify the exception notice before presenting it",
+                    ));
+                }
+                next.evidence_state = EvidenceState::Presented;
+                next.civic_cell_open = true;
+                let standing = next
+                    .factions
+                    .get_mut(&FactionId::HarborMutual)
+                    .expect("stable Harbor Mutual standing");
+                standing.trust_basis_points = 1_500;
+                standing.coalition_member = true;
+            }
+            CampaignEventKind::ActorMet { actor } => {
+                if next.current_objective() != CampaignObjectiveId::FirstContestComplete {
+                    return Err(CampaignError::State(
+                        "complete the first public contest before opening Registry review",
+                    ));
+                }
+                if actor != NamedActorId::MiraVoss {
+                    return Err(CampaignError::State("Mira Voss opens Registry review"));
+                }
+                let definition = actor_definition(actor);
+                ensure_content_location(event.actor_coord, definition.location, definition.name)?;
+                next.mira_met = true;
+            }
+            CampaignEventKind::DialogueResolved { node, choice } => {
+                if node != DialogueNodeId::RegistryEfficiencyScope {
+                    return Err(CampaignError::State("unknown campaign dialogue node"));
+                }
+                if !next.mira_met || next.registry_dialogue_resolved {
+                    return Err(CampaignError::State(
+                        "meet Mira before resolving the Registry scope argument",
+                    ));
+                }
+                if !dialogue_choice(choice).advances {
+                    return Err(CampaignError::IncorrectDialogueChoice(choice));
+                }
+                let definition = actor_definition(NamedActorId::MiraVoss);
+                ensure_content_location(event.actor_coord, definition.location, definition.name)?;
+                next.registry_dialogue_resolved = true;
+            }
+            CampaignEventKind::KnowledgeGateRecorded {
+                actor,
+                learning_event_sequence,
+            } => {
+                if actor != NamedActorId::JunPark {
+                    return Err(CampaignError::State(
+                        "Jun Park records the crypto circuit receipt",
+                    ));
+                }
+                if !next.registry_dialogue_resolved
+                    || next.knowledge_gate_learning_sequence.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "resolve Registry scope before recording the crypto circuit",
+                    ));
+                }
+                if learning_event_sequence == 0 {
+                    return Err(CampaignError::State(
+                        "crypto circuit receipt requires a nonzero learning event cursor",
+                    ));
+                }
+                let definition = actor_definition(actor);
+                ensure_content_location(event.actor_coord, definition.location, definition.name)?;
+                next.knowledge_gate_learning_sequence = Some(learning_event_sequence);
+            }
+            CampaignEventKind::VoluntaryContractInspected { contract } => {
+                if next.knowledge_gate_learning_sequence.is_none() {
+                    return Err(CampaignError::State(
+                        "complete the RSA/ElGamal/mastery circuit before counter-contract review",
+                    ));
+                }
+                let definition = contract_definition(contract);
+                ensure_content_location(
+                    event.actor_coord,
+                    definition.offered_at,
+                    definition.title,
+                )?;
+                if next.voluntary_contract_state(contract) != VoluntaryContractState::Unseen {
+                    return Err(CampaignError::State("voluntary contract already inspected"));
+                }
+                next.voluntary_contracts
+                    .insert(contract, VoluntaryContractState::Inspected);
+            }
+            CampaignEventKind::VoluntaryContractDecided { contract, decision } => {
+                let definition = contract_definition(contract);
+                ensure_content_location(
+                    event.actor_coord,
+                    definition.offered_at,
+                    definition.title,
+                )?;
+                if next.voluntary_contract_state(contract) != VoluntaryContractState::Inspected {
+                    return Err(CampaignError::State(
+                        "inspect the voluntary contract before accepting or refusing it",
+                    ));
+                }
+                let state = match decision {
+                    VoluntaryContractDecision::Accept => VoluntaryContractState::Accepted,
+                    VoluntaryContractDecision::Refuse => VoluntaryContractState::Refused,
+                };
+                next.voluntary_contracts.insert(contract, state);
+            }
+            CampaignEventKind::BranchCommitted { branch } => {
+                if next.branch.is_some() {
+                    return Err(CampaignError::State("Act I branch is already committed"));
+                }
+                let definition = branch_definition(branch);
+                ensure_content_location(
+                    event.actor_coord,
+                    definition.location,
+                    definition.id.key(),
+                )?;
+                if !next.voluntary_contract_state(definition.contract).decided() {
+                    return Err(CampaignError::State(
+                        "decide the selected branch's voluntary compact before committing",
+                    ));
+                }
+                for effect in definition.effects {
+                    let faction = effect.tendency.campaign_faction();
+                    let standing = next
+                        .factions
+                        .get_mut(&faction)
+                        .expect("stable Act-I faction standing");
+                    standing.trust_basis_points =
+                        apply_signed_u16(standing.trust_basis_points, effect.trust_delta, 10_000);
+                    standing.capacity = apply_signed_u8(standing.capacity, effect.capacity_delta);
+                }
+                let coalition = match branch {
+                    ActOneBranchId::HarborPublicLedger => FactionId::HarborMutual,
+                    ActOneBranchId::CharterCounterCompact => FactionId::CharterLeague,
+                };
+                next.factions
+                    .get_mut(&coalition)
+                    .expect("stable branch faction")
+                    .coalition_member = true;
+                next.branch = Some(branch);
+                next.unlock = Some(definition.unlock);
+            }
+            CampaignEventKind::PostActOneEntered { actor } => {
+                if next.branch.is_none() || next.post_act_one_entered {
+                    return Err(CampaignError::State(
+                        "complete exactly one Act-I branch before entering Tidegate",
+                    ));
+                }
+                if actor != PostActOneActorId::RafiSoren {
+                    return Err(CampaignError::State(
+                        "Rafi Soren opens the Tidegate emergency-scope dispute",
+                    ));
+                }
+                let definition = post_act_one_actor_definition(actor);
+                ensure_point_radius(
+                    event.actor_coord,
+                    TIDEGATE_SWITCHYARD.coord,
+                    definition.name,
+                )?;
+                next.post_act_one_entered = true;
+            }
+            CampaignEventKind::PostActOneScopeResolved { choice } => {
+                if !next.post_act_one_entered || next.phase_three_scope_resolved {
+                    return Err(CampaignError::State(
+                        "enter Tidegate before resolving its emergency-scope argument",
+                    ));
+                }
+                if !phase_three_scope_choice(choice).advances {
+                    return Err(CampaignError::IncorrectPhaseThreeScopeChoice(choice));
+                }
+                ensure_point_radius(
+                    event.actor_coord,
+                    TIDEGATE_SWITCHYARD.coord,
+                    TIDEGATE_SWITCHYARD.label,
+                )?;
+                next.phase_three_scope_resolved = true;
+            }
+            CampaignEventKind::PostActOneResolutionCommitted { resolution } => {
+                if !next.phase_three_scope_resolved || next.phase_three_resolution.is_some() {
+                    return Err(CampaignError::State(
+                        "resolve the Tidegate emergency-scope argument before one final bargain",
+                    ));
+                }
+                ensure_point_radius(
+                    event.actor_coord,
+                    TIDEGATE_SWITCHYARD.coord,
+                    TIDEGATE_SWITCHYARD.label,
+                )?;
+                let definition = phase_three_resolution(resolution);
+                let (faction, needed) = match definition.capacity_cost {
+                    PhaseThreeCapacityCost::ActOneCoalition(needed) => {
+                        let faction = match next.branch.expect("Act-I branch required above") {
+                            ActOneBranchId::HarborPublicLedger => FactionId::HarborMutual,
+                            ActOneBranchId::CharterCounterCompact => FactionId::CharterLeague,
+                        };
+                        (faction, needed)
+                    }
+                    PhaseThreeCapacityCost::Meshwrights(needed) => (FactionId::Meshwrights, needed),
+                };
+                let standing = next
+                    .factions
+                    .get_mut(&faction)
+                    .expect("stable Phase-3 capacity faction");
+                if standing.capacity < needed {
+                    return Err(CampaignError::CapacityCost {
+                        faction,
+                        needed,
+                        available: standing.capacity,
+                    });
+                }
+                standing.capacity -= needed;
+                next.phase_three_resolution = Some(resolution);
+                next.phase_three_relief_capacity = definition.relief_capacity;
+                next.phase_three_collective_action_window = definition.collective_action_window;
+                next.phase_three_exception_ticks = definition.temporary_exception_ticks;
+            }
+        }
+        next.last_event_sequence = event.event_sequence;
+        next.events.push(event.clone());
+        *self = next;
+        Ok(())
+    }
+
+    fn commit(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        kind: CampaignEventKind,
+    ) -> Result<(), CampaignError> {
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind,
+        };
+        self.apply_event(&event)
+    }
+}
+
+impl Default for CampaignState {
+    fn default() -> Self {
+        Self::starter()
+    }
+}
+
+fn ensure_contract(contract: CampaignContractId) -> Result<(), CampaignError> {
+    if contract == BASIC_ACCESS_CONTRACT.id {
+        Ok(())
+    } else {
+        Err(CampaignError::UnknownContract)
+    }
+}
+
+fn ensure_argument(argument: ArgumentId) -> Result<(), CampaignError> {
+    if argument == SIGNATURE_CONSENT_ARGUMENT.id {
+        Ok(())
+    } else {
+        Err(CampaignError::UnknownArgument)
+    }
+}
+
+fn ensure_evidence(evidence: EvidenceId) -> Result<(), CampaignError> {
+    if evidence == EXCEPTION_NOTICE_07.id {
+        Ok(())
+    } else {
+        Err(CampaignError::UnknownEvidence)
+    }
+}
+
+fn ensure_location(coord: Coord, site: CampaignLocationId) -> Result<(), CampaignError> {
+    let definition = campaign_location(site);
+    ensure_point_radius(coord, definition.coord, definition.label)
+}
+
+fn ensure_content_location(
+    coord: Coord,
+    location: LocationRef,
+    label: &'static str,
+) -> Result<(), CampaignError> {
+    ensure_point_radius(coord, location.coord(), label)
+}
+
+fn apply_signed_u16(value: u16, delta: i16, ceiling: u16) -> u16 {
+    (i32::from(value) + i32::from(delta)).clamp(0, i32::from(ceiling)) as u16
+}
+
+fn apply_signed_u8(value: u8, delta: i8) -> u8 {
+    (i16::from(value) + i16::from(delta)).clamp(0, i16::from(u8::MAX)) as u8
+}
+
+fn ensure_point_radius(
+    coord: Coord,
+    target: Coord,
+    label: &'static str,
+) -> Result<(), CampaignError> {
+    if coord
+        .x
+        .abs_diff(target.x)
+        .saturating_add(coord.y.abs_diff(target.y))
+        <= CAMPAIGN_INTERACTION_RADIUS as u32
+    {
+        Ok(())
+    } else {
+        Err(CampaignError::Location {
+            label,
+            target,
+            radius: CAMPAIGN_INTERACTION_RADIUS,
+        })
+    }
+}
+
+fn validate_actor(actor: &str) -> Result<(), CampaignError> {
+    if actor.is_empty() || actor.len() > MAX_CAMPAIGN_ACTOR_BYTES {
+        Err(CampaignError::InvalidActor {
+            size: actor.len(),
+            limit: MAX_CAMPAIGN_ACTOR_BYTES,
+        })
+    } else {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CampaignError {
+    Sequence {
+        expected: u64,
+        incoming: u64,
+    },
+    InvalidActor {
+        size: usize,
+        limit: usize,
+    },
+    EventCapacity(usize),
+    Location {
+        label: &'static str,
+        target: Coord,
+        radius: i32,
+    },
+    IncorrectVerdict {
+        argument: ArgumentId,
+        verdict: InferenceVerdict,
+    },
+    IncorrectDialogueChoice(DialogueChoiceId),
+    IncorrectPhaseThreeScopeChoice(PhaseThreeScopeChoiceId),
+    IncorrectPhaseThreeBargainChoice(PhaseThreeBargainChoiceId),
+    CapacityCost {
+        faction: FactionId,
+        needed: u8,
+        available: u8,
+    },
+    State(&'static str),
+    UnknownContract,
+    UnknownArgument,
+    UnknownEvidence,
+}
+
+impl fmt::Display for CampaignError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sequence { expected, incoming } => {
+                write!(
+                    f,
+                    "campaign event {incoming} does not match next {expected}"
+                )
+            }
+            Self::InvalidActor { size, limit } => {
+                write!(f, "campaign actor length {size} is outside 1..={limit}")
+            }
+            Self::EventCapacity(limit) => write!(f, "campaign event limit {limit} exceeded"),
+            Self::Location {
+                label,
+                target,
+                radius,
+            } => write!(
+                f,
+                "{label} is at {},{} radius={radius}; move into reach first",
+                target.x, target.y
+            ),
+            Self::IncorrectVerdict { argument, verdict } => write!(
+                f,
+                "{} verdict={} is rejected: {}",
+                argument.key(),
+                verdict.key(),
+                SIGNATURE_CONSENT_ARGUMENT.explanation
+            ),
+            Self::IncorrectDialogueChoice(choice) => write!(
+                f,
+                "{} does not preserve the supported premise and challenge only the unsupported scope jump: {}",
+                choice.key(),
+                dialogue_choice(*choice).reaction,
+            ),
+            Self::IncorrectPhaseThreeScopeChoice(choice) => write!(
+                f,
+                "{} confuses record authenticity, emergency need, consent, or institutional scope: {}",
+                choice.key(),
+                phase_three_scope_choice(*choice).reaction,
+            ),
+            Self::IncorrectPhaseThreeBargainChoice(choice) => write!(
+                f,
+                "{} is not a bounded Tidegate settlement: {}",
+                choice.key(),
+                phase_three_bargain_choice(*choice).reaction,
+            ),
+            Self::CapacityCost {
+                faction,
+                needed,
+                available,
+            } => write!(
+                f,
+                "{} capacity cost {needed} exceeds available {available}; the material bargain cannot be symbolic",
+                faction.key(),
+            ),
+            Self::State(message) => write!(f, "{message}"),
+            Self::UnknownContract => write!(f, "unknown campaign contract"),
+            Self::UnknownArgument => write!(f, "unknown campaign argument"),
+            Self::UnknownEvidence => write!(f, "unknown campaign evidence"),
+        }
+    }
+}
+
+impl std::error::Error for CampaignError {}
