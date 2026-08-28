@@ -1091,6 +1091,169 @@ pub fn phase_three_bargain_choice(
         .expect("all stable Phase-3 bargain choices have definitions")
 }
 
+pub const MAX_ACT_TWO_SITES: usize = 4;
+pub const MAX_ACT_TWO_ACTORS: usize = 4;
+pub const MAX_ACT_TWO_REVIEW_CHOICES: usize = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoSiteId {
+    BreakwaterForum,
+}
+
+impl ActTwoSiteId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::BreakwaterForum => "site.breakwater-forum",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoSiteDef {
+    pub id: ActTwoSiteId,
+    pub coord: Coord,
+    pub label: &'static str,
+    pub district_note: &'static str,
+}
+
+pub const BREAKWATER_FORUM: ActTwoSiteDef = ActTwoSiteDef {
+    id: ActTwoSiteId::BreakwaterForum,
+    coord: Coord::new(24, 14),
+    label: "Breakwater Forum / Lineweight Arcade",
+    district_note: "an ordinary-review hall where Tidegate's temporary settlement is audited after emergency pressure recedes",
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoActorId {
+    MaraKeene,
+}
+
+impl ActTwoActorId {
+    pub const ALL: [Self; 1] = [Self::MaraKeene];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::MaraKeene => "npc.mara-keene",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "mara" | "mara-keene" | "npc.mara-keene" => Some(Self::MaraKeene),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoActorDef {
+    pub id: ActTwoActorId,
+    pub name: &'static str,
+    pub affiliation: CivicTendencyId,
+    pub site: ActTwoSiteId,
+    pub role: &'static str,
+    pub motivation: &'static str,
+    pub disagreement: &'static str,
+}
+
+pub const ACT_TWO_ACTORS: [ActTwoActorDef; 1] = [ActTwoActorDef {
+    id: ActTwoActorId::MaraKeene,
+    name: "Mara Keene",
+    affiliation: CivicTendencyId::ReviewBench,
+    site: ActTwoSiteId::BreakwaterForum,
+    role: "Breakwater ordinary-review convenor",
+    motivation: "Emergency settlements should leave an inspectable trail showing whose capacity was spent, which refusal rights survived, and which temporary permissions actually expired.",
+    disagreement: "Mara rejects both pretending prior choices left no institutional residue and turning a successful emergency arrangement into a permanent constitutional template.",
+}];
+
+pub fn act_two_actor_definition(id: ActTwoActorId) -> &'static ActTwoActorDef {
+    ACT_TWO_ACTORS
+        .iter()
+        .find(|definition| definition.id == id)
+        .expect("all stable Act-II actor ids have definitions")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoAlignmentId {
+    HarborLed,
+    CharterLed,
+}
+
+impl ActTwoAlignmentId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::HarborLed => "alignment.harbor-led",
+            Self::CharterLed => "alignment.charter-led",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoReviewChoiceId {
+    PublicAuditSunset,
+    ReciprocalExitGuarantee,
+}
+
+impl ActTwoReviewChoiceId {
+    pub const ALL: [Self; 2] = [Self::PublicAuditSunset, Self::ReciprocalExitGuarantee];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::PublicAuditSunset => "choice.public-audit-sunset",
+            Self::ReciprocalExitGuarantee => "choice.reciprocal-exit-guarantee",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "audit"
+            | "sunset"
+            | "public-audit"
+            | "public-audit-sunset"
+            | "choice.public-audit-sunset" => Some(Self::PublicAuditSunset),
+            "exit"
+            | "reciprocal"
+            | "exit-guarantee"
+            | "reciprocal-exit-guarantee"
+            | "choice.reciprocal-exit-guarantee" => Some(Self::ReciprocalExitGuarantee),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoReviewChoiceDef {
+    pub id: ActTwoReviewChoiceId,
+    pub label: &'static str,
+    pub primary_tendency: CivicTendencyId,
+    pub institutional_tendency: CivicTendencyId,
+    pub reaction: &'static str,
+}
+
+pub const ACT_TWO_REVIEW_CHOICES: [ActTwoReviewChoiceDef; 2] = [
+    ActTwoReviewChoiceDef {
+        id: ActTwoReviewChoiceId::PublicAuditSunset,
+        label: "Publish the Tidegate capacity ledger and require ordinary Review Bench sunset findings before any emergency mechanism can be reused.",
+        primary_tendency: CivicTendencyId::HarborMutual,
+        institutional_tendency: CivicTendencyId::ReviewBench,
+        reaction: "Mara records a public audit mandate: collective bargaining evidence remains visible, while the emergency mechanism must justify itself again under ordinary review rather than inheriting permanent authority.",
+    },
+    ActTwoReviewChoiceDef {
+        id: ActTwoReviewChoiceId::ReciprocalExitGuarantee,
+        label: "Require every interoperable relief compact to preserve provider exit, participant refusal, and a common failover route before it can be renewed.",
+        primary_tendency: CivicTendencyId::CharterLeague,
+        institutional_tendency: CivicTendencyId::Meshwrights,
+        reaction: "Mara records a reciprocal exit mandate: useful coordination survives, but neither provider membership nor the emergency compact becomes the only route through the shared protocol.",
+    },
+];
+
+pub fn act_two_review_choice(id: ActTwoReviewChoiceId) -> &'static ActTwoReviewChoiceDef {
+    ACT_TWO_REVIEW_CHOICES
+        .iter()
+        .find(|choice| choice.id == id)
+        .expect("all stable Act-II review choices have definitions")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContentValidationError {
     Capacity(&'static str),
@@ -1101,11 +1264,12 @@ pub enum ContentValidationError {
     DialogueShape,
     BranchShape(ActOneBranchId),
     PhaseThreeShape(&'static str),
+    ActTwoShape(&'static str),
 }
 
 impl fmt::Display for ContentValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "invalid Act-I campaign content: {self:?}")
+        write!(f, "invalid campaign content: {self:?}")
     }
 }
 
@@ -1209,6 +1373,59 @@ pub fn validate_act_one_content() -> Result<(), ContentValidationError> {
         require_text("branch sequel seed", branch.sequel_seed)?;
     }
 
+    Ok(())
+}
+
+pub fn validate_act_two_content() -> Result<(), ContentValidationError> {
+    let sites = [BREAKWATER_FORUM];
+    if sites.len() > MAX_ACT_TWO_SITES {
+        return Err(ContentValidationError::Capacity("Act-II sites"));
+    }
+    if ACT_TWO_ACTORS.len() > MAX_ACT_TWO_ACTORS {
+        return Err(ContentValidationError::Capacity("Act-II actors"));
+    }
+    if ACT_TWO_REVIEW_CHOICES.is_empty()
+        || ACT_TWO_REVIEW_CHOICES.len() > MAX_ACT_TWO_REVIEW_CHOICES
+    {
+        return Err(ContentValidationError::ActTwoShape(
+            "ordinary review needs bounded choices",
+        ));
+    }
+
+    let mut keys = BTreeSet::new();
+    for site in sites {
+        if !keys.insert(site.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(site.id.key()));
+        }
+        require_text("Act-II site label", site.label)?;
+        require_text("Act-II district note", site.district_note)?;
+    }
+    for actor in ACT_TWO_ACTORS {
+        if !keys.insert(actor.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(actor.id.key()));
+        }
+        if actor.site != ActTwoSiteId::BreakwaterForum {
+            return Err(ContentValidationError::ActTwoShape(
+                "Act-II actor must reference a stable site",
+            ));
+        }
+        require_text("Act-II actor name", actor.name)?;
+        require_text("Act-II actor role", actor.role)?;
+        require_text("Act-II actor motivation", actor.motivation)?;
+        require_text("Act-II actor disagreement", actor.disagreement)?;
+    }
+    for choice in ACT_TWO_REVIEW_CHOICES {
+        if !keys.insert(choice.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(choice.id.key()));
+        }
+        if choice.primary_tendency == choice.institutional_tendency {
+            return Err(ContentValidationError::ActTwoShape(
+                "review choice must join two distinct civic tendencies",
+            ));
+        }
+        require_text("Act-II review choice", choice.label)?;
+        require_text("Act-II review reaction", choice.reaction)?;
+    }
     Ok(())
 }
 

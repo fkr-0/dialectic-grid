@@ -209,14 +209,36 @@ The campaign regime, its AI, every policy and every contract above are fictional
 
 Primary conceptual anchors for future accuracy review: Schmitt, *Political Theology* and *The Concept of the Political*; Rand, *Capitalism: The Unknown Ideal* and her essays on individual rights; Marx, the *Economic and Philosophic Manuscripts of 1844*, *The German Ideology*, and *Capital*; Sartre, *Being and Nothingness* and *Existentialism Is a Humanism*; Camus, *The Myth of Sisyphus* and *The Rebel*. The campaign paraphrases concepts; it does not quote these works as dialogue authority.
 
-## Campaign commands through Phase 3
+## Act II Phase 4 — Breakwater ordinary review
+
+Phase 4 advances Act II with one bounded consequence segment instead of another disconnected quest. `site.breakwater-forum` at `(24,14)` is reachable from Tidegate and introduces **Mara Keene**, a fictional Review Bench convenor. Mara is not a philosopher avatar: her authored dispute is whether an emergency settlement can remain useful without being laundered into permanent constitutional authority.
+
+Breakwater reacts to authoritative prior campaign state rather than asking the player to restate an alignment:
+
+- Harbor-vs-Charter alignment is derived from the accumulated faction trust projection at the moment Breakwater is entered, with the Act-I branch only as a deterministic tie-break.
+- The exercised branch compact remains visible as `accepted-voluntarily` or `refused-without-civic-penalty`.
+- The Registry distinction remains explicit as `credential-authenticity-not-eligibility`; authenticated records still do not settle eligibility or legitimacy.
+- The chosen Tidegate settlement remains visible. Entering Breakwater advances exactly one ordinary campaign tick: a mutual reserve changes `action-window=2` to `1`, while an interoperable waiver changes `exception-ticks=2` to `1`. The other counter is untouched.
+
+Mara has four authored reactions for Harbor/Charter × reserve/waiver. The player then records one of two ordinary-review mandates:
+
+| Stable choice | Consequence |
+|---|---|
+| `choice.public-audit-sunset` | increases Review Bench trust by 300 and Harbor trust by 200 when Harbor is the accumulated alignment, otherwise 75 |
+| `choice.reciprocal-exit-guarantee` | increases Meshwright trust by 300 and Charter trust by 200 when Charter is the accumulated alignment, otherwise 75 |
+
+The larger response is alignment-sensitive, but there is still no hidden global morality score. Every faction dimension remains separately inspectable and exactly replayable. Phase 4 adds only `ActTwoEntered` and `ActTwoReviewCommitted`; a completed Breakwater path therefore has 16 local campaign events, still far below both `MAX_CAMPAIGN_EVENTS=64` and the existing DGF1 journal ceiling of 256.
+
+Phase 4 does **not** invent a campaign DGF1 kind tag. DGF1 still owns only its previously qualified semantic domains. The shared actor-size/journal bounds are checked as readiness evidence; actual campaign federation remains a distinct versioned phase rather than an implicit transport change.
+
+## Campaign commands through Phase 4
 
 ```text
 story
 story sites
 story people
 story compacts
-talk mira|imani|sable|jun|rafi|tamsin|nia
+talk mira|imani|sable|jun|rafi|tamsin|nia|mara
 contract access-01
 contract sign access-01
 reason signature-consent valid|invalid
@@ -226,6 +248,7 @@ civic present exception-07
 challenge registry separate|deny-authenticity|reject-contracts
 challenge exception bounded|forged|consent
 settle tidegate reserve|waiver|permanent
+mandate breakwater audit|exit
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -236,14 +259,14 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phase 3 preserves the original five Phase-1 event meanings and all six Phase-2 event meanings, then appends exactly three typed local events: `PostActOneEntered`, `PostActOneScopeResolved`, and `PostActOneResolutionCommitted`. `CampaignState::replay` still starts from genesis and must reconstruct the exact campaign/faction/contract/argument/Tidegate projection. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact decisions, skipped Tidegate scope, duplicate branch commits, and duplicate Tidegate events all fail before authoritative mutation. Capacity is deducted only on the cloned next state after every precondition passes, so a failed material bargain cannot partially spend a faction resource.
+Phase 4 preserves the original five Phase-1 event meanings, all six Phase-2 event meanings, and the three Phase-3 Tidegate events, then appends exactly two typed local events: `ActTwoEntered` and `ActTwoReviewCommitted`. `CampaignState::replay` still starts from genesis and must reconstruct the exact campaign/faction/contract/argument/Tidegate/Breakwater projection. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact decisions, skipped Tidegate scope, skipped Breakwater entry, duplicate branch commits, and duplicate consequence events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
-The campaign stores a nonzero learning-event receipt only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Campaign replay does not duplicate learning-state authority, and Phase 3 still allocates no DGF1 tag or snapshot field.
+The campaign stores a nonzero learning-event receipt only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Campaign replay does not duplicate learning-state authority, and Phase 4 still allocates no DGF1 tag or snapshot field.
 
-## Remaining architecture/content gaps
+## Remaining architecture/content gaps after Phase 4
 
-The first post-Act-I dispute is now playable and locally replayable. Concrete next gameplay work, if authorized, can deepen the consequences of the Tidegate choice: make the two-tick action/exception projections expire through a later authored segment, add a second site that reacts differently to Harbor versus Charter history, or create a later institutional interoperability conflict that consumes the established relief result. Those are forward gameplay tranches, not prerequisites for Phase 3.
+Act II now has a first downstream political consequence rather than only the Tidegate settlement itself. The next substantial gameplay segment should expand the RSA/ElGamal foundation with philosophically grounded mastery challenges and durable knowledge receipts that alter a later Act-II branch. It should reuse the canonical mastery graph/review authority or extend that graph explicitly; campaign code must not manufacture an independent learning score.
 
-Campaign federation/snapshot authority remains deliberately deferred. The current Phase-3 segment needs no persistence redesign: exact local replay is sufficient and qualified. A future persistence phase must explicitly version and justify any DGF1/DGS1 extension rather than silently serializing these local campaign events into the already-qualified federation domains.
+Campaign federation/snapshot authority remains deliberately deferred. A future federation-readiness segment must coordinate with `dialectic-grid-federation`, choose an explicit versioned semantic kind/snapshot projection, prove complete campaign events and knowledge receipts fit the 4096-byte DGF1 envelope, and stay within the 256-event sender journal bound. Phase 4 intentionally does not reinterpret claim absence or spare envelope capacity as permission to alter the transport contract.

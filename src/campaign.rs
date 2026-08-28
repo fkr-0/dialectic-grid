@@ -2,12 +2,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::campaign_content::{
-    actor_definition, branch_definition, contract_definition, dialogue_choice,
-    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ArcUnlock, DialogueChoiceId,
+    act_two_actor_definition, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
+    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
+    ActTwoActorId, ActTwoAlignmentId, ActTwoReviewChoiceId, ArcUnlock, DialogueChoiceId,
     DialogueNodeId, LocationRef, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost,
     PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
-    NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
+    ACT_TWO_ACTORS, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
+    PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
     REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
 use crate::world::Coord;
@@ -358,6 +360,8 @@ pub enum CampaignObjectiveId {
     ChallengeEmergencyScope,
     ResolveTidegateBargain,
     TidegateDisputeComplete,
+    ResolveBreakwaterReview,
+    BreakwaterReviewComplete,
 }
 
 impl CampaignObjectiveId {
@@ -378,6 +382,8 @@ impl CampaignObjectiveId {
             Self::ChallengeEmergencyScope => "act2.challenge-emergency-scope",
             Self::ResolveTidegateBargain => "act2.resolve-tidegate-bargain",
             Self::TidegateDisputeComplete => "act2.tidegate-dispute-complete",
+            Self::ResolveBreakwaterReview => "act2.resolve-breakwater-review",
+            Self::BreakwaterReviewComplete => "act2.breakwater-review-complete",
         }
     }
 }
@@ -439,6 +445,12 @@ pub enum CampaignEventKind {
     PostActOneResolutionCommitted {
         resolution: PhaseThreeResolutionId,
     },
+    ActTwoEntered {
+        actor: ActTwoActorId,
+    },
+    ActTwoReviewCommitted {
+        choice: ActTwoReviewChoiceId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -459,6 +471,9 @@ pub struct CampaignState {
     phase_three_relief_capacity: u8,
     phase_three_collective_action_window: u8,
     phase_three_exception_ticks: u8,
+    act_two_entered: bool,
+    act_two_alignment: Option<ActTwoAlignmentId>,
+    act_two_review: Option<ActTwoReviewChoiceId>,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -524,6 +539,9 @@ impl CampaignState {
             phase_three_relief_capacity: 0,
             phase_three_collective_action_window: 0,
             phase_three_exception_ticks: 0,
+            act_two_entered: false,
+            act_two_alignment: None,
+            act_two_review: None,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -607,6 +625,23 @@ impl CampaignState {
         self.phase_three_exception_ticks
     }
 
+    pub const fn act_two_entered(&self) -> bool {
+        self.act_two_entered
+    }
+
+    pub const fn act_two_alignment(&self) -> Option<ActTwoAlignmentId> {
+        self.act_two_alignment
+    }
+
+    pub const fn act_two_review(&self) -> Option<ActTwoReviewChoiceId> {
+        self.act_two_review
+    }
+
+    pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
+        self.branch
+            .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
+    }
+
     pub fn current_objective(&self) -> CampaignObjectiveId {
         if self.contract_state == ContractState::Unseen {
             return CampaignObjectiveId::ReachRegistry;
@@ -638,7 +673,15 @@ impl CampaignState {
             if self.phase_three_resolution.is_none() {
                 return CampaignObjectiveId::ResolveTidegateBargain;
             }
-            return CampaignObjectiveId::TidegateDisputeComplete;
+            if !self.act_two_entered {
+                // Preserve the exact qualified Phase-3 end-state until the
+                // player explicitly enters the Breakwater consequence segment.
+                return CampaignObjectiveId::TidegateDisputeComplete;
+            }
+            if self.act_two_review.is_none() {
+                return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            return CampaignObjectiveId::BreakwaterReviewComplete;
         }
         if !self.mira_met {
             // Preserve the qualified Phase-1 end-state label until the player
@@ -668,14 +711,21 @@ impl CampaignState {
         let next = match self.current_objective() {
             CampaignObjectiveId::FirstContestComplete => " | next=talk npc.mira-voss at 40,4",
             CampaignObjectiveId::ActOneComplete => " | next=talk npc.rafi-soren at 32,11",
+            CampaignObjectiveId::TidegateDisputeComplete => " | next=talk npc.mara-keene at 24,14",
+            CampaignObjectiveId::ResolveBreakwaterReview => " | next=mandate breakwater audit|exit",
             _ => "",
         };
         let phase_three = self
             .phase_three_resolution
             .map(PhaseThreeResolutionId::key)
             .unwrap_or("none");
+        let breakwater = self
+            .act_two_review
+            .map(ActTwoReviewChoiceId::key)
+            .unwrap_or("none");
         format!(
-            "MAIN STORY: act=I Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={}{} | story sites|people|compacts",
+            if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
             self.contract_state.label(),
@@ -688,8 +738,32 @@ impl CampaignState {
             self.phase_three_relief_capacity,
             self.phase_three_collective_action_window,
             self.phase_three_exception_ticks,
+            self.act_two_entered,
+            breakwater,
             next,
         )
+    }
+
+    pub fn breakwater_actor_reaction(&self) -> &'static str {
+        match (self.act_two_alignment, self.phase_three_resolution) {
+            (
+                Some(ActTwoAlignmentId::HarborLed),
+                Some(PhaseThreeResolutionId::MutualCapacityReserve),
+            ) => "Harbor's accumulated trust made worker-controlled capacity politically credible; Tidegate used that leverage without dissolving the emergency lane, so Mara asks whether the public ledger can audit both bargaining power and the lane's remaining obligations.",
+            (
+                Some(ActTwoAlignmentId::HarborLed),
+                Some(PhaseThreeResolutionId::SunsetInteroperableWaiver),
+            ) => "Harbor still carries the stronger civic mandate, but Tidegate spent Meshwright capacity on a temporary interoperability exception; Mara treats the mismatch as evidence that popular legitimacy and technical necessity can point through different institutions.",
+            (
+                Some(ActTwoAlignmentId::CharterLed),
+                Some(PhaseThreeResolutionId::MutualCapacityReserve),
+            ) => "Charter's accumulated trust came from an exercised refusal path, yet Tidegate later spent coalition capacity on a shared reserve; Mara asks whether voluntary exit remains meaningful when emergency interdependence requires collective infrastructure.",
+            (
+                Some(ActTwoAlignmentId::CharterLed),
+                Some(PhaseThreeResolutionId::SunsetInteroperableWaiver),
+            ) => "Charter's exercised refusal and Tidegate's temporary interoperable waiver point in the same plural-provider direction; Mara therefore focuses on the harder consequence: whether a successful exception will really sunset once it becomes convenient.",
+            _ => "Breakwater has no complete downstream record yet; finish one Tidegate settlement before drawing Act-II consequences.",
+        }
     }
 
     pub fn sites_summary(&self) -> String {
@@ -698,7 +772,7 @@ impl CampaignState {
         let annex = ACT_ONE_SITES[0];
         let freehouse = ACT_ONE_SITES[1];
         format!(
-            "STORY SITES: {}@{},{} | Public Key Lab@{},{} | {}@{},{} | {}@{},{} | {}@{},{} | {}@{},{}",
+            "STORY SITES: {}@{},{} | Public Key Lab@{},{} | {}@{},{} | {}@{},{} | {}@{},{} | {}@{},{} | {}@{},{}",
             registry.id.key(),
             registry.coord.x,
             registry.coord.y,
@@ -716,6 +790,9 @@ impl CampaignState {
             TIDEGATE_SWITCHYARD.id.key(),
             TIDEGATE_SWITCHYARD.coord.x,
             TIDEGATE_SWITCHYARD.coord.y,
+            BREAKWATER_FORUM.id.key(),
+            BREAKWATER_FORUM.coord.x,
+            BREAKWATER_FORUM.coord.y,
         )
     }
 
@@ -745,7 +822,57 @@ impl CampaignState {
                 actor.role,
             )
         }));
+        people.extend(ACT_TWO_ACTORS.iter().map(|actor| {
+            format!(
+                "{} [{}] @{},{} affiliation={} role={}",
+                actor.id.key(),
+                actor.name,
+                BREAKWATER_FORUM.coord.x,
+                BREAKWATER_FORUM.coord.y,
+                actor.affiliation.key(),
+                actor.role,
+            )
+        }));
         people.join(" | ")
+    }
+
+    pub fn breakwater_consequence_summary(&self) -> String {
+        let branch = self.branch.map(ActOneBranchId::key).unwrap_or("none");
+        let alignment = self
+            .act_two_alignment
+            .map(ActTwoAlignmentId::key)
+            .unwrap_or("not-recorded");
+        let compact = self
+            .branch_contract_state()
+            .map(VoluntaryContractState::label)
+            .unwrap_or("not-decided");
+        let tidegate = self
+            .phase_three_resolution
+            .map(PhaseThreeResolutionId::key)
+            .unwrap_or("none");
+        format!(
+            "BREAKWATER CONSEQUENCE: registry-scope=credential-authenticity-not-eligibility branch={} civic-alignment={} branch-compact={} tidegate={} relief-capacity={} action-window={} exception-ticks={}",
+            branch,
+            alignment,
+            compact,
+            tidegate,
+            self.phase_three_relief_capacity,
+            self.phase_three_collective_action_window,
+            self.phase_three_exception_ticks,
+        )
+    }
+
+    pub fn breakwater_review_summary(&self) -> String {
+        let choices = ACT_TWO_REVIEW_CHOICES
+            .iter()
+            .map(|choice| format!("{}={}", choice.id.key(), choice.label))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "ORDINARY REVIEW @ {}: prior branch, exercised compact decision, civic tendency, and Tidegate settlement remain evidence rather than a morality score // choices: {}",
+            BREAKWATER_FORUM.id.key(),
+            choices,
+        )
     }
 
     pub fn voluntary_contract_summary(&self) -> String {
@@ -1103,6 +1230,41 @@ impl CampaignState {
         Ok(resolution)
     }
 
+    pub fn enter_act_two(
+        &mut self,
+        actor_id: ActTwoActorId,
+        actor: &str,
+        coord: Coord,
+    ) -> Result<bool, CampaignError> {
+        if actor_id != ActTwoActorId::MaraKeene {
+            return Err(CampaignError::State(
+                "Mara Keene opens the Breakwater ordinary-review segment",
+            ));
+        }
+        if self.act_two_entered {
+            return Ok(false);
+        }
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::ActTwoEntered { actor: actor_id },
+        )?;
+        Ok(true)
+    }
+
+    pub fn commit_act_two_review(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        choice: ActTwoReviewChoiceId,
+    ) -> Result<(), CampaignError> {
+        self.commit(
+            actor,
+            coord,
+            CampaignEventKind::ActTwoReviewCommitted { choice },
+        )
+    }
+
     pub fn replay(events: &[CampaignEvent]) -> Result<Self, CampaignError> {
         let mut state = Self::starter();
         for event in events {
@@ -1389,6 +1551,102 @@ impl CampaignState {
                 next.phase_three_relief_capacity = definition.relief_capacity;
                 next.phase_three_collective_action_window = definition.collective_action_window;
                 next.phase_three_exception_ticks = definition.temporary_exception_ticks;
+            }
+            CampaignEventKind::ActTwoEntered { actor } => {
+                if next.phase_three_resolution.is_none() || next.act_two_entered {
+                    return Err(CampaignError::State(
+                        "complete exactly one Tidegate settlement before entering Breakwater review",
+                    ));
+                }
+                if actor != ActTwoActorId::MaraKeene {
+                    return Err(CampaignError::State(
+                        "Mara Keene opens the Breakwater ordinary-review segment",
+                    ));
+                }
+                let definition = act_two_actor_definition(actor);
+                ensure_point_radius(event.actor_coord, BREAKWATER_FORUM.coord, definition.name)?;
+
+                let harbor = next.faction(FactionId::HarborMutual).trust_basis_points;
+                let charter = next.faction(FactionId::CharterLeague).trust_basis_points;
+                let alignment = if harbor > charter {
+                    ActTwoAlignmentId::HarborLed
+                } else if charter > harbor {
+                    ActTwoAlignmentId::CharterLed
+                } else {
+                    match next
+                        .branch
+                        .expect("Tidegate settlement requires Act-I branch")
+                    {
+                        ActOneBranchId::HarborPublicLedger => ActTwoAlignmentId::HarborLed,
+                        ActOneBranchId::CharterCounterCompact => ActTwoAlignmentId::CharterLed,
+                    }
+                };
+
+                match next
+                    .phase_three_resolution
+                    .expect("checked Tidegate resolution above")
+                {
+                    PhaseThreeResolutionId::MutualCapacityReserve => {
+                        if next.phase_three_collective_action_window == 0 {
+                            return Err(CampaignError::State(
+                                "Breakwater review expected the bounded Tidegate action window to remain observable",
+                            ));
+                        }
+                        next.phase_three_collective_action_window -= 1;
+                    }
+                    PhaseThreeResolutionId::SunsetInteroperableWaiver => {
+                        if next.phase_three_exception_ticks == 0 {
+                            return Err(CampaignError::State(
+                                "Breakwater review expected the bounded Tidegate exception to remain observable",
+                            ));
+                        }
+                        next.phase_three_exception_ticks -= 1;
+                    }
+                }
+                next.act_two_entered = true;
+                next.act_two_alignment = Some(alignment);
+            }
+            CampaignEventKind::ActTwoReviewCommitted { choice } => {
+                if !next.act_two_entered || next.act_two_review.is_some() {
+                    return Err(CampaignError::State(
+                        "enter Breakwater Forum before committing one ordinary-review mandate",
+                    ));
+                }
+                ensure_point_radius(
+                    event.actor_coord,
+                    BREAKWATER_FORUM.coord,
+                    BREAKWATER_FORUM.label,
+                )?;
+                let alignment = next
+                    .act_two_alignment
+                    .expect("Breakwater entry records civic alignment");
+                let definition = act_two_review_choice(choice);
+                let aligned = matches!(
+                    (alignment, definition.primary_tendency),
+                    (
+                        ActTwoAlignmentId::HarborLed,
+                        crate::campaign_content::CivicTendencyId::HarborMutual
+                    ) | (
+                        ActTwoAlignmentId::CharterLed,
+                        crate::campaign_content::CivicTendencyId::CharterLeague
+                    )
+                );
+                let primary_delta = if aligned { 200 } else { 75 };
+                let primary = definition.primary_tendency.campaign_faction();
+                let institutional = definition.institutional_tendency.campaign_faction();
+                let primary_standing = next
+                    .factions
+                    .get_mut(&primary)
+                    .expect("stable Act-II primary faction");
+                primary_standing.trust_basis_points =
+                    apply_signed_u16(primary_standing.trust_basis_points, primary_delta, 10_000);
+                let institutional_standing = next
+                    .factions
+                    .get_mut(&institutional)
+                    .expect("stable Act-II institutional faction");
+                institutional_standing.trust_basis_points =
+                    apply_signed_u16(institutional_standing.trust_basis_points, 300, 10_000);
+                next.act_two_review = Some(choice);
             }
         }
         next.last_event_sequence = event.event_sequence;

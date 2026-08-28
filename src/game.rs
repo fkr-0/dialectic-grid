@@ -3,10 +3,11 @@ use crate::campaign::{
     SIGNATURE_CONSENT_ARGUMENT,
 };
 use crate::campaign_content::{
-    actor_definition, branch_definition, contract_definition, dialogue_choice,
-    phase_three_resolution, phase_three_scope_choice, post_act_one_actor_definition,
-    ActOneBranchId, ActOneContractId, KnowledgeRequirement, NamedActorId, PostActOneActorId,
-    RewardDef, ACT_ONE_KNOWLEDGE_GATE, TIDEGATE_SWITCHYARD,
+    act_two_actor_definition, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_resolution, phase_three_scope_choice,
+    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
+    KnowledgeRequirement, NamedActorId, PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE,
+    BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
 };
 use crate::command::Command;
 use crate::governance::{GovernanceState, ProposalStatus, VotingRule};
@@ -177,6 +178,60 @@ impl Game {
             campaign: CampaignState::starter(),
             next_learning_event: 1,
             next_interaction_event: 1,
+        }
+    }
+
+    fn campaign_act_two_talk(&mut self, actor: ActTwoActorId) {
+        let definition = act_two_actor_definition(actor);
+        if !within_interaction_radius(self.player.pos, BREAKWATER_FORUM.coord) {
+            self.status = format!(
+                "STORY LOCK: {} is at {},{}; move into reach before talk {}.",
+                definition.name,
+                BREAKWATER_FORUM.coord.x,
+                BREAKWATER_FORUM.coord.y,
+                actor.key(),
+            );
+            return;
+        }
+        if self.campaign.phase_three_resolution().is_none() {
+            self.status = format!(
+                "{}: STORY LOCK: finish the Tidegate settlement before ordinary review can audit its consequences.",
+                definition.name.to_ascii_uppercase(),
+            );
+            return;
+        }
+
+        if !self.campaign.act_two_entered() {
+            if let Err(error) = self
+                .campaign
+                .enter_act_two(actor, &self.player.id, self.player.pos)
+            {
+                self.status = format!("STORY LOCK: {error}");
+                return;
+            }
+        }
+
+        let alignment = self
+            .campaign
+            .act_two_alignment()
+            .map(|alignment| alignment.key())
+            .unwrap_or("not-recorded");
+        if self.campaign.act_two_review().is_none() {
+            self.status = format!(
+                "MARA KEENE: {} // disagreement={} // accumulated={} // reaction={} // {} // {}",
+                definition.motivation,
+                definition.disagreement,
+                alignment,
+                self.campaign.breakwater_actor_reaction(),
+                self.campaign.breakwater_consequence_summary(),
+                self.campaign.breakwater_review_summary(),
+            );
+        } else {
+            self.status = format!(
+                "MARA KEENE: ordinary review is recorded; prior choices remain inspectable rather than erased // accumulated={} // {}",
+                alignment,
+                self.campaign.breakwater_consequence_summary(),
+            );
         }
     }
 
@@ -352,6 +407,7 @@ impl Game {
             }
             Command::CampaignTalk(actor) => self.campaign_talk(actor),
             Command::CampaignPostTalk(actor) => self.campaign_post_talk(actor),
+            Command::CampaignActTwoTalk(actor) => self.campaign_act_two_talk(actor),
             Command::CampaignDialogue(choice) => {
                 match self.campaign.resolve_registry_dialogue(
                     &self.player.id,
@@ -408,6 +464,27 @@ impl Game {
                         );
                     }
                     Err(error) => self.status = format!("BARGAIN FAIL: {error}"),
+                }
+            }
+            Command::CampaignActTwoReview(choice) => {
+                match self
+                    .campaign
+                    .commit_act_two_review(&self.player.id, self.player.pos, choice)
+                {
+                    Ok(()) => {
+                        let definition = act_two_review_choice(choice);
+                        self.status = format!(
+                            "BREAKWATER REVIEW COMMITTED: {} // alignment={} // {} // {}",
+                            choice.key(),
+                            self.campaign
+                                .act_two_alignment()
+                                .map(|alignment| alignment.key())
+                                .unwrap_or("not-recorded"),
+                            definition.reaction,
+                            self.campaign.breakwater_consequence_summary(),
+                        );
+                    }
+                    Err(error) => self.status = format!("REVIEW FAIL: {error}"),
                 }
             }
             Command::VoluntaryContractInspect(contract) => {
@@ -1383,7 +1460,7 @@ fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
 }
 
 pub const fn help_text() -> &'static str {
-    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal> | quests | quest <rsa|elgamal|synthesis> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal> | quests | quest <rsa|elgamal|synthesis> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
 }
 
 fn mastery_keys(graph: &MasteryGraph, ids: &[MasteryNodeId]) -> Vec<&'static str> {

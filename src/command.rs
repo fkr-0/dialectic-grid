@@ -2,8 +2,8 @@ use crate::campaign::{
     ArgumentId, CampaignContractId, EvidenceId, InferenceVerdict, VoluntaryContractDecision,
 };
 use crate::campaign_content::{
-    ActOneBranchId, ActOneContractId, DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId,
-    PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoReviewChoiceId, DialogueChoiceId,
+    NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -49,9 +49,11 @@ pub enum Command {
     CampaignCompacts,
     CampaignTalk(NamedActorId),
     CampaignPostTalk(PostActOneActorId),
+    CampaignActTwoTalk(ActTwoActorId),
     CampaignDialogue(DialogueChoiceId),
     CampaignPhaseThreeScope(PhaseThreeScopeChoiceId),
     CampaignPhaseThreeBargain(PhaseThreeBargainChoiceId),
+    CampaignActTwoReview(ActTwoReviewChoiceId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -206,6 +208,7 @@ pub fn parse(input: &str) -> Result<Command, String> {
             } else {
                 PostActOneActorId::from_key(key)
                     .map(Command::CampaignPostTalk)
+                    .or_else(|| ActTwoActorId::from_key(key).map(Command::CampaignActTwoTalk))
                     .ok_or_else(|| format!("unknown campaign actor '{key}'"))
             }
         }
@@ -243,6 +246,19 @@ pub fn parse(input: &str) -> Result<Command, String> {
             PhaseThreeBargainChoiceId::from_key(key)
                 .map(Command::CampaignPhaseThreeBargain)
                 .ok_or_else(|| format!("unknown Tidegate bargain choice '{key}'"))
+        }
+        "mandate" => {
+            let (node, key) = match (parts.get(1), parts.get(2)) {
+                (Some(node), Some(key)) => (*node, *key),
+                (Some(key), None) => ("breakwater", *key),
+                _ => return Err("usage: mandate [breakwater] <audit|exit>".into()),
+            };
+            if !node.eq_ignore_ascii_case("breakwater") {
+                return Err("usage: mandate [breakwater] <audit|exit>".into());
+            }
+            ActTwoReviewChoiceId::from_key(key)
+                .map(Command::CampaignActTwoReview)
+                .ok_or_else(|| format!("unknown Breakwater review choice '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
@@ -468,5 +484,22 @@ mod tests {
             Command::CivicPresent(EvidenceId::ExceptionNotice07)
         );
         assert_eq!(parse("factions").unwrap(), Command::Factions);
+    }
+
+    #[test]
+    fn parses_act_two_breakwater_commands_as_stable_semantic_ids() {
+        assert_eq!(
+            parse("talk mara").unwrap(),
+            Command::CampaignActTwoTalk(ActTwoActorId::MaraKeene)
+        );
+        assert_eq!(
+            parse("mandate breakwater audit").unwrap(),
+            Command::CampaignActTwoReview(ActTwoReviewChoiceId::PublicAuditSunset)
+        );
+        assert_eq!(
+            parse("mandate exit").unwrap(),
+            Command::CampaignActTwoReview(ActTwoReviewChoiceId::ReciprocalExitGuarantee)
+        );
+        assert!(parse("mandate registry audit").is_err());
     }
 }
