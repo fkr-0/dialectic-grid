@@ -7,8 +7,9 @@ use crate::campaign_content::{
     ActTwoDownstreamOperationId, ActTwoHandoffDispositionId, ActTwoHearingRemedyId,
     ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoLaborSettlementOperationId,
     ActTwoPublicAnnotationOperationId, ActTwoPublicNoticeOperationId,
-    ActTwoPublicResourceOperationId, ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId,
-    PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActTwoPublicReasoningOperationId, ActTwoPublicResourceOperationId, ActTwoReviewChoiceId,
+    DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId,
+    PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -72,6 +73,7 @@ pub enum Command {
     CampaignActTwoPublicNotice(ActTwoPublicNoticeOperationId),
     CampaignActTwoCivicWatch(ActTwoCivicWatchOperationId),
     CampaignActTwoPublicAnnotation(ActTwoPublicAnnotationOperationId),
+    CampaignActTwoPublicReasoning(ActTwoPublicReasoningOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -387,6 +389,17 @@ pub fn parse(input: &str) -> Result<Command, String> {
                 .map(Command::CampaignActTwoPublicAnnotation)
                 .ok_or_else(|| format!("unknown Charter public-annotation operation '{key}'"))
         }
+        "acknowledge" | "public-reasoning" | "reasoning-register" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: acknowledge <review|dissent>".to_string())?;
+            ActTwoPublicReasoningOperationId::from_key(key)
+                .map(Command::CampaignActTwoPublicReasoning)
+                .ok_or_else(|| format!("unknown Tidegate public-reasoning operation '{key}'"))
+        }
+        "dissent-register" => Ok(Command::CampaignActTwoPublicReasoning(
+            ActTwoPublicReasoningOperationId::RegisterDissent,
+        )),
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
                 return Err(

@@ -8,11 +8,11 @@ use crate::campaign_content::{
     act_two_handoff_decision, act_two_hearing_decision, act_two_implementation_decision,
     act_two_institutional_choice, act_two_labor_settlement_decision,
     act_two_public_annotation_decision, act_two_public_notice_decision,
-    act_two_public_resource_decision, act_two_review_choice, actor_definition, branch_definition,
-    contract_definition, dialogue_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    KnowledgeRequirement, NamedActorId, PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE,
-    BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
+    act_two_public_reasoning_decision, act_two_public_resource_decision, act_two_review_choice,
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_resolution, phase_three_scope_choice, post_act_one_actor_definition,
+    ActOneBranchId, ActOneContractId, ActTwoActorId, KnowledgeRequirement, NamedActorId,
+    PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE, BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
 };
 use crate::command::Command;
 use crate::governance::{GovernanceState, ProposalStatus, VotingRule};
@@ -533,6 +533,98 @@ impl Game {
                         );
                     }
                     Err(error) => self.status = format!("CHARTER PUBLIC ANNOTATION FAIL: {error}"),
+                }
+            }
+            Command::CampaignActTwoPublicReasoning(operation) => {
+                let annotation_artifact = self.campaign.act_two_public_annotation_artifact();
+                let review_capacity_before = self
+                    .campaign
+                    .faction(crate::campaign::FactionId::ReviewBench)
+                    .capacity;
+                let mesh_capacity_before = self
+                    .campaign
+                    .faction(crate::campaign::FactionId::Meshwrights)
+                    .capacity;
+                let charter_capacity_before = self
+                    .campaign
+                    .faction(crate::campaign::FactionId::CharterLeague)
+                    .capacity;
+                let harbor_coordination_before =
+                    self.campaign.act_two_harbor_coordination_capacity();
+                match self.campaign.complete_act_two_public_reasoning(
+                    &self.player.id,
+                    self.player.pos,
+                    operation,
+                    &self.learning_events,
+                ) {
+                    Ok(()) => {
+                        let annotation_artifact = annotation_artifact.expect(
+                            "successful Tidegate public reasoning preserves Phase-18 artifact",
+                        );
+                        let decision =
+                            act_two_public_reasoning_decision(annotation_artifact, operation)
+                                .expect(
+                                "successful Tidegate public reasoning uses an available operation",
+                            );
+                        self.status = format!(
+                            "TIDEGATE PUBLIC REASONING COMPLETE: case.relay-17-tidegate-public-reasoning-register operation={} reasoning-actor=npc.rafi-soren local-artifact={} review-contestability-acknowledged={} accountability-dissent-registered={} public-reasoning-visible={} phase18-operation={} phase18-artifact={} review-annotation-completed={} accountability-annotation-completed={} cross-tendency-public-discourse-visible={} civic-review-admitted={} civic-accountability-recorded={} review-bench-capacity-remaining={} meshwright-capacity-remaining={} charter-capacity-remaining={} harbor-coordination-capacity-remaining={} emergency-authority-ticks={} // {}",
+                            operation.key(),
+                            decision.local_artifact.key(),
+                            self.campaign.act_two_review_contestability_acknowledged(),
+                            self.campaign.act_two_accountability_dissent_registered(),
+                            self.campaign.act_two_public_reasoning_visible(),
+                            self.campaign
+                                .act_two_public_annotation_operation()
+                                .expect("Phase-19 preserves Phase-18 operation")
+                                .key(),
+                            annotation_artifact.key(),
+                            self.campaign.act_two_review_annotation_completed(),
+                            self.campaign.act_two_accountability_annotation_completed(),
+                            self.campaign
+                                .act_two_cross_tendency_public_discourse_visible(),
+                            self.campaign.act_two_civic_docket_review_admitted(),
+                            self.campaign.act_two_civic_docket_accountability_recorded(),
+                            self.campaign
+                                .faction(crate::campaign::FactionId::ReviewBench)
+                                .capacity,
+                            self.campaign
+                                .faction(crate::campaign::FactionId::Meshwrights)
+                                .capacity,
+                            self.campaign
+                                .faction(crate::campaign::FactionId::CharterLeague)
+                                .capacity,
+                            self.campaign.act_two_harbor_coordination_capacity(),
+                            self.campaign.act_two_emergency_authority_ticks(),
+                            decision.consequence,
+                        );
+                        debug_assert_eq!(
+                            self.campaign
+                                .faction(crate::campaign::FactionId::ReviewBench)
+                                .capacity,
+                            review_capacity_before,
+                            "Phase-19 must not spend Review Bench capacity",
+                        );
+                        debug_assert_eq!(
+                            self.campaign
+                                .faction(crate::campaign::FactionId::Meshwrights)
+                                .capacity,
+                            mesh_capacity_before,
+                            "Phase-19 must not spend Meshwright capacity",
+                        );
+                        debug_assert_eq!(
+                            self.campaign
+                                .faction(crate::campaign::FactionId::CharterLeague)
+                                .capacity,
+                            charter_capacity_before,
+                            "Phase-19 must not spend Charter League capacity",
+                        );
+                        debug_assert_eq!(
+                            self.campaign.act_two_harbor_coordination_capacity(),
+                            harbor_coordination_before,
+                            "Phase-19 must not reuse Phase-11 Harbor coordination capacity",
+                        );
+                    }
+                    Err(error) => self.status = format!("TIDEGATE PUBLIC REASONING FAIL: {error}"),
                 }
             }
             Command::Vote(id, choice) => match self.governance.vote(id, &self.player.id, choice) {
@@ -1420,6 +1512,13 @@ impl Game {
 
         match actor {
             PostActOneActorId::RafiSoren => {
+                if self.campaign.act_two_public_annotation_artifact().is_some() {
+                    self.status = self
+                        .campaign
+                        .public_reasoning_result_summary()
+                        .unwrap_or_else(|| self.campaign.public_reasoning_summary());
+                    return;
+                }
                 if !self.campaign.post_act_one_entered() {
                     match self
                         .campaign
@@ -2247,7 +2346,7 @@ fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
 }
 
 pub const fn help_text() -> &'static str {
-    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | hearing <reviewed|recovery> | relay <fulfill|recover> | counterparty <rely|decline> | harbor <coordinate|reroute> | interop <route|record> | labor <staff|record> | public <allocate|record> | docket <admit|record> | notice <review|index> | watch <review|index> | annotate <review|index> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | hearing <reviewed|recovery> | relay <fulfill|recover> | counterparty <rely|decline> | harbor <coordinate|reroute> | interop <route|record> | labor <staff|record> | public <allocate|record> | docket <admit|record> | notice <review|index> | watch <review|index> | annotate <review|index> | acknowledge <review|dissent> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
 }
 
 fn mastery_keys(graph: &MasteryGraph, ids: &[MasteryNodeId]) -> Vec<&'static str> {

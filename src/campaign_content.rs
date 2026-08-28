@@ -60,6 +60,218 @@ impl ActTwoHandoffDispositionId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicReasoningOperationId {
+    AcknowledgeReview,
+    RegisterDissent,
+}
+
+impl ActTwoPublicReasoningOperationId {
+    pub const ALL: [Self; 2] = [Self::AcknowledgeReview, Self::RegisterDissent];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::AcknowledgeReview => "operation.tidegate-acknowledge-review-contestability",
+            Self::RegisterDissent => "operation.tidegate-register-accountability-dissent",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "acknowledge" | "review" | "review-contestability" => Some(Self::AcknowledgeReview),
+            "dissent" | "register" | "dissent-register" | "accountability" => {
+                Some(Self::RegisterDissent)
+            }
+            "operation.tidegate-acknowledge-review-contestability" => Some(Self::AcknowledgeReview),
+            "operation.tidegate-register-accountability-dissent" => Some(Self::RegisterDissent),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicReasoningArtifactId {
+    ServiceReviewAcknowledgment,
+    ServiceAccountabilityDissent,
+    RerouteMitigationReviewAcknowledgment,
+    UnresolvedAccountabilityDissent,
+    NonServiceStagingReviewAcknowledgment,
+    NonServiceAccountabilityDissent,
+    DurableClosureAccountabilityDissent,
+}
+
+impl ActTwoPublicReasoningArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReviewAcknowledgment => {
+                "artifact.tidegate-service-review-reasoning-acknowledgment"
+            }
+            Self::ServiceAccountabilityDissent => {
+                "artifact.tidegate-service-accountability-dissent-register"
+            }
+            Self::RerouteMitigationReviewAcknowledgment => {
+                "artifact.tidegate-reroute-mitigation-review-reasoning-acknowledgment"
+            }
+            Self::UnresolvedAccountabilityDissent => {
+                "artifact.tidegate-unresolved-accountability-dissent-register"
+            }
+            Self::NonServiceStagingReviewAcknowledgment => {
+                "artifact.tidegate-nonservice-staging-review-reasoning-acknowledgment"
+            }
+            Self::NonServiceAccountabilityDissent => {
+                "artifact.tidegate-nonservice-accountability-dissent-register"
+            }
+            Self::DurableClosureAccountabilityDissent => {
+                "artifact.tidegate-durable-closure-accountability-dissent-register"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoPublicReasoningDecisionDef {
+    pub operation: ActTwoPublicReasoningOperationId,
+    pub source_public_annotation_artifact: ActTwoPublicAnnotationArtifactId,
+    pub local_artifact: ActTwoPublicReasoningArtifactId,
+    pub review_contestability_acknowledged: bool,
+    pub accountability_dissent_registered: bool,
+    pub public_reasoning_visible: bool,
+    pub review_bench_trust_delta: i16,
+    pub creates_review_admission: bool,
+    pub creates_resource_allocation: bool,
+    pub creates_funding: bool,
+    pub adds_service_fulfillment: bool,
+    pub creates_labor_duty: bool,
+    pub creates_provider_entitlement: bool,
+    pub reactivates_service: bool,
+    pub creates_emergency_authority: bool,
+    pub creates_contract_or_service_decision: bool,
+    pub creates_interop_assignment: bool,
+    pub reopens_appeal_or_recovery: bool,
+    pub creates_administrative_order: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_PUBLIC_REASONING_CASE_ID: &str =
+    "case.relay-17-tidegate-public-reasoning-register";
+pub const ACT_TWO_PUBLIC_REASONING_CASE: &str = "Rafi Soren receives the exact Charter Freehouse public annotation as already-public reasoning at Tidegate. In his established continuity-clerk role he may acknowledge that an already-admitted review remains publicly contestable across tendencies, or place an accountability annotation into a dissent register so the record remains readable and challengeable. This is a public-record reading only: it does not exercise the emergency desk, reopen the Tidegate settlement, issue an administrative order, admit another review, allocate or fund anything, fulfill service, assign labor or interoperability work, create provider or contract authority, or reopen appeal/recovery.";
+
+const fn public_reasoning_decision(
+    operation: ActTwoPublicReasoningOperationId,
+    source_public_annotation_artifact: ActTwoPublicAnnotationArtifactId,
+    local_artifact: ActTwoPublicReasoningArtifactId,
+    review_contestability_acknowledged: bool,
+    review_bench_trust_delta: i16,
+    consequence: &'static str,
+) -> ActTwoPublicReasoningDecisionDef {
+    ActTwoPublicReasoningDecisionDef {
+        operation,
+        source_public_annotation_artifact,
+        local_artifact,
+        review_contestability_acknowledged,
+        accountability_dissent_registered: !review_contestability_acknowledged,
+        public_reasoning_visible: true,
+        review_bench_trust_delta,
+        creates_review_admission: false,
+        creates_resource_allocation: false,
+        creates_funding: false,
+        adds_service_fulfillment: false,
+        creates_labor_duty: false,
+        creates_provider_entitlement: false,
+        reactivates_service: false,
+        creates_emergency_authority: false,
+        creates_contract_or_service_decision: false,
+        creates_interop_assignment: false,
+        reopens_appeal_or_recovery: false,
+        creates_administrative_order: false,
+        consequence,
+    }
+}
+
+const ACK_SERVICE_REVIEW: ActTwoPublicReasoningDecisionDef = public_reasoning_decision(
+    ActTwoPublicReasoningOperationId::AcknowledgeReview,
+    ActTwoPublicAnnotationArtifactId::ServiceReview,
+    ActTwoPublicReasoningArtifactId::ServiceReviewAcknowledgment,
+    true,
+    50,
+    "Rafi records that the already-admitted service review remains publicly contestable across tendencies; the acknowledgment is not a second review or continuity order.",
+);
+const DISSENT_SERVICE_ACCOUNTABILITY: ActTwoPublicReasoningDecisionDef = public_reasoning_decision(
+    ActTwoPublicReasoningOperationId::RegisterDissent,
+    ActTwoPublicAnnotationArtifactId::ServiceAccountability,
+    ActTwoPublicReasoningArtifactId::ServiceAccountabilityDissent,
+    false,
+    25,
+    "Rafi places the service-load annotation in the dissent register as a readable, challengeable accountability record without granting fulfillment credit or provider entitlement.",
+);
+const ACK_REROUTE_REVIEW: ActTwoPublicReasoningDecisionDef = public_reasoning_decision(
+    ActTwoPublicReasoningOperationId::AcknowledgeReview,
+    ActTwoPublicAnnotationArtifactId::RerouteMitigationReview,
+    ActTwoPublicReasoningArtifactId::RerouteMitigationReviewAcknowledgment,
+    true,
+    50,
+    "Rafi acknowledges the existing reroute-mitigation review as publicly contestable while preserving reroute/refusal as non-fulfillment and the Phase-15 admission as sole review authority.",
+);
+const DISSENT_UNRESOLVED_ACCOUNTABILITY: ActTwoPublicReasoningDecisionDef =
+    public_reasoning_decision(
+        ActTwoPublicReasoningOperationId::RegisterDissent,
+        ActTwoPublicAnnotationArtifactId::UnresolvedAccountability,
+        ActTwoPublicReasoningArtifactId::UnresolvedAccountabilityDissent,
+        false,
+        25,
+        "Rafi registers the unresolved-load annotation as public dissent/accountability only; it stays readable without becoming review, service, labor, or a desk order.",
+    );
+const ACK_NONSERVICE_STAGING_REVIEW: ActTwoPublicReasoningDecisionDef = public_reasoning_decision(
+    ActTwoPublicReasoningOperationId::AcknowledgeReview,
+    ActTwoPublicAnnotationArtifactId::NonServiceStagingReview,
+    ActTwoPublicReasoningArtifactId::NonServiceStagingReviewAcknowledgment,
+    true,
+    50,
+    "Rafi acknowledges the already-admitted non-service staging review as contestable public reasoning; portability, recovery, and record transfer remain non-service and cannot become an implementation order.",
+);
+const DISSENT_NONSERVICE_ACCOUNTABILITY: ActTwoPublicReasoningDecisionDef =
+    public_reasoning_decision(
+        ActTwoPublicReasoningOperationId::RegisterDissent,
+        ActTwoPublicAnnotationArtifactId::NonServiceAccountability,
+        ActTwoPublicReasoningArtifactId::NonServiceAccountabilityDissent,
+        false,
+        25,
+        "Rafi registers the non-service annotation as challengeable accountability while preserving its explicit no-service, no-labor, no-provider, and no-interop-assignment boundary.",
+    );
+const DISSENT_DURABLE_CLOSURE: ActTwoPublicReasoningDecisionDef = public_reasoning_decision(
+    ActTwoPublicReasoningOperationId::RegisterDissent,
+    ActTwoPublicAnnotationArtifactId::DurableClosureAccountability,
+    ActTwoPublicReasoningArtifactId::DurableClosureAccountabilityDissent,
+    false,
+    50,
+    "Rafi places durable closure in the dissent register as a contestable public record; closure remains inactive and cannot become re-entry, service, contract, emergency, or administrative authority.",
+);
+
+pub fn act_two_public_reasoning_decision(
+    annotation_artifact: ActTwoPublicAnnotationArtifactId,
+    operation: ActTwoPublicReasoningOperationId,
+) -> Option<&'static ActTwoPublicReasoningDecisionDef> {
+    use ActTwoPublicAnnotationArtifactId::*;
+    use ActTwoPublicReasoningOperationId::{AcknowledgeReview, RegisterDissent};
+    match (annotation_artifact, operation) {
+        (ServiceReview, AcknowledgeReview) => Some(&ACK_SERVICE_REVIEW),
+        (ServiceAccountability, RegisterDissent) => Some(&DISSENT_SERVICE_ACCOUNTABILITY),
+        (RerouteMitigationReview, AcknowledgeReview) => Some(&ACK_REROUTE_REVIEW),
+        (UnresolvedAccountability, RegisterDissent) => Some(&DISSENT_UNRESOLVED_ACCOUNTABILITY),
+        (NonServiceStagingReview, AcknowledgeReview) => Some(&ACK_NONSERVICE_STAGING_REVIEW),
+        (NonServiceAccountability, RegisterDissent) => Some(&DISSENT_NONSERVICE_ACCOUNTABILITY),
+        (DurableClosureAccountability, RegisterDissent) => Some(&DISSENT_DURABLE_CLOSURE),
+        (ServiceReview | RerouteMitigationReview | NonServiceStagingReview, RegisterDissent)
+        | (
+            ServiceAccountability
+            | UnresolvedAccountability
+            | NonServiceAccountability
+            | DurableClosureAccountability,
+            AcknowledgeReview,
+        ) => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoPublicNoticeOperationId {
     PublishReviewNotice,
     PublishAccountabilityIndex,

@@ -7,10 +7,11 @@ use crate::campaign_content::{
     act_two_handoff_decision, act_two_hearing_decision, act_two_implementation_decision,
     act_two_institutional_choice, act_two_labor_settlement_decision,
     act_two_public_annotation_decision, act_two_public_notice_decision,
-    act_two_public_resource_decision, act_two_review_choice, actor_definition, branch_definition,
-    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
-    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
-    ActTwoActorId, ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
+    act_two_public_reasoning_decision, act_two_public_resource_decision, act_two_review_choice,
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
+    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
+    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
     ActTwoCivicConsequenceDecisionDef, ActTwoCivicConsequenceOperationId,
     ActTwoCivicDocketArtifactId, ActTwoCivicDocketDecisionDef, ActTwoCivicDocketOperationId,
     ActTwoCivicWatchArtifactId, ActTwoCivicWatchDecisionDef, ActTwoCivicWatchOperationId,
@@ -22,7 +23,9 @@ use crate::campaign_content::{
     ActTwoLaborSettlementDecisionDef, ActTwoLaborSettlementOperationId,
     ActTwoPublicAnnotationArtifactId, ActTwoPublicAnnotationDecisionDef,
     ActTwoPublicAnnotationOperationId, ActTwoPublicNoticeArtifactId, ActTwoPublicNoticeDecisionDef,
-    ActTwoPublicNoticeOperationId, ActTwoPublicResourceArtifactId, ActTwoPublicResourceDecisionDef,
+    ActTwoPublicNoticeOperationId, ActTwoPublicReasoningArtifactId,
+    ActTwoPublicReasoningDecisionDef, ActTwoPublicReasoningOperationId,
+    ActTwoPublicResourceArtifactId, ActTwoPublicResourceDecisionDef,
     ActTwoPublicResourceOperationId, ActTwoRecoveryStateId, ActTwoReviewChoiceId,
     ActTwoServiceContinuityId, ArcUnlock, DialogueChoiceId, DialogueNodeId, LocationRef,
     NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost, PhaseThreeResolutionId,
@@ -37,9 +40,10 @@ use crate::campaign_content::{
     ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
     ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_PUBLIC_ANNOTATION_CASE,
     ACT_TWO_PUBLIC_ANNOTATION_CASE_ID, ACT_TWO_PUBLIC_NOTICE_CASE, ACT_TWO_PUBLIC_NOTICE_CASE_ID,
-    ACT_TWO_PUBLIC_RESOURCE_CASE, ACT_TWO_PUBLIC_RESOURCE_CASE_ID, ACT_TWO_REVIEW_CHOICES,
-    BREAKWATER_FORUM, NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE,
-    POST_ACT_ONE_ACTORS, REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
+    ACT_TWO_PUBLIC_REASONING_CASE, ACT_TWO_PUBLIC_REASONING_CASE_ID, ACT_TWO_PUBLIC_RESOURCE_CASE,
+    ACT_TWO_PUBLIC_RESOURCE_CASE_ID, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
+    PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
+    REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
 use crate::knowledge::{LearningEvent, QuestId, PASSING_SCORE};
 use crate::mastery::{MasteryGraph, MasteryNodeId, MasteryState, INSTITUTIONAL_REASONED_AUTHORITY};
@@ -54,6 +58,134 @@ pub const PUBLIC_KEY_LAB_COORD: Coord = Coord::new(36, 16);
 #[repr(u8)]
 pub enum CampaignKnowledgeReceiptId {
     InstitutionalReasoning = 1,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActTwoPhase18AuthorityInput {
+    phase17: ActTwoPhase17AuthorityInput,
+    annotation_operation: ActTwoPublicAnnotationOperationId,
+    annotation_artifact: ActTwoPublicAnnotationArtifactId,
+    review_annotation_completed: bool,
+    accountability_annotation_completed: bool,
+    cross_tendency_public_discourse_visible: bool,
+}
+
+fn validate_act_two_phase18_authority(
+    state: &CampaignState,
+    input: ActTwoPhase18AuthorityInput,
+    learning_events: &[LearningEvent],
+) -> Result<(), CampaignError> {
+    let recorded = state.phase18_authority_input()?;
+    if input != recorded {
+        return Err(CampaignError::State(
+            "Tidegate public-reasoning input does not exactly match the authoritative Phase-6/7/8/9/10/11/12/13/14/15/16/17/18 tuple, artifacts, watch/readership/annotation state, and public-discourse flags",
+        ));
+    }
+    validate_act_two_phase17_authority(state, input.phase17, learning_events)?;
+    let annotation = act_two_public_annotation_decision(
+        input.phase17.civic_watch_artifact,
+        input.annotation_operation,
+    )
+    .ok_or(CampaignError::State(
+        "authoritative Phase-18 public-annotation operation is unavailable for its retained Phase-17 civic-watch artifact at Tidegate public reasoning",
+    ))?;
+    if annotation.local_artifact != input.annotation_artifact
+        || annotation.review_annotation_completed != input.review_annotation_completed
+        || annotation.accountability_annotation_completed
+            != input.accountability_annotation_completed
+        || annotation.cross_tendency_visible != input.cross_tendency_public_discourse_visible
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-18 operation/local artifact or annotation/public-discourse state is inconsistent at Tidegate public reasoning",
+        ));
+    }
+    validate_act_two_public_annotation_resources(
+        input.phase17.civic_watch_artifact,
+        input.phase17.review_watch_completed,
+        input.phase17.accountability_watch_completed,
+        input.phase17.civic_readership_visible,
+        input.phase17.phase16.phase15.docket_review_admitted,
+        annotation,
+        state.act_two_emergency_authority_ticks,
+    )?;
+    Ok(())
+}
+
+fn validate_act_two_public_reasoning_resources(
+    annotation_artifact: ActTwoPublicAnnotationArtifactId,
+    review_annotation_completed: bool,
+    accountability_annotation_completed: bool,
+    cross_tendency_public_discourse_visible: bool,
+    docket_review_admitted: bool,
+    decision: &ActTwoPublicReasoningDecisionDef,
+    emergency_authority_ticks: u8,
+) -> Result<(), CampaignError> {
+    if decision.source_public_annotation_artifact != annotation_artifact {
+        return Err(CampaignError::State(
+            "Tidegate public-reasoning operation does not match the authoritative Phase-18 Charter annotation artifact",
+        ));
+    }
+    if emergency_authority_ticks != 0 || decision.creates_emergency_authority {
+        return Err(CampaignError::State(
+            "Phase-19 Tidegate public reasoning cannot exercise or resurrect emergency authority",
+        ));
+    }
+    if !cross_tendency_public_discourse_visible || !decision.public_reasoning_visible {
+        return Err(CampaignError::State(
+            "Phase-19 Tidegate public reasoning requires the already-public cross-tendency Charter annotation and explicit public-reasoning visibility",
+        ));
+    }
+    if review_annotation_completed == accountability_annotation_completed {
+        return Err(CampaignError::State(
+            "Phase-18 Charter annotation must remain exactly one review annotation or accountability annotation at Tidegate public reasoning",
+        ));
+    }
+    if review_annotation_completed {
+        if !docket_review_admitted
+            || !decision.review_contestability_acknowledged
+            || decision.accountability_dissent_registered
+        {
+            return Err(CampaignError::State(
+                "a review annotation may yield exactly one public contestability acknowledgment while retaining the existing Phase-15 admission as sole review authority",
+            ));
+        }
+    } else if docket_review_admitted
+        || decision.review_contestability_acknowledged
+        || !decision.accountability_dissent_registered
+    {
+        return Err(CampaignError::State(
+            "an accountability annotation may yield only a dissent-register acknowledgment and cannot synthesize review admission",
+        ));
+    }
+    if decision.creates_review_admission
+        || decision.creates_resource_allocation
+        || decision.creates_funding
+        || decision.adds_service_fulfillment
+        || decision.creates_labor_duty
+        || decision.creates_provider_entitlement
+        || decision.reactivates_service
+        || decision.creates_contract_or_service_decision
+        || decision.creates_interop_assignment
+        || decision.reopens_appeal_or_recovery
+        || decision.creates_administrative_order
+    {
+        return Err(CampaignError::State(
+            "Tidegate public reasoning cannot adjudicate, allocate/fund, fulfill service, assign labor/interoperability, create provider/contract authority, reopen appeal/recovery, reactivate service, or issue an administrative order",
+        ));
+    }
+    if matches!(
+        annotation_artifact,
+        ActTwoPublicAnnotationArtifactId::ServiceAccountability
+            | ActTwoPublicAnnotationArtifactId::UnresolvedAccountability
+            | ActTwoPublicAnnotationArtifactId::NonServiceAccountability
+            | ActTwoPublicAnnotationArtifactId::DurableClosureAccountability
+    ) && decision.review_contestability_acknowledged
+    {
+        return Err(CampaignError::State(
+            "accountability annotation history cannot become a Tidegate review acknowledgment",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1557,6 +1689,7 @@ pub enum CampaignObjectiveId {
     RelayPublicNoticeComplete,
     RelayCivicWatchComplete,
     RelayCrossTendencyAnnotationComplete,
+    RelayPublicReasoningAcknowledgmentComplete,
 }
 
 impl CampaignObjectiveId {
@@ -1594,6 +1727,9 @@ impl CampaignObjectiveId {
             Self::RelayCivicWatchComplete => "act2.relay-civic-watch-complete",
             Self::RelayCrossTendencyAnnotationComplete => {
                 "act2.relay-cross-tendency-annotation-complete"
+            }
+            Self::RelayPublicReasoningAcknowledgmentComplete => {
+                "act2.relay-public-reasoning-acknowledgment-complete"
             }
         }
     }
@@ -1921,6 +2057,54 @@ pub enum CampaignEventKind {
         operation: ActTwoPublicAnnotationOperationId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoPublicReasoningAcknowledged {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        counterparty_response: ActTwoCounterpartyResponseId,
+        counterparty_artifact: ActTwoCounterpartyArtifactId,
+        downstream_operation: ActTwoDownstreamOperationId,
+        downstream_artifact: ActTwoDownstreamArtifactId,
+        civic_operation: ActTwoCivicConsequenceOperationId,
+        civic_artifact: ActTwoCivicConsequenceArtifactId,
+        labor_operation: ActTwoLaborSettlementOperationId,
+        labor_artifact: ActTwoLaborSettlementArtifactId,
+        labor_duty_completed: bool,
+        unresolved_load_observed: bool,
+        public_operation: ActTwoPublicResourceOperationId,
+        public_artifact: ActTwoPublicResourceArtifactId,
+        public_allocation_completed: bool,
+        public_accountability_observed: bool,
+        docket_operation: ActTwoCivicDocketOperationId,
+        docket_artifact: ActTwoCivicDocketArtifactId,
+        docket_review_admitted: bool,
+        docket_accountability_recorded: bool,
+        public_notice_operation: ActTwoPublicNoticeOperationId,
+        public_notice_artifact: ActTwoPublicNoticeArtifactId,
+        review_notice_published: bool,
+        accountability_index_published: bool,
+        public_visibility_recorded: bool,
+        civic_watch_operation: ActTwoCivicWatchOperationId,
+        civic_watch_artifact: ActTwoCivicWatchArtifactId,
+        review_watch_completed: bool,
+        accountability_watch_completed: bool,
+        civic_readership_visible: bool,
+        annotation_actor: NamedActorId,
+        annotation_operation: ActTwoPublicAnnotationOperationId,
+        annotation_artifact: ActTwoPublicAnnotationArtifactId,
+        review_annotation_completed: bool,
+        accountability_annotation_completed: bool,
+        cross_tendency_public_discourse_visible: bool,
+        reasoning_actor: PostActOneActorId,
+        operation: ActTwoPublicReasoningOperationId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1996,6 +2180,11 @@ pub struct CampaignState {
     act_two_review_annotation_completed: bool,
     act_two_accountability_annotation_completed: bool,
     act_two_cross_tendency_public_discourse_visible: bool,
+    act_two_public_reasoning_operation: Option<ActTwoPublicReasoningOperationId>,
+    act_two_public_reasoning_artifact: Option<ActTwoPublicReasoningArtifactId>,
+    act_two_review_contestability_acknowledged: bool,
+    act_two_accountability_dissent_registered: bool,
+    act_two_public_reasoning_visible: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -2116,6 +2305,11 @@ impl CampaignState {
             act_two_review_annotation_completed: false,
             act_two_accountability_annotation_completed: false,
             act_two_cross_tendency_public_discourse_visible: false,
+            act_two_public_reasoning_operation: None,
+            act_two_public_reasoning_artifact: None,
+            act_two_review_contestability_acknowledged: false,
+            act_two_accountability_dissent_registered: false,
+            act_two_public_reasoning_visible: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -2435,6 +2629,30 @@ impl CampaignState {
         self.act_two_cross_tendency_public_discourse_visible
     }
 
+    pub const fn act_two_public_reasoning_operation(
+        &self,
+    ) -> Option<ActTwoPublicReasoningOperationId> {
+        self.act_two_public_reasoning_operation
+    }
+
+    pub const fn act_two_public_reasoning_artifact(
+        &self,
+    ) -> Option<ActTwoPublicReasoningArtifactId> {
+        self.act_two_public_reasoning_artifact
+    }
+
+    pub const fn act_two_review_contestability_acknowledged(&self) -> bool {
+        self.act_two_review_contestability_acknowledged
+    }
+
+    pub const fn act_two_accountability_dissent_registered(&self) -> bool {
+        self.act_two_accountability_dissent_registered
+    }
+
+    pub const fn act_two_public_reasoning_visible(&self) -> bool {
+        self.act_two_public_reasoning_visible
+    }
+
     fn phase13_authority_input(&self) -> Result<ActTwoPhase13AuthorityInput, CampaignError> {
         Ok(ActTwoPhase13AuthorityInput {
             institutional_choice: self.act_two_institutional_choice.ok_or(
@@ -2513,6 +2731,26 @@ impl CampaignState {
             receipt: self.act_two_knowledge_receipt.ok_or(CampaignError::LearningReceipt(
                 "Breakwater public-resource consequence requires the canonical institutional reasoning receipt",
             ))?,
+        })
+    }
+
+    fn phase18_authority_input(&self) -> Result<ActTwoPhase18AuthorityInput, CampaignError> {
+        Ok(ActTwoPhase18AuthorityInput {
+            phase17: self.phase17_authority_input()?,
+            annotation_operation: self.act_two_public_annotation_operation.ok_or(
+                CampaignError::State(
+                    "Tidegate public reasoning is unreachable before act2.relay-cross-tendency-annotation-complete",
+                ),
+            )?,
+            annotation_artifact: self.act_two_public_annotation_artifact.ok_or(
+                CampaignError::State(
+                    "Tidegate public reasoning requires the authoritative Phase-18 Charter public-annotation artifact",
+                ),
+            )?,
+            review_annotation_completed: self.act_two_review_annotation_completed,
+            accountability_annotation_completed: self.act_two_accountability_annotation_completed,
+            cross_tendency_public_discourse_visible: self
+                .act_two_cross_tendency_public_discourse_visible,
         })
     }
 
@@ -2627,6 +2865,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_public_reasoning_operation.is_some() {
+                return CampaignObjectiveId::RelayPublicReasoningAcknowledgmentComplete;
             }
             if self.act_two_public_annotation_operation.is_some() {
                 return CampaignObjectiveId::RelayCrossTendencyAnnotationComplete;
@@ -2754,7 +2995,10 @@ impl CampaignState {
             CampaignObjectiveId::RelayCivicWatchComplete => {
                 " | next=talk npc.sable-quine at 28,10 then annotate review|index as available"
             }
-            CampaignObjectiveId::RelayCrossTendencyAnnotationComplete => "",
+            CampaignObjectiveId::RelayCrossTendencyAnnotationComplete => {
+                " | next=talk npc.rafi-soren at 32,11 then acknowledge review|dissent as available"
+            }
+            CampaignObjectiveId::RelayPublicReasoningAcknowledgmentComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -2953,8 +3197,23 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_nineteen = match (
+            self.act_two_public_reasoning_operation,
+            self.act_two_public_reasoning_artifact,
+        ) {
+            (Some(operation), Some(artifact)) => format!(
+                " public-reasoning-case={} public-reasoning-operation={} public-reasoning-artifact={} review-contestability-acknowledged={} accountability-dissent-registered={} public-reasoning-visible={}",
+                ACT_TWO_PUBLIC_REASONING_CASE_ID,
+                operation.key(),
+                artifact.key(),
+                self.act_two_review_contestability_acknowledged,
+                self.act_two_accountability_dissent_registered,
+                self.act_two_public_reasoning_visible,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -2984,6 +3243,7 @@ impl CampaignState {
             phase_sixteen,
             phase_seventeen,
             phase_eighteen,
+            phase_nineteen,
             next,
         )
     }
@@ -3032,6 +3292,75 @@ impl CampaignState {
             self.act_two_service_continuity?.key(),
             self.act_two_provider_exit_exercised,
             self.act_two_appeal_scope,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn public_reasoning_summary(&self) -> String {
+        let Some(annotation_artifact) = self.act_two_public_annotation_artifact else {
+            return format!(
+                "TIDEGATE PUBLIC REASONING LOCKED: {} requires act2.relay-cross-tendency-annotation-complete",
+                ACT_TWO_PUBLIC_REASONING_CASE_ID
+            );
+        };
+        let rafi = post_act_one_actor_definition(PostActOneActorId::RafiSoren);
+        let options = ActTwoPublicReasoningOperationId::ALL
+            .iter()
+            .filter_map(|operation| {
+                act_two_public_reasoning_decision(annotation_artifact, *operation).map(|decision| {
+                    format!(
+                        "{} -> {} // {}",
+                        operation.key(),
+                        decision.local_artifact.key(),
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 TIDEGATE PUBLIC REASONING {} @ {} {},{}: {} // exact-phase18-input={} + {} + review-annotation-completed={} + accountability-annotation-completed={} + cross-tendency-public-discourse-visible={} // review-bench-capacity={} meshwright-capacity={} charter-capacity={} harbor-coordination-capacity={} emergency-authority-ticks={} // available: {} // acknowledge review|dissent",
+            ACT_TWO_PUBLIC_REASONING_CASE_ID,
+            rafi.name,
+            TIDEGATE_SWITCHYARD.coord.x,
+            TIDEGATE_SWITCHYARD.coord.y,
+            ACT_TWO_PUBLIC_REASONING_CASE,
+            self.act_two_public_annotation_operation
+                .map(ActTwoPublicAnnotationOperationId::key)
+                .unwrap_or("none"),
+            annotation_artifact.key(),
+            self.act_two_review_annotation_completed,
+            self.act_two_accountability_annotation_completed,
+            self.act_two_cross_tendency_public_discourse_visible,
+            self.faction(FactionId::ReviewBench).capacity,
+            self.faction(FactionId::Meshwrights).capacity,
+            self.faction(FactionId::CharterLeague).capacity,
+            self.act_two_harbor_coordination_capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn public_reasoning_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "TIDEGATE PUBLIC REASONING RESULT: case={} operation={} reasoning-actor=npc.rafi-soren phase18-operation={} phase18-artifact={} local-artifact={} review-contestability-acknowledged={} accountability-dissent-registered={} public-reasoning-visible={} review-annotation-completed={} accountability-annotation-completed={} cross-tendency-public-discourse-visible={} civic-review-admitted={} civic-accountability-recorded={} review-bench-capacity-remaining={} meshwright-capacity-remaining={} charter-capacity-remaining={} harbor-coordination-capacity-remaining={} emergency-authority-ticks={}",
+            ACT_TWO_PUBLIC_REASONING_CASE_ID,
+            self.act_two_public_reasoning_operation?.key(),
+            self.act_two_public_annotation_operation?.key(),
+            self.act_two_public_annotation_artifact?.key(),
+            self.act_two_public_reasoning_artifact?.key(),
+            self.act_two_review_contestability_acknowledged,
+            self.act_two_accountability_dissent_registered,
+            self.act_two_public_reasoning_visible,
+            self.act_two_review_annotation_completed,
+            self.act_two_accountability_annotation_completed,
+            self.act_two_cross_tendency_public_discourse_visible,
+            self.act_two_civic_docket_review_admitted,
+            self.act_two_civic_docket_accountability_recorded,
+            self.faction(FactionId::ReviewBench).capacity,
+            self.faction(FactionId::Meshwrights).capacity,
+            self.faction(FactionId::CharterLeague).capacity,
+            self.act_two_harbor_coordination_capacity,
             self.act_two_emergency_authority_ticks,
         ))
     }
@@ -4390,6 +4719,76 @@ impl CampaignState {
             actor: actor.to_string(),
             actor_coord: coord,
             kind: CampaignEventKind::ActTwoInstitutionalDecisionCommitted { choice, receipt },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn complete_act_two_public_reasoning(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        operation: ActTwoPublicReasoningOperationId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let input = self.phase18_authority_input()?;
+        let phase13 = input.phase17.phase16.phase15.phase14.phase13;
+        let phase14 = input.phase17.phase16.phase15.phase14;
+        let phase15 = input.phase17.phase16.phase15;
+        let phase16 = input.phase17.phase16;
+        let phase17 = input.phase17;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoPublicReasoningAcknowledged {
+                institutional_choice: phase13.institutional_choice,
+                handoff_disposition: phase13.handoff_disposition,
+                handoff_mechanism: phase13.handoff_mechanism,
+                historical_service_state: phase13.historical_service_state,
+                hearing_remedy: phase13.hearing_remedy,
+                aftermath_service_state: phase13.aftermath_service_state,
+                recovery_state: phase13.recovery_state,
+                implementation_operation: phase13.implementation_operation,
+                implementation_artifact: phase13.implementation_artifact,
+                counterparty_response: phase13.counterparty_response,
+                counterparty_artifact: phase13.counterparty_artifact,
+                downstream_operation: phase13.downstream_operation,
+                downstream_artifact: phase13.downstream_artifact,
+                civic_operation: phase13.civic_operation,
+                civic_artifact: phase13.civic_artifact,
+                labor_operation: phase13.labor_operation,
+                labor_artifact: phase13.labor_artifact,
+                labor_duty_completed: phase13.labor_duty_completed,
+                unresolved_load_observed: phase13.unresolved_load_observed,
+                public_operation: phase14.public_operation,
+                public_artifact: phase14.public_artifact,
+                public_allocation_completed: phase14.public_allocation_completed,
+                public_accountability_observed: phase14.public_accountability_observed,
+                docket_operation: phase15.docket_operation,
+                docket_artifact: phase15.docket_artifact,
+                docket_review_admitted: phase15.docket_review_admitted,
+                docket_accountability_recorded: phase15.docket_accountability_recorded,
+                public_notice_operation: phase16.public_notice_operation,
+                public_notice_artifact: phase16.public_notice_artifact,
+                review_notice_published: phase16.review_notice_published,
+                accountability_index_published: phase16.accountability_index_published,
+                public_visibility_recorded: phase16.public_visibility_recorded,
+                civic_watch_operation: phase17.civic_watch_operation,
+                civic_watch_artifact: phase17.civic_watch_artifact,
+                review_watch_completed: phase17.review_watch_completed,
+                accountability_watch_completed: phase17.accountability_watch_completed,
+                civic_readership_visible: phase17.civic_readership_visible,
+                annotation_actor: NamedActorId::SableQuine,
+                annotation_operation: input.annotation_operation,
+                annotation_artifact: input.annotation_artifact,
+                review_annotation_completed: input.review_annotation_completed,
+                accountability_annotation_completed: input.accountability_annotation_completed,
+                cross_tendency_public_discourse_visible: input
+                    .cross_tendency_public_discourse_visible,
+                reasoning_actor: PostActOneActorId::RafiSoren,
+                operation,
+                receipt: phase13.receipt,
+            },
         };
         self.apply_event_with_learning(&event, learning_events)
     }
@@ -7589,6 +7988,171 @@ impl CampaignState {
                 next.act_two_cross_tendency_public_discourse_visible =
                     decision.cross_tendency_visible;
             }
+            CampaignEventKind::ActTwoPublicReasoningAcknowledged {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                downstream_operation,
+                downstream_artifact,
+                civic_operation,
+                civic_artifact,
+                labor_operation,
+                labor_artifact,
+                labor_duty_completed,
+                unresolved_load_observed,
+                public_operation,
+                public_artifact,
+                public_allocation_completed,
+                public_accountability_observed,
+                docket_operation,
+                docket_artifact,
+                docket_review_admitted,
+                docket_accountability_recorded,
+                public_notice_operation,
+                public_notice_artifact,
+                review_notice_published,
+                accountability_index_published,
+                public_visibility_recorded,
+                civic_watch_operation,
+                civic_watch_artifact,
+                review_watch_completed,
+                accountability_watch_completed,
+                civic_readership_visible,
+                annotation_actor,
+                annotation_operation,
+                annotation_artifact,
+                review_annotation_completed,
+                accountability_annotation_completed,
+                cross_tendency_public_discourse_visible,
+                reasoning_actor,
+                operation,
+                receipt,
+            } => {
+                if next.current_objective()
+                    != CampaignObjectiveId::RelayCrossTendencyAnnotationComplete
+                    || next.events.len() != 30
+                    || next.last_event_sequence != 30
+                {
+                    return Err(CampaignError::State(
+                        "Tidegate public reasoning is unreachable before exactly the 30-event act2.relay-cross-tendency-annotation-complete boundary and may complete only once",
+                    ));
+                }
+                if next.act_two_public_reasoning_operation.is_some()
+                    || next.act_two_public_reasoning_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "Tidegate public reasoning already has one final acknowledgment/dissent-register consequence",
+                    ));
+                }
+                if annotation_actor != NamedActorId::SableQuine {
+                    return Err(CampaignError::State(
+                        "Tidegate public reasoning must retain Sable Quine as the historical Phase-18 annotation actor",
+                    ));
+                }
+                if reasoning_actor != PostActOneActorId::RafiSoren {
+                    return Err(CampaignError::State(
+                        "Tidegate public reasoning requires Rafi Soren as the existing continuity-clerk public-record reader",
+                    ));
+                }
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "Tidegate public-reasoning replay requires canonical learning authority",
+                ))?;
+                let phase17 = ActTwoPhase17AuthorityInput {
+                    phase16: ActTwoPhase16AuthorityInput {
+                        phase15: ActTwoPhase15AuthorityInput {
+                            phase14: ActTwoPhase14AuthorityInput {
+                                phase13: ActTwoPhase13AuthorityInput {
+                                    institutional_choice,
+                                    handoff_disposition,
+                                    handoff_mechanism,
+                                    historical_service_state,
+                                    hearing_remedy,
+                                    aftermath_service_state,
+                                    recovery_state,
+                                    implementation_operation,
+                                    implementation_artifact,
+                                    counterparty_response,
+                                    counterparty_artifact,
+                                    downstream_operation,
+                                    downstream_artifact,
+                                    civic_operation,
+                                    civic_artifact,
+                                    labor_operation,
+                                    labor_artifact,
+                                    labor_duty_completed,
+                                    unresolved_load_observed,
+                                    receipt,
+                                },
+                                public_operation,
+                                public_artifact,
+                                public_allocation_completed,
+                                public_accountability_observed,
+                            },
+                            docket_operation,
+                            docket_artifact,
+                            docket_review_admitted,
+                            docket_accountability_recorded,
+                        },
+                        public_notice_operation,
+                        public_notice_artifact,
+                        review_notice_published,
+                        accountability_index_published,
+                        public_visibility_recorded,
+                    },
+                    civic_watch_operation,
+                    civic_watch_artifact,
+                    review_watch_completed,
+                    accountability_watch_completed,
+                    civic_readership_visible,
+                };
+                let input = ActTwoPhase18AuthorityInput {
+                    phase17,
+                    annotation_operation,
+                    annotation_artifact,
+                    review_annotation_completed,
+                    accountability_annotation_completed,
+                    cross_tendency_public_discourse_visible,
+                };
+                validate_act_two_phase18_authority(&next, input, learning_events)?;
+                ensure_point_radius(event.actor_coord, TIDEGATE_SWITCHYARD.coord, "Rafi Soren")?;
+                let decision = act_two_public_reasoning_decision(annotation_artifact, operation)
+                    .ok_or(CampaignError::State(
+                        "selected Tidegate public-reasoning operation is unavailable for the authoritative Phase-18 Charter annotation artifact",
+                    ))?;
+                validate_act_two_public_reasoning_resources(
+                    annotation_artifact,
+                    review_annotation_completed,
+                    accountability_annotation_completed,
+                    cross_tendency_public_discourse_visible,
+                    docket_review_admitted,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                )?;
+                let review_bench = next
+                    .factions
+                    .get_mut(&FactionId::ReviewBench)
+                    .expect("stable Review Bench public-reasoning faction");
+                review_bench.trust_basis_points = apply_signed_u16(
+                    review_bench.trust_basis_points,
+                    decision.review_bench_trust_delta,
+                    10_000,
+                );
+                next.act_two_public_reasoning_operation = Some(operation);
+                next.act_two_public_reasoning_artifact = Some(decision.local_artifact);
+                next.act_two_review_contestability_acknowledged =
+                    decision.review_contestability_acknowledged;
+                next.act_two_accountability_dissent_registered =
+                    decision.accountability_dissent_registered;
+                next.act_two_public_reasoning_visible = decision.public_reasoning_visible;
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -7796,6 +8360,104 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase19_resource_tests {
+    use super::*;
+
+    #[test]
+    fn public_reasoning_guards_reject_emergency_review_synthesis_hidden_authority_and_visibility_loss(
+    ) {
+        let closure = act_two_public_reasoning_decision(
+            ActTwoPublicAnnotationArtifactId::DurableClosureAccountability,
+            ActTwoPublicReasoningOperationId::RegisterDissent,
+        )
+        .unwrap();
+        assert!(validate_act_two_public_reasoning_resources(
+            ActTwoPublicAnnotationArtifactId::DurableClosureAccountability,
+            false,
+            true,
+            true,
+            false,
+            closure,
+            1,
+        )
+        .is_err());
+
+        let synthetic_review = ActTwoPublicReasoningDecisionDef {
+            review_contestability_acknowledged: true,
+            accountability_dissent_registered: false,
+            ..*closure
+        };
+        assert!(validate_act_two_public_reasoning_resources(
+            ActTwoPublicAnnotationArtifactId::DurableClosureAccountability,
+            false,
+            true,
+            true,
+            false,
+            &synthetic_review,
+            0,
+        )
+        .is_err());
+
+        let hidden_authority = ActTwoPublicReasoningDecisionDef {
+            creates_review_admission: true,
+            creates_resource_allocation: true,
+            creates_funding: true,
+            adds_service_fulfillment: true,
+            creates_labor_duty: true,
+            creates_provider_entitlement: true,
+            reactivates_service: true,
+            creates_emergency_authority: true,
+            creates_contract_or_service_decision: true,
+            creates_interop_assignment: true,
+            reopens_appeal_or_recovery: true,
+            creates_administrative_order: true,
+            ..*closure
+        };
+        assert!(validate_act_two_public_reasoning_resources(
+            ActTwoPublicAnnotationArtifactId::DurableClosureAccountability,
+            false,
+            true,
+            true,
+            false,
+            &hidden_authority,
+            0,
+        )
+        .is_err());
+
+        let hidden = ActTwoPublicReasoningDecisionDef {
+            public_reasoning_visible: false,
+            ..*closure
+        };
+        assert!(validate_act_two_public_reasoning_resources(
+            ActTwoPublicAnnotationArtifactId::DurableClosureAccountability,
+            false,
+            true,
+            true,
+            false,
+            &hidden,
+            0,
+        )
+        .is_err());
+
+        let review = act_two_public_reasoning_decision(
+            ActTwoPublicAnnotationArtifactId::ServiceReview,
+            ActTwoPublicReasoningOperationId::AcknowledgeReview,
+        )
+        .unwrap();
+        assert!(validate_act_two_public_reasoning_resources(
+            ActTwoPublicAnnotationArtifactId::ServiceReview,
+            true,
+            false,
+            true,
+            false,
+            review,
+            0,
+        )
+        .is_err());
+    }
+}
 
 #[cfg(test)]
 mod phase18_resource_tests {

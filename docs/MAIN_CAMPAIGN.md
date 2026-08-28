@@ -1,6 +1,6 @@
 # Main campaign architecture
 
-Status: Act-II Phase 18 Charter Freehouse cross-tendency public annotation implemented. Phases 1–17 remain stable compatibility boundaries; Phase 18 consumes the exact already-public Phase-17 Harbor civic-watch operation/artifact plus watch/readership flags at the existing Charter Freehouse / Sable Quine civic-discourse seam without reopening Imani's watch, Jun's publication, Mira's docket, Mara's allocation, Sable's earlier counterparty/service choice, or any service/recovery/labor decision. It is public annotation only: no new review admission, capacity spend, service fulfillment, labor duty, provider entitlement, contract/service decision, emergency authority, mastery reward, cryptographic verification, federation, snapshot, or provenance entitlement.
+Status: Act-II Phase 19 Tidegate public-reasoning acknowledgment / dissent register implemented. Phases 1–18 remain stable compatibility boundaries; Phase 19 consumes the exact already-public Phase-18 Charter annotation operation/artifact plus annotation/public-discourse flags at the existing Tidegate / Rafi Soren continuity-clerk seam. Review annotations may produce one acknowledgment that the already-admitted Phase-15 review remains publicly contestable; accountability annotations may produce one dissent-register record that remains readable and challengeable without becoming review. Phase 19 is public reasoning only: no new review admission, capacity spend, funding, service fulfillment, labor duty, provider entitlement, contract/service or interoperability decision, administrative order, emergency authority, appeal/recovery reopening, mastery reward, cryptographic verification, federation, snapshot, or provenance entitlement.
 
 ## Premise
 
@@ -90,6 +90,10 @@ CampaignState
 │   ├── annotate-review-watch or annotate-accountability-watch operation
 │   ├── bounded local public-annotation artifact + Charter League trust consequence
 │   └── mutually exclusive annotation flag + cross-tendency visibility; no capacity/service/contract authority
+├── optional Tidegate public-reasoning acknowledgment/register (Phase 19)
+│   ├── acknowledge-review-contestability or register-accountability-dissent operation
+│   ├── bounded local public-reasoning artifact + Review Bench trust consequence
+│   └── mutually exclusive acknowledgment/dissent flag + public-reasoning visibility; no capacity/adjudication/service authority
 ├── last_event_sequence
 └── bounded CampaignEvent log (max 64)
     ├── ContractInspected
@@ -121,10 +125,11 @@ CampaignState
     ├── ActTwoCivicDocketConsequenceCompleted
     ├── ActTwoPublicNoticeConsequenceCompleted
     ├── ActTwoCivicWatchBulletinCompleted
-    └── ActTwoPublicAnnotationCompleted
+    ├── ActTwoPublicAnnotationCompleted
+    └── ActTwoPublicReasoningAcknowledged
 ```
 
-Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–18 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
+Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–19 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
 
 Campaign events are **not yet a DGF1 federation tag**. Phase 1 deliberately avoids changing the already-qualified world/learning/governance/interaction tags or schema-2 snapshot authority. A later persistence/federation phase must first determine whether campaign progress can be canonically derived from existing semantic events or justifies a compact new domain. Until then, the campaign event log is local replay authority only.
 
@@ -738,7 +743,29 @@ Application is atomic on a cloned next state and requires the exact 29-event Pha
 
 A successful cross-tendency annotation appends exactly one event for a **30-event** state with objective `act2.relay-cross-tendency-annotation-complete`. RSA/ElGamal/institutional mastery, Tidegate, governance, semantic entities, terminal/TTY foundations, campaign DGF1, federation transport, snapshot semantics, capability semantics, and crypto/security implementation remain unchanged.
 
-## Campaign commands through Phase 18
+## Phase 19: Tidegate public-reasoning acknowledgment / dissent register
+
+Phase 19 begins only from the exact **30-event** `act2.relay-cross-tendency-annotation-complete` state. The Phase-18 Charter annotation remains historical authority and is not rewritten. **Rafi Soren at the existing Tidegate Switchyard**, already established as the Review Bench continuity clerk whose emergency role is explicitly bounded by scope, sunset, and appeal, receives that public annotation only as a civic-record reader. This transition does not exercise the Tidegate emergency desk, reopen the Phase-3 settlement, or treat commentary as an administrative order.
+
+The single new transition is `ActTwoPublicReasoningAcknowledged`. It carries and revalidates the exact retained Phase-6/7/8/9/10/11/12/13/14/15/16/17/18 tuple, all local artifacts, duty/load/allocation/accountability/docket/publication/watch/readership/annotation flags, Sable Quine as the historical Phase-18 annotation actor, Rafi as the Phase-19 reader, the selected public-reasoning operation, and the canonical Phase-5 receipt. `replay_with_learning` reconstructs and revalidates the full chain before mutation. Phase 18 remains exactly 30 events before the Phase-19 event.
+
+Phase 19 introduces and consumes **no capacity**. Review Bench, Meshwright, Charter League, and Phase-11 Harbor coordination capacity remain unchanged; Phase-15 docket, Phase-16 publication, Phase-17 watch, and Phase-18 annotation state remain unchanged. The only mutable consequence is a typed Tidegate public-reasoning operation/artifact, one mutually exclusive review-contestability-acknowledged/accountability-dissent-registered flag, public-reasoning visibility, and bounded Review Bench trust. `acknowledge review` is available only for a Phase-18 review annotation whose Phase-15 review was already admitted; it cannot create a second review. `acknowledge dissent` is available only for an accountability annotation; it records dissent/readability without synthesizing review, entitlement, fulfillment, service, labor, funding, interoperability, emergency, contract, or recovery authority.
+
+| Exact Phase-18 Charter annotation artifact | Phase-19 operation | Tidegate public-reasoning consequence |
+|---|---|---|
+| `artifact.charter-freehouse-service-review-public-annotation` | `acknowledge review` | `artifact.tidegate-service-review-reasoning-acknowledgment`; existing Phase-15 review remains sole review authority and publicly contestable |
+| `artifact.charter-freehouse-service-accountability-public-annotation` | `acknowledge dissent` | `artifact.tidegate-service-accountability-dissent-register`; queue/load accountability remains readable without fulfillment or provider entitlement |
+| `artifact.charter-freehouse-reroute-mitigation-review-public-annotation` | `acknowledge review` | `artifact.tidegate-reroute-mitigation-review-reasoning-acknowledgment`; existing review remains contestable while refusal/reroute remains non-fulfillment |
+| `artifact.charter-freehouse-unresolved-accountability-public-annotation` | `acknowledge dissent` | `artifact.tidegate-unresolved-accountability-dissent-register`; unresolved load remains accountability-only |
+| `artifact.charter-freehouse-nonservice-staging-review-public-annotation` | `acknowledge review` | `artifact.tidegate-nonservice-staging-review-reasoning-acknowledgment`; typed rule preserved although its valid predecessor chain remains unreachable without spare Review Bench capacity |
+| `artifact.charter-freehouse-nonservice-accountability-public-annotation` | `acknowledge dissent` | `artifact.tidegate-nonservice-accountability-dissent-register`; explicit no-service/no-labor/no-provider/no-interop boundary remains intact |
+| `artifact.charter-freehouse-durable-closure-accountability-public-annotation` | `acknowledge dissent` | `artifact.tidegate-durable-closure-accountability-dissent-register`; closure remains inactive and contestable only as a public record |
+
+All seven typed Phase-18 artifacts have exactly one public-reasoning interpretation. Six remain reachable under the current valid resource projection; `artifact.charter-freehouse-nonservice-staging-review-public-annotation` stays typed but unreachable because its valid predecessor chain lacks Review Bench capacity. Phase 19 does not manufacture that history. Application is atomic on a cloned next state and requires the exact Phase-18 authority, canonical learning receipt, Sable's retained annotation identity, Rafi at Tidegate, bounded actor size, exact sequence, and the one operation available for the exact annotation artifact. Skipped Phase 18, any tuple/artifact/flag substitution, wrong actor/site, stale or missing learning authority, unavailable operation, duplicate/out-of-order event, emergency resurrection, reciprocal emergency entitlement, hidden service/labor/provider/contract/interoperability reactivation, synthetic or second review admission, administrative-order creation, or conversion of refusal/reroute/non-service/closure/queue/accountability history into implicit fulfillment rejects before mutation.
+
+A successful public-reasoning acknowledgment appends exactly one event for a **31-event** state with objective `act2.relay-public-reasoning-acknowledgment-complete`. RSA/ElGamal/institutional mastery, Tidegate settlement/emergency scope, governance, semantic entities, terminal/TTY foundations, campaign DGF1, federation transport, snapshot semantics, capability semantics, and crypto/security implementation remain unchanged.
+
+## Campaign commands through Phase 19
 
 ```text
 story
@@ -769,6 +796,7 @@ docket admit|record
 notice review|index
 watch review|index
 annotate review|index
+acknowledge review|dissent
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -781,14 +809,16 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–18 append exactly one typed event each through `ActTwoPublicAnnotationCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–18 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource/civic-docket/public-notice/civic-watch/public-annotation projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13/14/15/16/17 tuples, substituted historical artifacts, duty/load flags, public allocation/accountability flags, docket review/accountability flags, publication/watch/readership flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service/labor/provider/contract reactivation interpretations, accountability-to-review conversion, second review admission, and duplicate Phase-9/10/11/12/13/14/15/16/17/18 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–19 append exactly one typed event each through `ActTwoPublicReasoningAcknowledged`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–19 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource/civic-docket/public-notice/civic-watch/public-annotation/public-reasoning projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13/14/15/16/17/18 tuples, substituted historical artifacts or flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service/labor/provider/contract/interoperability reactivation interpretations, accountability-to-review conversion, second review admission, administrative-order creation, and duplicate Phase-9/10/11/12/13/14/15/16/17/18/19 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 18
+## Remaining architecture/content gaps after Phase 19
 
-Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability → Registry civic-docket → Public Key Lab civic-publication → Harbor civic-watch/public-bulletin → Charter Freehouse cross-tendency public-annotation chain. Every Phase-17 watch artifact has exactly one bounded public-discourse interpretation: review-watch bulletins receive one annotation that keeps the already-admitted review as sole authority, while accountability-watch bulletins receive one accountability annotation that keeps the record contestable without synthesizing review, fulfillment, service, labor, provider, contract, funding, emergency, or cryptographic authority. Durable closure remains record-only. A meaningful next segment, if added, should consume this cross-tendency discourse result as public reasoning rather than turning commentary into adjudication or resource authority.
+Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability → Registry civic-docket → Public Key Lab civic-publication → Harbor civic-watch/public-bulletin → Charter Freehouse cross-tendency public-annotation → Tidegate public-reasoning acknowledgment/dissent-register chain. Every Phase-18 annotation artifact has exactly one bounded Phase-19 interpretation: review annotations yield one public contestability acknowledgment while the Phase-15 admission stays sole review authority; accountability annotations yield one dissent-register record without synthesizing review, fulfillment, service, labor, provider, contract, interoperability, funding, emergency, administrative, or cryptographic authority. Durable closure remains record-only.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 18 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+A meaningful next local campaign segment could make this public-reasoning record matter through one bounded cross-site civic response or deliberative synthesis that remains explicitly non-adjudicative and non-resource-bearing; it should not merely add another synonym for acknowledgment, reopen any earlier decision, or invent capacity to keep the chain moving.
+
+Campaign federation/snapshot authority remains deliberately deferred. Phase 19 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
