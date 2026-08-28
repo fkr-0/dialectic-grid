@@ -539,6 +539,226 @@ pub fn act_two_civic_watch_decision(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicAnnotationOperationId {
+    ReviewWatch,
+    AccountabilityWatch,
+}
+
+impl ActTwoPublicAnnotationOperationId {
+    pub const ALL: [Self; 2] = [Self::ReviewWatch, Self::AccountabilityWatch];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ReviewWatch => "operation.charter-freehouse-annotate-review-watch-bulletin",
+            Self::AccountabilityWatch => {
+                "operation.charter-freehouse-annotate-accountability-watch-bulletin"
+            }
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "review"
+            | "review-watch"
+            | "annotate-review"
+            | "operation.charter-freehouse-annotate-review-watch-bulletin" => {
+                Some(Self::ReviewWatch)
+            }
+            "index"
+            | "accountability"
+            | "accountability-watch"
+            | "annotate-index"
+            | "operation.charter-freehouse-annotate-accountability-watch-bulletin" => {
+                Some(Self::AccountabilityWatch)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicAnnotationArtifactId {
+    ServiceReview,
+    ServiceAccountability,
+    RerouteMitigationReview,
+    UnresolvedAccountability,
+    NonServiceStagingReview,
+    NonServiceAccountability,
+    DurableClosureAccountability,
+}
+
+impl ActTwoPublicAnnotationArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReview => "artifact.charter-freehouse-service-review-public-annotation",
+            Self::ServiceAccountability => {
+                "artifact.charter-freehouse-service-accountability-public-annotation"
+            }
+            Self::RerouteMitigationReview => {
+                "artifact.charter-freehouse-reroute-mitigation-review-public-annotation"
+            }
+            Self::UnresolvedAccountability => {
+                "artifact.charter-freehouse-unresolved-accountability-public-annotation"
+            }
+            Self::NonServiceStagingReview => {
+                "artifact.charter-freehouse-nonservice-staging-review-public-annotation"
+            }
+            Self::NonServiceAccountability => {
+                "artifact.charter-freehouse-nonservice-accountability-public-annotation"
+            }
+            Self::DurableClosureAccountability => {
+                "artifact.charter-freehouse-durable-closure-accountability-public-annotation"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoPublicAnnotationDecisionDef {
+    pub operation: ActTwoPublicAnnotationOperationId,
+    pub source_civic_watch_artifact: ActTwoCivicWatchArtifactId,
+    pub local_artifact: ActTwoPublicAnnotationArtifactId,
+    pub review_annotation_completed: bool,
+    pub accountability_annotation_completed: bool,
+    pub cross_tendency_visible: bool,
+    pub charter_trust_delta: i16,
+    pub creates_review_admission: bool,
+    pub adds_service_fulfillment: bool,
+    pub creates_labor_duty: bool,
+    pub creates_provider_entitlement: bool,
+    pub reactivates_service: bool,
+    pub creates_emergency_authority: bool,
+    pub creates_contract_or_service_decision: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_PUBLIC_ANNOTATION_CASE_ID: &str =
+    "case.relay-17-charter-freehouse-public-annotation";
+pub const ACT_TWO_PUBLIC_ANNOTATION_CASE: &str = "Sable Quine receives the exact already-public Harbor civic-watch bulletin as a public-discourse input at Charter Freehouse. In her established Charter League compact-drafter role she may annotate an already-admitted review bulletin with a bounded refusal/default-institution critique, or annotate an accountability bulletin so its record remains contestable across civic tendencies. The Harbor bulletin remains historical authority: this annotation drafts no contract, makes no service decision, admits no review, fulfills no service, allocates no resource, creates no labor or provider entitlement, exercises no emergency authority, and reopens no earlier Relay-17 choice.";
+
+const fn public_annotation_decision(
+    operation: ActTwoPublicAnnotationOperationId,
+    source_civic_watch_artifact: ActTwoCivicWatchArtifactId,
+    local_artifact: ActTwoPublicAnnotationArtifactId,
+    review_annotation_completed: bool,
+    charter_trust_delta: i16,
+    consequence: &'static str,
+) -> ActTwoPublicAnnotationDecisionDef {
+    ActTwoPublicAnnotationDecisionDef {
+        operation,
+        source_civic_watch_artifact,
+        local_artifact,
+        review_annotation_completed,
+        accountability_annotation_completed: !review_annotation_completed,
+        cross_tendency_visible: true,
+        charter_trust_delta,
+        creates_review_admission: false,
+        adds_service_fulfillment: false,
+        creates_labor_duty: false,
+        creates_provider_entitlement: false,
+        reactivates_service: false,
+        creates_emergency_authority: false,
+        creates_contract_or_service_decision: false,
+        consequence,
+    }
+}
+
+const ANNOTATE_SERVICE_REVIEW: ActTwoPublicAnnotationDecisionDef = public_annotation_decision(
+    ActTwoPublicAnnotationOperationId::ReviewWatch,
+    ActTwoCivicWatchArtifactId::ServiceReview,
+    ActTwoPublicAnnotationArtifactId::ServiceReview,
+    true,
+    50,
+    "Sable acknowledges the already-admitted service review while adding a Charter note that public monitoring must not turn Harbor's institution into a default service gate or manufacture assent.",
+);
+const ANNOTATE_SERVICE_ACCOUNTABILITY: ActTwoPublicAnnotationDecisionDef =
+    public_annotation_decision(
+        ActTwoPublicAnnotationOperationId::AccountabilityWatch,
+        ActTwoCivicWatchArtifactId::ServiceAccountability,
+        ActTwoPublicAnnotationArtifactId::ServiceAccountability,
+        false,
+        25,
+        "Sable annotates the service-load accountability bulletin so its queue record is contestable across civic tendencies without granting fulfillment credit or a new provider claim.",
+    );
+const ANNOTATE_REROUTE_REVIEW: ActTwoPublicAnnotationDecisionDef = public_annotation_decision(
+    ActTwoPublicAnnotationOperationId::ReviewWatch,
+    ActTwoCivicWatchArtifactId::RerouteMitigationReview,
+    ActTwoPublicAnnotationArtifactId::RerouteMitigationReview,
+    true,
+    50,
+    "Sable acknowledges the existing reroute-mitigation review and adds a Charter refusal-boundary note; the underlying reroute or refusal remains non-fulfillment and the existing review admission remains sole authority.",
+);
+const ANNOTATE_UNRESOLVED_ACCOUNTABILITY: ActTwoPublicAnnotationDecisionDef =
+    public_annotation_decision(
+        ActTwoPublicAnnotationOperationId::AccountabilityWatch,
+        ActTwoCivicWatchArtifactId::UnresolvedAccountability,
+        ActTwoPublicAnnotationArtifactId::UnresolvedAccountability,
+        false,
+        25,
+        "Sable makes the unresolved-load bulletin contestable from the Charter tendency while preserving it as an accountability record only, not an admitted review or service promise.",
+    );
+const ANNOTATE_NONSERVICE_REVIEW: ActTwoPublicAnnotationDecisionDef = public_annotation_decision(
+    ActTwoPublicAnnotationOperationId::ReviewWatch,
+    ActTwoCivicWatchArtifactId::NonServiceStagingReview,
+    ActTwoPublicAnnotationArtifactId::NonServiceStagingReview,
+    true,
+    50,
+    "Sable acknowledges the already-admitted non-service staging review and adds a Charter boundary note that portability, recovery, export, and record transfer cannot become a default provider relationship.",
+);
+const ANNOTATE_NONSERVICE_ACCOUNTABILITY: ActTwoPublicAnnotationDecisionDef =
+    public_annotation_decision(
+        ActTwoPublicAnnotationOperationId::AccountabilityWatch,
+        ActTwoCivicWatchArtifactId::NonServiceAccountability,
+        ActTwoPublicAnnotationArtifactId::NonServiceAccountability,
+        false,
+        25,
+        "Sable annotates the non-service accountability bulletin for cross-tendency contestability while preserving its explicit no-service, no-labor, and no-provider-access boundary.",
+    );
+const ANNOTATE_CLOSURE_ACCOUNTABILITY: ActTwoPublicAnnotationDecisionDef =
+    public_annotation_decision(
+        ActTwoPublicAnnotationOperationId::AccountabilityWatch,
+        ActTwoCivicWatchArtifactId::DurableClosureAccountability,
+        ActTwoPublicAnnotationArtifactId::DurableClosureAccountability,
+        false,
+        50,
+        "Sable annotates the durable-closure bulletin as a contestable public record across civic tendencies; closure remains inactive and cannot become re-entry, service, contract, or emergency authority.",
+    );
+
+pub fn act_two_public_annotation_decision(
+    watch_artifact: ActTwoCivicWatchArtifactId,
+    operation: ActTwoPublicAnnotationOperationId,
+) -> Option<&'static ActTwoPublicAnnotationDecisionDef> {
+    use ActTwoCivicWatchArtifactId::*;
+    use ActTwoPublicAnnotationOperationId::{AccountabilityWatch, ReviewWatch};
+    match (watch_artifact, operation) {
+        (ServiceReview, ReviewWatch) => Some(&ANNOTATE_SERVICE_REVIEW),
+        (ServiceAccountability, AccountabilityWatch) => Some(&ANNOTATE_SERVICE_ACCOUNTABILITY),
+        (RerouteMitigationReview, ReviewWatch) => Some(&ANNOTATE_REROUTE_REVIEW),
+        (UnresolvedAccountability, AccountabilityWatch) => {
+            Some(&ANNOTATE_UNRESOLVED_ACCOUNTABILITY)
+        }
+        (NonServiceStagingReview, ReviewWatch) => Some(&ANNOTATE_NONSERVICE_REVIEW),
+        (NonServiceAccountability, AccountabilityWatch) => {
+            Some(&ANNOTATE_NONSERVICE_ACCOUNTABILITY)
+        }
+        (DurableClosureAccountability, AccountabilityWatch) => {
+            Some(&ANNOTATE_CLOSURE_ACCOUNTABILITY)
+        }
+        (
+            ServiceReview | RerouteMitigationReview | NonServiceStagingReview,
+            AccountabilityWatch,
+        )
+        | (
+            ServiceAccountability
+            | UnresolvedAccountability
+            | NonServiceAccountability
+            | DurableClosureAccountability,
+            ReviewWatch,
+        ) => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoCivicDocketOperationId {
     AdmitAllocatedReview,
     RecordAccountabilityDocket,

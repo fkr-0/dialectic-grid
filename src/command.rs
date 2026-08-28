@@ -6,9 +6,9 @@ use crate::campaign_content::{
     ActTwoCivicDocketOperationId, ActTwoCivicWatchOperationId, ActTwoCounterpartyResponseId,
     ActTwoDownstreamOperationId, ActTwoHandoffDispositionId, ActTwoHearingRemedyId,
     ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoLaborSettlementOperationId,
-    ActTwoPublicNoticeOperationId, ActTwoPublicResourceOperationId, ActTwoReviewChoiceId,
-    DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId,
-    PostActOneActorId,
+    ActTwoPublicAnnotationOperationId, ActTwoPublicNoticeOperationId,
+    ActTwoPublicResourceOperationId, ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId,
+    PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -71,6 +71,7 @@ pub enum Command {
     CampaignActTwoCivicDocket(ActTwoCivicDocketOperationId),
     CampaignActTwoPublicNotice(ActTwoPublicNoticeOperationId),
     CampaignActTwoCivicWatch(ActTwoCivicWatchOperationId),
+    CampaignActTwoPublicAnnotation(ActTwoPublicAnnotationOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -377,6 +378,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoCivicWatchOperationId::from_key(key)
                 .map(Command::CampaignActTwoCivicWatch)
                 .ok_or_else(|| format!("unknown Harbor civic-watch operation '{key}'"))
+        }
+        "annotate" | "public-annotation" | "reply" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: annotate <review|index>".to_string())?;
+            ActTwoPublicAnnotationOperationId::from_key(key)
+                .map(Command::CampaignActTwoPublicAnnotation)
+                .ok_or_else(|| format!("unknown Charter public-annotation operation '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
