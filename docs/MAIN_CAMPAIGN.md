@@ -410,7 +410,48 @@ The paused firewall route is the only Phase-7 outcome that still owns one emerge
 
 After the hearing, the campaign has exactly **20 local events** and objective `act2.relay-accountability-complete`. `CampaignState::replay_with_learning` reconstructs the same result from the same campaign history and canonical learning history; plain replay continues to fail closed at the Phase-5 provenance-bearing receipt. Phase 8 changes no DGF1/DGS1 campaign semantics, federation transport, snapshot semantics, semantic entities, governance authority, RSA/ElGamal/institutional mastery meaning, or existing Breakwater event meaning.
 
-## Campaign commands through Phase 8
+## Act II Phase 9 — Relay-17 implementation day
+
+Phase 9 preserves the exact Phase-8 boundary: before any implementation-day operation exists, Relay-17 is still exactly **20 campaign events** with objective `act2.relay-accountability-complete`. The Breakwater hearing is not reopened or reinterpreted. Instead, the player takes that exact aftermath into one ordinary material operation and finds out whether the promised service, recovery, re-entry, refusal, or closure actually works.
+
+The single new local transition is:
+
+```text
+ActTwoImplementationDayCompleted {
+  institutional_choice,
+  handoff_disposition,
+  handoff_mechanism,
+  historical_service_state,
+  hearing_remedy,
+  aftermath_service_state,
+  recovery_state,
+  operation,
+  receipt,
+}
+```
+
+That event carries the complete Phase-6/7/8 authority tuple plus the canonical Phase-5 institutional-learning receipt. Application recomputes the Phase-7 handoff and Phase-8 hearing projection, checks the exact appeal/emergency residue, and revalidates the receipt through `CampaignState::replay_with_learning` before any mutation. A Phase-9 event therefore cannot substitute a nearby service state, recovery label, remedy, or institutional design for the history that actually produced the implementation-day case.
+
+The shared case is `case.relay-17-implementation-day`. It reuses only existing campaign routes: participant-facing ordinary service happens at **Harbor Study Cell / Imani Cross**; authoritative recovery/export work happens at **Registry Annex / Mira Voss**. No new site, actor, mastery quiz, cryptographic operation, federation kind, or snapshot field is introduced.
+
+| Phase-8 aftermath | available Phase-9 operation | material consequence |
+|---|---|---|
+| `service.reviewed-continuity` / `recovery.ordinary-review-complete` | `operation.fulfill-service` at Harbor Study Cell | perform one ordinary reviewed Relay-17 service request, spend one Review Bench implementation-capacity unit, and emit `artifact.relay-17-service-use-receipt`; no emergency fallback can be synthesized |
+| `service.paused-with-recovery` / `recovery.window-open` | `operation.recover-export` at Registry Annex | spend the remaining ordinary appeal/recovery scope on `artifact.relay-17-reentry-filing`; service remains paused because the filing opens the bounded route rather than pretending re-entry already happened |
+| `service.authorized-reciprocal` / `recovery.fresh-terms-verified` | either `operation.fulfill-service` at Harbor Study Cell or `operation.recover-export` at Registry Annex | either perform one ordinary request under the independently authorized incoming-provider terms (`artifact.relay-17-reciprocal-use-receipt`) or exercise meaningful refusal/exit through `artifact.relay-17-portable-exit-record`; both spend one Meshwright implementation-capacity unit and keep emergency authority at zero |
+| `service.reentered-fresh-terms` / `recovery.reentry-complete` | `operation.fulfill-service` at Harbor Study Cell | perform the first ordinary post-re-entry request and emit `artifact.relay-17-fresh-terms-use-receipt`; the fresh terms are the authority, not an inherited old entitlement |
+| `service.closed-with-recovery` / `recovery.window-open` | `operation.recover-export` at Registry Annex | spend the remaining appeal/recovery scope on `artifact.relay-17-recovery-export`; closure remains closure while its records and portable provenance become usable |
+| `service.durable-closure` / `recovery.durable-closure` | `operation.recover-export` at Registry Annex | emit `artifact.relay-17-final-closure-record` and prove the service remains inactive with no hidden provider dependency or automatic reactivation path |
+
+Unavailable operations reject explicitly. In particular, paused, closed, and durable-closure aftermaths cannot use `relay fulfill`; durable closure is not silently reactivated. Reciprocal authorized service intentionally keeps both material responses so provider refusal/exit remains observable rather than becoming a decorative policy promise.
+
+Phase 9 stores the selected implementation operation and its narrow local artifact separately from historical Phase-7 service and Phase-8 aftermath/recovery state. The operation also changes faction trust and, where required, one bounded institutional-capacity or appeal/recovery resource. It never converts these dimensions into a success, morality, legitimacy, or ideology score.
+
+All qualified Phase-8 routes enter Phase 9 with zero emergency authority. Phase 9 requires that zero residue before mutation, rejects any attempted resurrection, and applies an additional explicit zero-emergency guard to the reciprocal route. The canonical receipt remains external provenance rather than a bool or score; plain campaign-only replay still fails closed on receipt-bearing history.
+
+A successful implementation day adds exactly one event for a **21-event** state with objective `act2.relay-implementation-complete`. Campaign federation remains separately coordinated/versioned and unchanged.
+
+## Campaign commands through Phase 9
 
 ```text
 story
@@ -431,6 +472,7 @@ mandate breakwater audit|exit
 institution registry appeal|exit
 handoff continuity|boundary
 hearing reviewed|recovery
+relay fulfill|recover
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -443,14 +485,14 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phase 6 appends only `ActTwoInstitutionalDecisionCommitted`; Phase 7 appends only `ActTwoCredentialHandoffResolved`; Phase 8 appends only `ActTwoAccountabilityHearingResolved`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5/6/7/8 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact/Tidegate/Breakwater/receipt/institutional/handoff prerequisites, fabricated or mismatched receipts, mismatched institutional/handoff tuples, unavailable resources, and duplicate hearing remedies all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phase 6 appends only `ActTwoInstitutionalDecisionCommitted`; Phase 7 appends only `ActTwoCredentialHandoffResolved`; Phase 8 appends only `ActTwoAccountabilityHearingResolved`; Phase 9 appends only `ActTwoImplementationDayCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5/6/7/8/9 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact/Tidegate/Breakwater/receipt/institutional/handoff/hearing prerequisites, fabricated or mismatched receipts, mismatched institutional/handoff/hearing tuples, unavailable implementation operations, unavailable resources, and duplicate implementation events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 8
+## Remaining architecture/content gaps after Phase 9
 
-Relay-17 now has a complete institutional-design → handoff → public-accountability chain, with refusal, continuity, capacity, appeal, emergency authority, fresh provider terms and recovery all exercised as separate dimensions. A meaningful next gameplay segment should therefore move beyond adjudicating Relay-17 again. One candidate is a **single implementation-day consequence** in which the player must actually execute the selected Phase-8 recovery/service outcome for an affected participant or shared route, exposing whether the promised re-entry window, reviewed continuity, reciprocal authorization or durable closure works under ordinary material constraints. That future segment should consume the exact Phase-8 aftermath state rather than reopening the hearing or inventing another abstract policy menu.
+Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation chain, and the Phase-8 promise is exercised through a concrete service receipt, recovery/re-entry filing, reciprocal exit record, recovery export, or final closure record. A meaningful next segment should not adjudicate Relay-17 again or add another generic policy menu. If the Act-II campaign continues, the next substantial gameplay segment should consume the exact **Phase-9 material artifact** in a downstream civic situation where another participant or institution must rely on it, refuse it, or discover a bounded operational defect. That would test whether the local artifact has practical consequences without turning it into a federation/snapshot payload or silently redefining the already-qualified service/recovery history.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 8 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 9 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.

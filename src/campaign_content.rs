@@ -101,6 +101,15 @@ pub enum ActTwoAftermathServiceId {
 }
 
 impl ActTwoAftermathServiceId {
+    pub const ALL: [Self; 6] = [
+        Self::ReviewedContinuity,
+        Self::PausedWithRecovery,
+        Self::AuthorizedReciprocalService,
+        Self::ReenteredFreshTerms,
+        Self::ClosedWithRecovery,
+        Self::DurableClosure,
+    ];
+
     pub const fn key(self) -> &'static str {
         match self {
             Self::ReviewedContinuity => "service.reviewed-continuity",
@@ -132,6 +141,182 @@ impl ActTwoRecoveryStateId {
             Self::DurableClosure => "recovery.durable-closure",
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoImplementationOperationId {
+    FulfillService,
+    RecoverOrExport,
+}
+
+impl ActTwoImplementationOperationId {
+    pub const ALL: [Self; 2] = [Self::FulfillService, Self::RecoverOrExport];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::FulfillService => "operation.fulfill-service",
+            Self::RecoverOrExport => "operation.recover-export",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "fulfill" | "service" | "use" | "fulfill-service" | "operation.fulfill-service" => {
+                Some(Self::FulfillService)
+            }
+            "recover" | "recovery" | "export" | "recover-export" | "operation.recover-export" => {
+                Some(Self::RecoverOrExport)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoImplementationArtifactId {
+    OrdinaryServiceUseReceipt,
+    RecoveryReentryFiling,
+    ReciprocalServiceUseReceipt,
+    PortableExitRecord,
+    FreshTermsServiceUseReceipt,
+    ClosureRecoveryExport,
+    DurableClosureRecord,
+}
+
+impl ActTwoImplementationArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::OrdinaryServiceUseReceipt => "artifact.relay-17-service-use-receipt",
+            Self::RecoveryReentryFiling => "artifact.relay-17-reentry-filing",
+            Self::ReciprocalServiceUseReceipt => "artifact.relay-17-reciprocal-use-receipt",
+            Self::PortableExitRecord => "artifact.relay-17-portable-exit-record",
+            Self::FreshTermsServiceUseReceipt => "artifact.relay-17-fresh-terms-use-receipt",
+            Self::ClosureRecoveryExport => "artifact.relay-17-recovery-export",
+            Self::DurableClosureRecord => "artifact.relay-17-final-closure-record",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoImplementationDecisionDef {
+    pub aftermath_service_state: ActTwoAftermathServiceId,
+    pub required_recovery_state: ActTwoRecoveryStateId,
+    pub operation: ActTwoImplementationOperationId,
+    pub location: LocationRef,
+    pub route_label: &'static str,
+    pub artifact: ActTwoImplementationArtifactId,
+    pub appeal_scope_cost: u8,
+    pub institutional_capacity_cost: u8,
+    pub primary_trust_delta: i16,
+    pub institutional_trust_delta: i16,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_IMPLEMENTATION_DAY_CASE_ID: &str = "case.relay-17-implementation-day";
+pub const ACT_TWO_IMPLEMENTATION_DAY_CASE: &str = "Relay-17 reaches implementation day. The player must make the Breakwater aftermath work in ordinary material conditions: use service under the authority that actually survived, file the promised recovery path, exercise reciprocal refusal, export closure records, or prove durable closure without silently reviving old entitlement.";
+
+pub const ACT_TWO_IMPLEMENTATION_DECISIONS: [ActTwoImplementationDecisionDef; 7] = [
+    ActTwoImplementationDecisionDef {
+        aftermath_service_state: ActTwoAftermathServiceId::ReviewedContinuity,
+        required_recovery_state: ActTwoRecoveryStateId::OrdinaryReviewComplete,
+        operation: ActTwoImplementationOperationId::FulfillService,
+        location: LocationRef::HarborStudyCell,
+        route_label: "Harbor Study Cell",
+        artifact: ActTwoImplementationArtifactId::OrdinaryServiceUseReceipt,
+        appeal_scope_cost: 0,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 75,
+        institutional_trust_delta: 50,
+        consequence: "Imani runs one ordinary Relay-17 service request under the completed merits review. One remaining Review Bench implementation-capacity unit is consumed; the request produces a participant-facing service-use receipt and no emergency fallback exists to synthesize.",
+    },
+    ActTwoImplementationDecisionDef {
+        aftermath_service_state: ActTwoAftermathServiceId::PausedWithRecovery,
+        required_recovery_state: ActTwoRecoveryStateId::RecoveryWindowOpen,
+        operation: ActTwoImplementationOperationId::RecoverOrExport,
+        location: LocationRef::ActOne(ActOneSiteId::RegistryAnnex),
+        route_label: "Registry Annex",
+        artifact: ActTwoImplementationArtifactId::RecoveryReentryFiling,
+        appeal_scope_cost: 1,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 50,
+        institutional_trust_delta: 75,
+        consequence: "Mira converts the open recovery window into one concrete Relay-17 re-entry filing with a portable handoff record. The remaining ordinary appeal scope is consumed by the filing; service stays paused because this operation opens the route rather than pretending re-entry already occurred.",
+    },
+    ActTwoImplementationDecisionDef {
+        aftermath_service_state: ActTwoAftermathServiceId::AuthorizedReciprocalService,
+        required_recovery_state: ActTwoRecoveryStateId::FreshTermsVerified,
+        operation: ActTwoImplementationOperationId::FulfillService,
+        location: LocationRef::HarborStudyCell,
+        route_label: "Harbor Study Cell",
+        artifact: ActTwoImplementationArtifactId::ReciprocalServiceUseReceipt,
+        appeal_scope_cost: 0,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 75,
+        institutional_trust_delta: 75,
+        consequence: "Imani submits one ordinary Relay-17 service request under the independently authorized incoming-provider terms. One Meshwright implementation-capacity unit is consumed and a reciprocal service-use receipt records the provider that actually fulfilled it; emergency authority remains nonexistent.",
+    },
+    ActTwoImplementationDecisionDef {
+        aftermath_service_state: ActTwoAftermathServiceId::AuthorizedReciprocalService,
+        required_recovery_state: ActTwoRecoveryStateId::FreshTermsVerified,
+        operation: ActTwoImplementationOperationId::RecoverOrExport,
+        location: LocationRef::ActOne(ActOneSiteId::RegistryAnnex),
+        route_label: "Registry Annex",
+        artifact: ActTwoImplementationArtifactId::PortableExitRecord,
+        appeal_scope_cost: 0,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 100,
+        institutional_trust_delta: 50,
+        consequence: "Relay-17 exercises the reciprocal terms as genuinely rejectable instead of compulsory continuity. Mira records a portable exit/export against the already-authenticated provenance; one Meshwright implementation-capacity unit is consumed and no emergency entitlement is manufactured.",
+    },
+    ActTwoImplementationDecisionDef {
+        aftermath_service_state: ActTwoAftermathServiceId::ReenteredFreshTerms,
+        required_recovery_state: ActTwoRecoveryStateId::ReentryComplete,
+        operation: ActTwoImplementationOperationId::FulfillService,
+        location: LocationRef::HarborStudyCell,
+        route_label: "Harbor Study Cell",
+        artifact: ActTwoImplementationArtifactId::FreshTermsServiceUseReceipt,
+        appeal_scope_cost: 0,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 75,
+        institutional_trust_delta: 100,
+        consequence: "Imani performs the first ordinary service request after Relay-17's bounded re-entry. One Meshwright implementation-capacity unit is consumed and the resulting receipt names the fresh terms as the authority; no old entitlement is silently inherited.",
+    },
+    ActTwoImplementationDecisionDef {
+        aftermath_service_state: ActTwoAftermathServiceId::ClosedWithRecovery,
+        required_recovery_state: ActTwoRecoveryStateId::RecoveryWindowOpen,
+        operation: ActTwoImplementationOperationId::RecoverOrExport,
+        location: LocationRef::ActOne(ActOneSiteId::RegistryAnnex),
+        route_label: "Registry Annex",
+        artifact: ActTwoImplementationArtifactId::ClosureRecoveryExport,
+        appeal_scope_cost: 1,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 50,
+        institutional_trust_delta: 75,
+        consequence: "Mira exercises the bounded recovery window by exporting Relay-17's authoritative closure dossier and portable provenance. The remaining appeal/recovery scope is consumed by that export; the closed service stays closed rather than masquerading as continuity.",
+    },
+    ActTwoImplementationDecisionDef {
+        aftermath_service_state: ActTwoAftermathServiceId::DurableClosure,
+        required_recovery_state: ActTwoRecoveryStateId::DurableClosure,
+        operation: ActTwoImplementationOperationId::RecoverOrExport,
+        location: LocationRef::ActOne(ActOneSiteId::RegistryAnnex),
+        route_label: "Registry Annex",
+        artifact: ActTwoImplementationArtifactId::DurableClosureRecord,
+        appeal_scope_cost: 0,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 75,
+        institutional_trust_delta: 75,
+        consequence: "Mira produces Relay-17's promised final record and portable provenance export. The operation proves durable closure by leaving service inactive, carrying no hidden provider dependency, and creating no automatic reactivation path.",
+    },
+];
+
+pub fn act_two_implementation_decision(
+    aftermath_service_state: ActTwoAftermathServiceId,
+    operation: ActTwoImplementationOperationId,
+) -> Option<&'static ActTwoImplementationDecisionDef> {
+    ACT_TWO_IMPLEMENTATION_DECISIONS.iter().find(|definition| {
+        definition.aftermath_service_state == aftermath_service_state
+            && definition.operation == operation
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1947,6 +2132,41 @@ pub fn validate_act_two_content() -> Result<(), ContentValidationError> {
             ));
         }
         require_text("Act-II handoff consequence", decision.consequence)?;
+    }
+
+    require_text(
+        "Act-II implementation-day case",
+        ACT_TWO_IMPLEMENTATION_DAY_CASE,
+    )?;
+    let mut implementation_pairs = BTreeSet::new();
+    let mut implementation_aftermaths = BTreeSet::new();
+    for decision in ACT_TWO_IMPLEMENTATION_DECISIONS {
+        if !implementation_pairs.insert((decision.aftermath_service_state, decision.operation)) {
+            return Err(ContentValidationError::ActTwoShape(
+                "implementation-day decisions need unique aftermath/operation pairs",
+            ));
+        }
+        implementation_aftermaths.insert(decision.aftermath_service_state);
+        if decision.appeal_scope_cost > 1 || decision.institutional_capacity_cost > 1 {
+            return Err(ContentValidationError::ActTwoShape(
+                "implementation-day costs must remain one-case bounded",
+            ));
+        }
+        if !matches!(
+            decision.location,
+            LocationRef::HarborStudyCell | LocationRef::ActOne(ActOneSiteId::RegistryAnnex)
+        ) {
+            return Err(ContentValidationError::ActTwoShape(
+                "Relay-17 implementation day must reuse Harbor Study Cell or Registry Annex",
+            ));
+        }
+        require_text("Act-II implementation route", decision.route_label)?;
+        require_text("Act-II implementation consequence", decision.consequence)?;
+    }
+    if implementation_aftermaths.len() != ActTwoAftermathServiceId::ALL.len() {
+        return Err(ContentValidationError::ActTwoShape(
+            "every qualified Phase-8 aftermath must have an implementation-day operation",
+        ));
     }
     Ok(())
 }

@@ -3,8 +3,9 @@ use crate::campaign::{
 };
 use crate::campaign_content::{
     ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoHandoffDispositionId,
-    ActTwoHearingRemedyId, ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, DialogueChoiceId,
-    NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActTwoHearingRemedyId, ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId,
+    ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId,
+    PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -58,6 +59,7 @@ pub enum Command {
     CampaignActTwoInstitutionalDecision(ActTwoInstitutionalChoiceId),
     CampaignActTwoHandoff(ActTwoHandoffDispositionId),
     CampaignActTwoHearing(ActTwoHearingRemedyId),
+    CampaignActTwoImplementation(ActTwoImplementationOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -292,6 +294,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoHearingRemedyId::from_key(key)
                 .map(Command::CampaignActTwoHearing)
                 .ok_or_else(|| format!("unknown accountability hearing remedy '{key}'"))
+        }
+        "relay" | "implementation" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: relay <fulfill|recover>".to_string())?;
+            ActTwoImplementationOperationId::from_key(key)
+                .map(Command::CampaignActTwoImplementation)
+                .ok_or_else(|| format!("unknown Relay-17 implementation operation '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
