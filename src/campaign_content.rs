@@ -503,6 +503,245 @@ pub fn act_two_public_answerability_decision(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicSynthesisOperationId {
+    SynthesizeReviewAnswerability,
+    ContextualizeDissentMemory,
+}
+
+impl ActTwoCivicSynthesisOperationId {
+    pub const ALL: [Self; 2] = [
+        Self::SynthesizeReviewAnswerability,
+        Self::ContextualizeDissentMemory,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::SynthesizeReviewAnswerability => {
+                "operation.breakwater-synthesize-review-answerability"
+            }
+            Self::ContextualizeDissentMemory => {
+                "operation.breakwater-contextualize-dissent-civic-memory"
+            }
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "review" | "synthesize" | "review-synthesis" => {
+                Some(Self::SynthesizeReviewAnswerability)
+            }
+            "dissent" | "context" | "civic-context" | "teaching" => {
+                Some(Self::ContextualizeDissentMemory)
+            }
+            "operation.breakwater-synthesize-review-answerability" => {
+                Some(Self::SynthesizeReviewAnswerability)
+            }
+            "operation.breakwater-contextualize-dissent-civic-memory" => {
+                Some(Self::ContextualizeDissentMemory)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicSynthesisArtifactId {
+    ServiceReviewCivicSynthesis,
+    ServiceAccountabilityCivicContext,
+    RerouteMitigationReviewCivicSynthesis,
+    UnresolvedAccountabilityCivicContext,
+    NonServiceStagingReviewCivicSynthesis,
+    NonServiceAccountabilityCivicContext,
+    DurableClosureAccountabilityCivicContext,
+}
+
+impl ActTwoCivicSynthesisArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReviewCivicSynthesis => {
+                "artifact.breakwater-service-review-civic-synthesis"
+            }
+            Self::ServiceAccountabilityCivicContext => {
+                "artifact.breakwater-service-accountability-civic-context"
+            }
+            Self::RerouteMitigationReviewCivicSynthesis => {
+                "artifact.breakwater-reroute-mitigation-review-civic-synthesis"
+            }
+            Self::UnresolvedAccountabilityCivicContext => {
+                "artifact.breakwater-unresolved-accountability-civic-context"
+            }
+            Self::NonServiceStagingReviewCivicSynthesis => {
+                "artifact.breakwater-nonservice-staging-review-civic-synthesis"
+            }
+            Self::NonServiceAccountabilityCivicContext => {
+                "artifact.breakwater-nonservice-accountability-civic-context"
+            }
+            Self::DurableClosureAccountabilityCivicContext => {
+                "artifact.breakwater-durable-closure-accountability-civic-context"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoCivicSynthesisDecisionDef {
+    pub operation: ActTwoCivicSynthesisOperationId,
+    pub source_public_answerability_artifact: ActTwoPublicAnswerabilityArtifactId,
+    pub local_artifact: ActTwoCivicSynthesisArtifactId,
+    pub review_answerability_synthesized: bool,
+    pub dissent_context_taught: bool,
+    pub public_civic_synthesis_visible: bool,
+    pub creates_adjudication: bool,
+    pub creates_implementation_authority: bool,
+    pub creates_review_admission: bool,
+    pub creates_resource_allocation: bool,
+    pub creates_funding: bool,
+    pub adds_service_fulfillment: bool,
+    pub creates_labor_duty: bool,
+    pub creates_provider_entitlement: bool,
+    pub reactivates_service: bool,
+    pub creates_emergency_authority: bool,
+    pub creates_contract_or_service_decision: bool,
+    pub creates_interop_assignment: bool,
+    pub reopens_appeal_or_recovery: bool,
+    pub creates_administrative_order: bool,
+    pub creates_learning_or_mastery_authority: bool,
+    pub creates_cryptographic_proof: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_CIVIC_SYNTHESIS_CASE_ID: &str = "case.relay-17-breakwater-civic-synthesis-record";
+pub const ACT_TWO_CIVIC_SYNTHESIS_CASE: &str = "Mara Keene receives the exact Harbor public-answerability artifact at the existing Breakwater Forum as already-public civic discourse. Phase 21 uses only the inspectable-trail function already authored into her Breakwater ordinary-review convenor role, while ordinary-review, admission, and resource authority remain unexercised: she may synthesize why an already-admitted Phase-15 review remains answerable to reasons and contestable in public, or teach the context that keeps registered dissent receivable and challengeable. This is civic synthesis/public teaching only: it does not adjudicate, rehear, readmit, reconsider, implement, allocate or fund, fulfill service, assign labor or interoperability work, create provider or contract authority, revive emergency power, reopen appeal/recovery, issue an administrative order, create learning/mastery credit, or mint cryptographic proof.";
+
+const fn civic_synthesis_decision(
+    operation: ActTwoCivicSynthesisOperationId,
+    source_public_answerability_artifact: ActTwoPublicAnswerabilityArtifactId,
+    local_artifact: ActTwoCivicSynthesisArtifactId,
+    review_answerability_synthesized: bool,
+    consequence: &'static str,
+) -> ActTwoCivicSynthesisDecisionDef {
+    ActTwoCivicSynthesisDecisionDef {
+        operation,
+        source_public_answerability_artifact,
+        local_artifact,
+        review_answerability_synthesized,
+        dissent_context_taught: !review_answerability_synthesized,
+        public_civic_synthesis_visible: true,
+        creates_adjudication: false,
+        creates_implementation_authority: false,
+        creates_review_admission: false,
+        creates_resource_allocation: false,
+        creates_funding: false,
+        adds_service_fulfillment: false,
+        creates_labor_duty: false,
+        creates_provider_entitlement: false,
+        reactivates_service: false,
+        creates_emergency_authority: false,
+        creates_contract_or_service_decision: false,
+        creates_interop_assignment: false,
+        reopens_appeal_or_recovery: false,
+        creates_administrative_order: false,
+        creates_learning_or_mastery_authority: false,
+        creates_cryptographic_proof: false,
+        consequence,
+    }
+}
+
+const SYNTHESIZE_SERVICE_REVIEW: ActTwoCivicSynthesisDecisionDef = civic_synthesis_decision(
+    ActTwoCivicSynthesisOperationId::SynthesizeReviewAnswerability,
+    ActTwoPublicAnswerabilityArtifactId::ServiceReviewReply,
+    ActTwoCivicSynthesisArtifactId::ServiceReviewCivicSynthesis,
+    true,
+    "Mara records a public synthesis that the already-admitted service review remains answerable to reasons and publicly contestable; Phase 15 remains the sole admission and nobody is ordered to rehear or implement it.",
+);
+const CONTEXT_SERVICE_ACCOUNTABILITY: ActTwoCivicSynthesisDecisionDef = civic_synthesis_decision(
+    ActTwoCivicSynthesisOperationId::ContextualizeDissentMemory,
+    ActTwoPublicAnswerabilityArtifactId::ServiceAccountabilityCivicMemory,
+    ActTwoCivicSynthesisArtifactId::ServiceAccountabilityCivicContext,
+    false,
+    "Mara teaches the public context of the service-load dissent so it stays receivable and challengeable without becoming review, fulfillment credit, provider entitlement, or policy direction.",
+);
+const SYNTHESIZE_REROUTE_REVIEW: ActTwoCivicSynthesisDecisionDef = civic_synthesis_decision(
+    ActTwoCivicSynthesisOperationId::SynthesizeReviewAnswerability,
+    ActTwoPublicAnswerabilityArtifactId::RerouteMitigationReviewReply,
+    ActTwoCivicSynthesisArtifactId::RerouteMitigationReviewCivicSynthesis,
+    true,
+    "Mara synthesizes the public reasons around the existing reroute-mitigation review while refusal and reroute remain non-fulfillment and no second review, reconsideration, or implementation order is created.",
+);
+const CONTEXT_UNRESOLVED_ACCOUNTABILITY: ActTwoCivicSynthesisDecisionDef = civic_synthesis_decision(
+    ActTwoCivicSynthesisOperationId::ContextualizeDissentMemory,
+    ActTwoPublicAnswerabilityArtifactId::UnresolvedAccountabilityCivicMemory,
+    ActTwoCivicSynthesisArtifactId::UnresolvedAccountabilityCivicContext,
+    false,
+    "Mara teaches why unresolved-load dissent remains publicly receivable and challengeable without converting it into review, service, labor, allocation, entitlement, or administrative authority.",
+);
+const SYNTHESIZE_NONSERVICE_STAGING_REVIEW: ActTwoCivicSynthesisDecisionDef =
+    civic_synthesis_decision(
+        ActTwoCivicSynthesisOperationId::SynthesizeReviewAnswerability,
+        ActTwoPublicAnswerabilityArtifactId::NonServiceStagingReviewReply,
+        ActTwoCivicSynthesisArtifactId::NonServiceStagingReviewCivicSynthesis,
+        true,
+        "Mara can type a civic synthesis for the already-admitted non-service staging review without changing its portability/recovery/non-service boundaries; the valid predecessor remains unreachable when Review Bench capacity is absent.",
+    );
+const CONTEXT_NONSERVICE_ACCOUNTABILITY: ActTwoCivicSynthesisDecisionDef =
+    civic_synthesis_decision(
+        ActTwoCivicSynthesisOperationId::ContextualizeDissentMemory,
+        ActTwoPublicAnswerabilityArtifactId::NonServiceAccountabilityCivicMemory,
+        ActTwoCivicSynthesisArtifactId::NonServiceAccountabilityCivicContext,
+        false,
+        "Mara teaches the non-service dissent context while preserving its explicit no-service, no-labor, no-provider, no-contract, and no-interoperability-assignment boundary.",
+    );
+const CONTEXT_DURABLE_CLOSURE: ActTwoCivicSynthesisDecisionDef = civic_synthesis_decision(
+    ActTwoCivicSynthesisOperationId::ContextualizeDissentMemory,
+    ActTwoPublicAnswerabilityArtifactId::DurableClosureAccountabilityCivicMemory,
+    ActTwoCivicSynthesisArtifactId::DurableClosureAccountabilityCivicContext,
+    false,
+    "Mara teaches the durable-closure civic context as a challengeable public record; closure remains inactive and cannot become re-entry, service, contract, emergency, appeal, review, or administrative authority.",
+);
+
+pub fn act_two_civic_synthesis_decision(
+    answerability_artifact: ActTwoPublicAnswerabilityArtifactId,
+    operation: ActTwoCivicSynthesisOperationId,
+) -> Option<&'static ActTwoCivicSynthesisDecisionDef> {
+    use ActTwoCivicSynthesisOperationId::{
+        ContextualizeDissentMemory, SynthesizeReviewAnswerability,
+    };
+    use ActTwoPublicAnswerabilityArtifactId::*;
+    match (answerability_artifact, operation) {
+        (ServiceReviewReply, SynthesizeReviewAnswerability) => Some(&SYNTHESIZE_SERVICE_REVIEW),
+        (ServiceAccountabilityCivicMemory, ContextualizeDissentMemory) => {
+            Some(&CONTEXT_SERVICE_ACCOUNTABILITY)
+        }
+        (RerouteMitigationReviewReply, SynthesizeReviewAnswerability) => {
+            Some(&SYNTHESIZE_REROUTE_REVIEW)
+        }
+        (UnresolvedAccountabilityCivicMemory, ContextualizeDissentMemory) => {
+            Some(&CONTEXT_UNRESOLVED_ACCOUNTABILITY)
+        }
+        (NonServiceStagingReviewReply, SynthesizeReviewAnswerability) => {
+            Some(&SYNTHESIZE_NONSERVICE_STAGING_REVIEW)
+        }
+        (NonServiceAccountabilityCivicMemory, ContextualizeDissentMemory) => {
+            Some(&CONTEXT_NONSERVICE_ACCOUNTABILITY)
+        }
+        (DurableClosureAccountabilityCivicMemory, ContextualizeDissentMemory) => {
+            Some(&CONTEXT_DURABLE_CLOSURE)
+        }
+        (
+            ServiceReviewReply | RerouteMitigationReviewReply | NonServiceStagingReviewReply,
+            ContextualizeDissentMemory,
+        )
+        | (
+            ServiceAccountabilityCivicMemory
+            | UnresolvedAccountabilityCivicMemory
+            | NonServiceAccountabilityCivicMemory
+            | DurableClosureAccountabilityCivicMemory,
+            SynthesizeReviewAnswerability,
+        ) => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoPublicNoticeOperationId {
     PublishReviewNotice,
     PublishAccountabilityIndex,
