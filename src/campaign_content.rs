@@ -23,6 +23,97 @@ pub enum CivicTendencyId {
     Meshwrights,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoInstitutionalChoiceId {
+    ReviewableEligibilityFirewall,
+    ReciprocalCredentialExit,
+}
+
+impl ActTwoInstitutionalChoiceId {
+    pub const ALL: [Self; 2] = [
+        Self::ReviewableEligibilityFirewall,
+        Self::ReciprocalCredentialExit,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ReviewableEligibilityFirewall => "choice.reviewable-eligibility-firewall",
+            Self::ReciprocalCredentialExit => "choice.reciprocal-credential-exit",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "appeal"
+            | "firewall"
+            | "eligibility-firewall"
+            | "reviewable-eligibility-firewall"
+            | "choice.reviewable-eligibility-firewall" => Some(Self::ReviewableEligibilityFirewall),
+            "exit"
+            | "reciprocal-exit"
+            | "credential-exit"
+            | "reciprocal-credential-exit"
+            | "choice.reciprocal-credential-exit" => Some(Self::ReciprocalCredentialExit),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoInstitutionalChoiceDef {
+    pub id: ActTwoInstitutionalChoiceId,
+    pub label: &'static str,
+    pub primary_tendency: CivicTendencyId,
+    pub institutional_tendency: CivicTendencyId,
+    pub primary_trust_delta: i16,
+    pub institutional_trust_delta: i16,
+    pub institutional_capacity_delta: i8,
+    pub appeal_scope: u8,
+    pub voluntary_exit_guarantee: bool,
+    pub emergency_authority_ticks: u8,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_INSTITUTIONAL_CONFLICT: &str = "Mira presents authenticated Registry records that reliably bind provenance and identity but do not settle entitlement. The redesign must preserve meaningful refusal rather than infer consent from formal assent, bound any emergency authority, and assign situated responsibility for appeals, exit, and shared infrastructure.";
+
+pub const ACT_TWO_INSTITUTIONAL_CHOICES: [ActTwoInstitutionalChoiceDef; 2] = [
+    ActTwoInstitutionalChoiceDef {
+        id: ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+        label: "Keep the common authenticated record substrate, but firewall it from eligibility decisions: two ordinary appeal scopes inspect entitlement separately, refusal remains available, and a one-tick emergency bridge must expire into public review.",
+        primary_tendency: CivicTendencyId::HarborMutual,
+        institutional_tendency: CivicTendencyId::ReviewBench,
+        primary_trust_delta: 150,
+        institutional_trust_delta: 300,
+        institutional_capacity_delta: 1,
+        appeal_scope: 2,
+        voluntary_exit_guarantee: true,
+        emergency_authority_ticks: 1,
+        consequence: "Review Bench gains capacity to separate authenticated provenance from entitlement, while Harbor gains trust for a public appeal path. Emergency action remains possible only as a one-tick bridge with an explicit ordinary-review obligation.",
+    },
+    ActTwoInstitutionalChoiceDef {
+        id: ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+        label: "Make authenticated credentials portable across reciprocal providers: one bounded review scope checks portability disputes, participants keep an enforceable exit path, and no unilateral emergency entitlement survives the handoff.",
+        primary_tendency: CivicTendencyId::CharterLeague,
+        institutional_tendency: CivicTendencyId::Meshwrights,
+        primary_trust_delta: 250,
+        institutional_trust_delta: 300,
+        institutional_capacity_delta: 1,
+        appeal_scope: 1,
+        voluntary_exit_guarantee: true,
+        emergency_authority_ticks: 0,
+        consequence: "Meshwrights gain capacity for reciprocal credential portability and Charter gains trust for a materially usable exit guarantee. Authentication remains shared evidence, but no emergency entitlement follows a participant across providers without renewed authority.",
+    },
+];
+
+pub fn act_two_institutional_choice(
+    id: ActTwoInstitutionalChoiceId,
+) -> &'static ActTwoInstitutionalChoiceDef {
+    ACT_TWO_INSTITUTIONAL_CHOICES
+        .iter()
+        .find(|choice| choice.id == id)
+        .expect("all stable Act-II institutional choices have definitions")
+}
+
 impl CivicTendencyId {
     pub const ALL: [Self; 4] = [
         Self::HarborMutual,
@@ -1094,6 +1185,7 @@ pub fn phase_three_bargain_choice(
 pub const MAX_ACT_TWO_SITES: usize = 4;
 pub const MAX_ACT_TWO_ACTORS: usize = 4;
 pub const MAX_ACT_TWO_REVIEW_CHOICES: usize = 4;
+pub const MAX_ACT_TWO_INSTITUTIONAL_CHOICES: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoSiteId {
@@ -1391,6 +1483,13 @@ pub fn validate_act_two_content() -> Result<(), ContentValidationError> {
             "ordinary review needs bounded choices",
         ));
     }
+    if ACT_TWO_INSTITUTIONAL_CHOICES.len() < 2
+        || ACT_TWO_INSTITUTIONAL_CHOICES.len() > MAX_ACT_TWO_INSTITUTIONAL_CHOICES
+    {
+        return Err(ContentValidationError::ActTwoShape(
+            "institutional branch needs at least two bounded choices",
+        ));
+    }
 
     let mut keys = BTreeSet::new();
     for site in sites {
@@ -1425,6 +1524,25 @@ pub fn validate_act_two_content() -> Result<(), ContentValidationError> {
         }
         require_text("Act-II review choice", choice.label)?;
         require_text("Act-II review reaction", choice.reaction)?;
+    }
+    require_text(
+        "Act-II institutional conflict",
+        ACT_TWO_INSTITUTIONAL_CONFLICT,
+    )?;
+    for choice in ACT_TWO_INSTITUTIONAL_CHOICES {
+        if !keys.insert(choice.id.key()) {
+            return Err(ContentValidationError::DuplicateKey(choice.id.key()));
+        }
+        if choice.primary_tendency == choice.institutional_tendency
+            || choice.appeal_scope == 0
+            || !choice.voluntary_exit_guarantee
+        {
+            return Err(ContentValidationError::ActTwoShape(
+                "institutional choice must preserve distinct constituencies, bounded review, and meaningful exit",
+            ));
+        }
+        require_text("Act-II institutional choice", choice.label)?;
+        require_text("Act-II institutional consequence", choice.consequence)?;
     }
     Ok(())
 }

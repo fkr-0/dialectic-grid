@@ -2,8 +2,9 @@ use crate::campaign::{
     ArgumentId, CampaignContractId, EvidenceId, InferenceVerdict, VoluntaryContractDecision,
 };
 use crate::campaign_content::{
-    ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoReviewChoiceId, DialogueChoiceId,
-    NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoInstitutionalChoiceId,
+    ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId,
+    PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -54,6 +55,7 @@ pub enum Command {
     CampaignPhaseThreeScope(PhaseThreeScopeChoiceId),
     CampaignPhaseThreeBargain(PhaseThreeBargainChoiceId),
     CampaignActTwoReview(ActTwoReviewChoiceId),
+    CampaignActTwoInstitutionalDecision(ActTwoInstitutionalChoiceId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -259,6 +261,19 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoReviewChoiceId::from_key(key)
                 .map(Command::CampaignActTwoReview)
                 .ok_or_else(|| format!("unknown Breakwater review choice '{key}'"))
+        }
+        "institution" | "redesign" => {
+            let (node, key) = match (parts.get(1), parts.get(2)) {
+                (Some(node), Some(key)) => (*node, *key),
+                (Some(key), None) => ("registry", *key),
+                _ => return Err("usage: institution [registry] <appeal|exit>".into()),
+            };
+            if !node.eq_ignore_ascii_case("registry") {
+                return Err("usage: institution [registry] <appeal|exit>".into());
+            }
+            ActTwoInstitutionalChoiceId::from_key(key)
+                .map(Command::CampaignActTwoInstitutionalDecision)
+                .ok_or_else(|| format!("unknown institutional design choice '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {

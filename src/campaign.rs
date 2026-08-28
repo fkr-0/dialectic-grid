@@ -2,13 +2,15 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_review_choice, actor_definition, branch_definition,
-    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
-    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
-    ActTwoActorId, ActTwoAlignmentId, ActTwoReviewChoiceId, ArcUnlock, DialogueChoiceId,
-    DialogueNodeId, LocationRef, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost,
-    PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
-    ACT_TWO_ACTORS, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
+    act_two_actor_definition, act_two_institutional_choice, act_two_review_choice,
+    actor_definition, branch_definition, contract_definition, dialogue_choice,
+    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
+    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
+    ActTwoAlignmentId, ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, ArcUnlock,
+    DialogueChoiceId, DialogueNodeId, LocationRef, NamedActorId, PhaseThreeBargainChoiceId,
+    PhaseThreeCapacityCost, PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId,
+    RewardDef, ACT_ONE_SITES, ACT_TWO_ACTORS, ACT_TWO_INSTITUTIONAL_CHOICES,
+    ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
     PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
     REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
@@ -451,6 +453,7 @@ pub enum CampaignObjectiveId {
     ResolveBreakwaterReview,
     BreakwaterReviewComplete,
     LaterActTwoBranchReady,
+    InstitutionalBranchComplete,
 }
 
 impl CampaignObjectiveId {
@@ -474,6 +477,7 @@ impl CampaignObjectiveId {
             Self::ResolveBreakwaterReview => "act2.resolve-breakwater-review",
             Self::BreakwaterReviewComplete => "act2.breakwater-review-complete",
             Self::LaterActTwoBranchReady => "act2.later-branch-prerequisite-ready",
+            Self::InstitutionalBranchComplete => "act2.institutional-branch-complete",
         }
     }
 }
@@ -544,6 +548,10 @@ pub enum CampaignEventKind {
     ActTwoKnowledgeReceiptRecorded {
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoInstitutionalDecisionCommitted {
+        choice: ActTwoInstitutionalChoiceId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -568,6 +576,10 @@ pub struct CampaignState {
     act_two_alignment: Option<ActTwoAlignmentId>,
     act_two_review: Option<ActTwoReviewChoiceId>,
     act_two_knowledge_receipt: Option<CampaignKnowledgeReceipt>,
+    act_two_institutional_choice: Option<ActTwoInstitutionalChoiceId>,
+    act_two_appeal_scope: u8,
+    act_two_voluntary_exit_guarantee: bool,
+    act_two_emergency_authority_ticks: u8,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -637,6 +649,10 @@ impl CampaignState {
             act_two_alignment: None,
             act_two_review: None,
             act_two_knowledge_receipt: None,
+            act_two_institutional_choice: None,
+            act_two_appeal_scope: 0,
+            act_two_voluntary_exit_guarantee: false,
+            act_two_emergency_authority_ticks: 0,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -736,6 +752,22 @@ impl CampaignState {
         self.act_two_knowledge_receipt
     }
 
+    pub const fn act_two_institutional_choice(&self) -> Option<ActTwoInstitutionalChoiceId> {
+        self.act_two_institutional_choice
+    }
+
+    pub const fn act_two_appeal_scope(&self) -> u8 {
+        self.act_two_appeal_scope
+    }
+
+    pub const fn act_two_voluntary_exit_guarantee(&self) -> bool {
+        self.act_two_voluntary_exit_guarantee
+    }
+
+    pub const fn act_two_emergency_authority_ticks(&self) -> u8 {
+        self.act_two_emergency_authority_ticks
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -780,6 +812,9 @@ impl CampaignState {
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
             }
+            if self.act_two_institutional_choice.is_some() {
+                return CampaignObjectiveId::InstitutionalBranchComplete;
+            }
             if self.act_two_knowledge_receipt.is_some() {
                 return CampaignObjectiveId::LaterActTwoBranchReady;
             }
@@ -819,8 +854,9 @@ impl CampaignState {
                 " | next=complete quest institutional at Public Key Lab; later Act-II branch requires its canonical receipt"
             }
             CampaignObjectiveId::LaterActTwoBranchReady => {
-                " | next=later Act-II branch (not implemented); institutional receipt prerequisite=ready"
+                " | next=talk npc.mira-voss at 40,4 then institution registry appeal|exit; institutional receipt prerequisite=ready"
             }
+            CampaignObjectiveId::InstitutionalBranchComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -835,8 +871,20 @@ impl CampaignState {
             .act_two_knowledge_receipt
             .map(|receipt| receipt.id.key())
             .unwrap_or("none");
+        let phase_six = self
+            .act_two_institutional_choice
+            .map(|choice| {
+                format!(
+                    " institutional-branch={} appeal-scope={} exit-guarantee={} emergency-authority-ticks={}",
+                    choice.key(),
+                    self.act_two_appeal_scope,
+                    self.act_two_voluntary_exit_guarantee,
+                    self.act_two_emergency_authority_ticks,
+                )
+            })
+            .unwrap_or_default();
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -853,7 +901,20 @@ impl CampaignState {
             self.act_two_entered,
             breakwater,
             institutional_receipt,
+            phase_six,
             next,
+        )
+    }
+
+    pub fn institutional_design_summary(&self) -> String {
+        let choices = ACT_TWO_INSTITUTIONAL_CHOICES
+            .iter()
+            .map(|choice| format!("{}={}", choice.id.key(), choice.label))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "INSTITUTIONAL DESIGN @ site.registry-annex: {} // choices: {}",
+            ACT_TWO_INSTITUTIONAL_CONFLICT, choices,
         )
     }
 
@@ -1404,6 +1465,27 @@ impl CampaignState {
         Ok(receipt)
     }
 
+    pub fn commit_act_two_institutional_decision(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        choice: ActTwoInstitutionalChoiceId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let receipt = self
+            .act_two_knowledge_receipt
+            .ok_or(CampaignError::LearningReceipt(
+                "later institutional branch requires the canonical institutional reasoning receipt",
+            ))?;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoInstitutionalDecisionCommitted { choice, receipt },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
     pub fn replay(events: &[CampaignEvent]) -> Result<Self, CampaignError> {
         let mut state = Self::starter();
         for event in events {
@@ -1826,6 +1908,59 @@ impl CampaignState {
                 ))?;
                 validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
                 next.act_two_knowledge_receipt = Some(receipt);
+            }
+            CampaignEventKind::ActTwoInstitutionalDecisionCommitted { choice, receipt } => {
+                let recorded_receipt = next.act_two_knowledge_receipt.ok_or(
+                    CampaignError::LearningReceipt(
+                        "later institutional branch is unreachable without the canonical institutional reasoning receipt",
+                    ),
+                )?;
+                if next.act_two_institutional_choice.is_some() {
+                    return Err(CampaignError::State(
+                        "exactly one later Act-II institutional design may be committed",
+                    ));
+                }
+                if receipt != recorded_receipt {
+                    return Err(CampaignError::LearningReceipt(
+                        "institutional branch prerequisite does not match the recorded receipt identity, cursor, and mastery capability",
+                    ));
+                }
+                let mira = actor_definition(NamedActorId::MiraVoss);
+                ensure_content_location(event.actor_coord, mira.location, mira.name)?;
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "institutional branch replay requires canonical learning authority",
+                ))?;
+                validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
+
+                let definition = act_two_institutional_choice(choice);
+                let primary = definition.primary_tendency.campaign_faction();
+                let institutional = definition.institutional_tendency.campaign_faction();
+                let primary_standing = next
+                    .factions
+                    .get_mut(&primary)
+                    .expect("stable institutional-branch primary faction");
+                primary_standing.trust_basis_points = apply_signed_u16(
+                    primary_standing.trust_basis_points,
+                    definition.primary_trust_delta,
+                    10_000,
+                );
+                let institutional_standing = next
+                    .factions
+                    .get_mut(&institutional)
+                    .expect("stable institutional-branch institutional faction");
+                institutional_standing.trust_basis_points = apply_signed_u16(
+                    institutional_standing.trust_basis_points,
+                    definition.institutional_trust_delta,
+                    10_000,
+                );
+                institutional_standing.capacity = apply_signed_u8(
+                    institutional_standing.capacity,
+                    definition.institutional_capacity_delta,
+                );
+                next.act_two_institutional_choice = Some(choice);
+                next.act_two_appeal_scope = definition.appeal_scope;
+                next.act_two_voluntary_exit_guarantee = definition.voluntary_exit_guarantee;
+                next.act_two_emergency_authority_ticks = definition.emergency_authority_ticks;
             }
         }
         next.last_event_sequence = event.event_sequence;

@@ -1,6 +1,6 @@
 # Main campaign architecture
 
-Status: Act-II Phase 5 institutional mastery + durable campaign knowledge receipt implemented. Phases 1–4 remain stable compatibility boundaries; Phase 5 unlocks only after the already-qualified Breakwater ordinary review and does not rewrite earlier campaign, learning, faction, reward, or federation authority.
+Status: Act-II Phase 6 receipt-gated institutional branch implemented. Phases 1–5 remain stable compatibility boundaries; Phase 6 consumes the canonical institutional-reasoning receipt at the existing Registry Annex without rewriting earlier campaign, learning/mastery, faction, reward, federation, snapshot, or capability authority.
 
 ## Premise
 
@@ -52,6 +52,11 @@ CampaignState
 │   ├── stable receipt ID
 │   ├── authoritative learning-event cursor
 │   └── stable mastery capability ID
+├── optional receipt-gated institutional branch
+│   ├── stable institutional choice ID
+│   ├── bounded appeal scope
+│   ├── voluntary-exit guarantee
+│   └── bounded emergency-authority ticks
 ├── last_event_sequence
 └── bounded CampaignEvent log (max 64)
     ├── ContractInspected
@@ -70,7 +75,8 @@ CampaignState
     ├── PostActOneResolutionCommitted
     ├── ActTwoEntered
     ├── ActTwoReviewCommitted
-    └── ActTwoKnowledgeReceiptRecorded
+    ├── ActTwoKnowledgeReceiptRecorded
+    └── ActTwoInstitutionalDecisionCommitted
 ```
 
 Every authoritative Phase 1 transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5 histories that contain an external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, and mismatched-provenance events fail closed without partial mutation.
@@ -286,7 +292,7 @@ The campaign does **not** copy full learning state. Receipt admission validates 
 
 `CampaignState::replay_with_learning` is the Phase-5 exact replay seam because receipt provenance cannot be authenticated from campaign bytes alone. Plain campaign-only replay deliberately fails closed when it encounters the new receipt without canonical learning authority. Fabricated cursors, stale cursors, skipped Breakwater state, mismatched mastery IDs, duplicate receipts, sequence gaps, and missing learning authority all reject atomically without mutating campaign state.
 
-Once admitted, `current_objective()` changes from the preserved Phase-4 boundary `act2.breakwater-review-complete` to `act2.later-branch-prerequisite-ready`. The public story status exposes the stable receipt/cursor/capability so the receipt materially gates a later Act-II branch; Phase 5 intentionally does **not** implement that branch.
+Once admitted, `current_objective()` changes from the preserved Phase-4 boundary `act2.breakwater-review-complete` to `act2.later-branch-prerequisite-ready`. The public story status exposes the stable receipt/cursor/capability. That remains the exact Phase-5 boundary: Phase 6 begins only when the player explicitly uses that receipt to commit the later institutional design.
 
 ### Federation readiness without campaign federation
 
@@ -301,7 +307,24 @@ Focused measured evidence on the Phase-5 tree:
 
 No spare capacity is interpreted as authorization for a campaign semantic kind. Campaign federation remains a later dedicated/versioned decision.
 
-## Campaign commands through Phase 5
+## Act II Phase 6 — receipt-gated Registry institutional design
+
+Phase 6 returns to the already-qualified **Registry Annex / Mira Voss** seam at `(40,4)`; it adds no site, actor costume, quiz, generic content pack, or federation schema. After the exact `receipt.act2-institutional-reasoning` exists, `talk mira` exposes one concrete design conflict: authenticated records can establish provenance and identity binding without establishing entitlement; formal assent must not substitute for materially meaningful refusal; emergency authority must remain bounded; and whichever institution receives power also receives situated responsibility for appeal, exit, and shared infrastructure.
+
+The authoritative transition is exactly one new local event, `ActTwoInstitutionalDecisionCommitted { choice, receipt }`. The event carries the same narrow receipt identity/cursor/mastery tuple already admitted in Phase 5. Application requires it to equal the recorded receipt **and** revalidates that receipt against canonical learning/mastery history. Missing, fabricated, stale, mismatched, duplicate, out-of-order, wrong-location, or oversized-actor attempts therefore fail on the cloned next state before mutation.
+
+Two outcomes are intentionally defensible and mechanically incomparable:
+
+| Stable choice | Institutional design | Durable consequences |
+|---|---|---|
+| `choice.reviewable-eligibility-firewall` | keep the common authenticated record substrate but firewall it from entitlement decisions; two ordinary appeal scopes separate eligibility review; refusal remains available; a one-tick emergency bridge must expire into public review | Harbor trust `+150`; Review Bench trust `+300`; Review Bench capacity `+1`; `appeal_scope=2`; `voluntary_exit_guarantee=true`; `emergency_authority_ticks=1` |
+| `choice.reciprocal-credential-exit` | make authenticated credentials portable across reciprocal providers; one bounded portability-review scope; enforceable participant exit; no unilateral emergency entitlement survives provider handoff | Charter trust `+250`; Meshwright trust `+300`; Meshwright capacity `+1`; `appeal_scope=1`; `voluntary_exit_guarantee=true`; `emergency_authority_ticks=0` |
+
+Neither choice denies cryptographic authenticity, treats a signature as legitimacy, or collapses the earlier Harbor/Charter/Tidegate/Breakwater record into a morality scalar. Both preserve meaningful refusal, but they allocate review burden, institutional capacity, and emergency discretion differently. The result is terminal-visible in `story`, `factions`, Mira dialogue, and the commit status. Same campaign inputs plus the same canonical learning history produce the same 18-event projection.
+
+The final Phase-6 event count is **18**, still below `MAX_CAMPAIGN_EVENTS=64`; campaign events remain local replay authority only. No DGF1 campaign kind, DGS1 campaign field, federation transport/capability change, or snapshot semantic change is introduced.
+
+## Campaign commands through Phase 6
 
 ```text
 story
@@ -319,6 +342,7 @@ challenge registry separate|deny-authenticity|reject-contracts
 challenge exception bounded|forged|consent
 settle tidegate reserve|waiver|permanent
 mandate breakwater audit|exit
+institution registry appeal|exit
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -331,14 +355,14 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phase 4 preserves the original five Phase-1 event meanings, all six Phase-2 event meanings, and the three Phase-3 Tidegate events, then appends exactly two typed local events: `ActTwoEntered` and `ActTwoReviewCommitted`. `CampaignState::replay` still starts from genesis and must reconstruct the exact campaign/faction/contract/argument/Tidegate/Breakwater projection. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact decisions, skipped Tidegate scope, skipped Breakwater entry, duplicate branch commits, and duplicate consequence events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phase 6 appends only `ActTwoInstitutionalDecisionCommitted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5/6 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact/Tidegate/Breakwater/receipt prerequisites, fabricated or mismatched receipts, and duplicate institutional decisions all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 5
+## Remaining architecture/content gaps after Phase 6
 
-Act II now has the downstream Breakwater consequence plus a canonical institutional-reasoning mastery receipt that explicitly gates later progress. The next substantial gameplay segment should consume `receipt.act2-institutional-reasoning` in one real Act-II branch segment, preserving the branch tradeoff model rather than turning the receipt into a decorative badge or a hidden ideology score.
+The institutional receipt is no longer decorative: it now gates and is revalidated by a real Registry design branch with durable multidimensional consequences. A meaningful next campaign segment could make the selected design face one concrete downstream case—an appeal, provider exit, or emergency handoff—so the committed limits are exercised rather than merely reported. That should again be one bounded gameplay segment and should preserve both Phase-6 outcomes as viable starting authorities.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 5 proves the new **learning** provenance stays inside existing DGF1 envelope/journal/snapshot authority, but a future campaign-federation segment must still coordinate with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 6 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.

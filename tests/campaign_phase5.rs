@@ -250,7 +250,7 @@ fn breakwater_unlocks_retryable_institutional_mastery_and_records_one_durable_re
     let summary = first.campaign.summary();
     assert!(summary.contains("act2.later-branch-prerequisite-ready"));
     assert!(summary.contains("receipt.act2-institutional-reasoning"));
-    assert!(summary.contains("not implemented"));
+    assert!(summary.contains("institution registry appeal|exit"));
 }
 
 #[test]
