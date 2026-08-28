@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_counterparty_decision, act_two_handoff_decision,
-    act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
-    act_two_review_choice, actor_definition, branch_definition, contract_definition,
-    dialogue_choice, phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCounterpartyArtifactId,
-    ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId, ActTwoHandoffDispositionId,
+    act_two_actor_definition, act_two_counterparty_decision, act_two_downstream_decision,
+    act_two_handoff_decision, act_two_hearing_decision, act_two_implementation_decision,
+    act_two_institutional_choice, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
+    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
+    ActTwoActorId, ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCounterpartyArtifactId,
+    ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId, ActTwoDownstreamArtifactId,
+    ActTwoDownstreamDecisionDef, ActTwoDownstreamOperationId, ActTwoHandoffDispositionId,
     ActTwoHandoffMechanismId, ActTwoHearingDecisionDef, ActTwoHearingRemedyId,
     ActTwoImplementationArtifactId, ActTwoImplementationDecisionDef,
     ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoRecoveryStateId,
@@ -18,6 +19,7 @@ use crate::campaign_content::{
     ACT_TWO_ACCOUNTABILITY_HEARING, ACT_TWO_ACCOUNTABILITY_HEARING_ID, ACT_TWO_ACTORS,
     ACT_TWO_COUNTERPARTY_RELIANCE_CASE, ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
     ACT_TWO_CREDENTIAL_HANDOFF_CASE, ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
+    ACT_TWO_DOWNSTREAM_OBLIGATION_CASE, ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
     ACT_TWO_IMPLEMENTATION_DAY_CASE, ACT_TWO_IMPLEMENTATION_DAY_CASE_ID,
     ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_REVIEW_CHOICES,
     BREAKWATER_FORUM, NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE,
@@ -98,6 +100,70 @@ fn validate_act_two_knowledge_receipt(
     if !mastery.node_mastered(&graph, receipt.mastery_node) {
         return Err(CampaignError::LearningReceipt(
             "institutional receipt mastery capability is not proven at its learning cursor",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_act_two_downstream_resources(
+    recorded_choice: ActTwoInstitutionalChoiceId,
+    recorded_aftermath: ActTwoAftermathServiceId,
+    counterparty_response: ActTwoCounterpartyResponseId,
+    counterparty_artifact: ActTwoCounterpartyArtifactId,
+    decision: &ActTwoDownstreamDecisionDef,
+    emergency_authority_ticks: u8,
+    harbor_capacity: u8,
+) -> Result<(), CampaignError> {
+    if decision.counterparty_artifact != counterparty_artifact {
+        return Err(CampaignError::State(
+            "Harbor downstream operation does not match the authoritative Phase-10 local artifact",
+        ));
+    }
+    if recorded_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+        && emergency_authority_ticks != 0
+    {
+        return Err(CampaignError::State(
+            "reciprocal-route Harbor coordination cannot manufacture emergency entitlement",
+        ));
+    }
+    if emergency_authority_ticks != 0 {
+        return Err(CampaignError::State(
+            "Phase-11 Harbor coordination requires emergency authority to remain zero",
+        ));
+    }
+    if harbor_capacity < decision.harbor_capacity_cost {
+        return Err(CampaignError::State(
+            "Harbor Study Cell downstream obligation requires unavailable bounded coordination capacity",
+        ));
+    }
+    if counterparty_response == ActTwoCounterpartyResponseId::DeclineNewService
+        && decision.activates_scoped_service
+    {
+        return Err(CampaignError::State(
+            "a Phase-10 Freehouse refusal cannot be silently converted into downstream fulfillment or entitlement",
+        ));
+    }
+    if matches!(
+        counterparty_artifact,
+        ActTwoCounterpartyArtifactId::RecoveryFilingAcknowledgment
+            | ActTwoCounterpartyArtifactId::PortableExitAcknowledgment
+            | ActTwoCounterpartyArtifactId::RecoveryExportAcknowledgment
+            | ActTwoCounterpartyArtifactId::ClosureAcknowledgment
+    ) && decision.activates_scoped_service
+    {
+        return Err(CampaignError::State(
+            "re-entry, recovery, portability, or closure acknowledgment cannot become a hidden service-reactivation token",
+        ));
+    }
+    if matches!(
+        recorded_aftermath,
+        ActTwoAftermathServiceId::PausedWithRecovery
+            | ActTwoAftermathServiceId::ClosedWithRecovery
+            | ActTwoAftermathServiceId::DurableClosure
+    ) && decision.activates_scoped_service
+    {
+        return Err(CampaignError::State(
+            "paused or closed Relay-17 service cannot be reactivated by Harbor downstream coordination",
         ));
     }
     Ok(())
@@ -596,6 +662,7 @@ pub enum CampaignObjectiveId {
     RelayAccountabilityComplete,
     RelayImplementationComplete,
     RelayCounterpartyRelianceComplete,
+    RelayDownstreamObligationComplete,
 }
 
 impl CampaignObjectiveId {
@@ -624,6 +691,7 @@ impl CampaignObjectiveId {
             Self::RelayAccountabilityComplete => "act2.relay-accountability-complete",
             Self::RelayImplementationComplete => "act2.relay-implementation-complete",
             Self::RelayCounterpartyRelianceComplete => "act2.relay-counterparty-reliance-complete",
+            Self::RelayDownstreamObligationComplete => "act2.relay-downstream-obligation-complete",
         }
     }
 }
@@ -736,6 +804,21 @@ pub enum CampaignEventKind {
         response: ActTwoCounterpartyResponseId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoDownstreamObligationCompleted {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        counterparty_response: ActTwoCounterpartyResponseId,
+        counterparty_artifact: ActTwoCounterpartyArtifactId,
+        operation: ActTwoDownstreamOperationId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -777,6 +860,10 @@ pub struct CampaignState {
     act_two_counterparty_response: Option<ActTwoCounterpartyResponseId>,
     act_two_counterparty_artifact: Option<ActTwoCounterpartyArtifactId>,
     act_two_counterparty_refusal_or_exit_observed: bool,
+    act_two_harbor_coordination_capacity: u8,
+    act_two_downstream_operation: Option<ActTwoDownstreamOperationId>,
+    act_two_downstream_artifact: Option<ActTwoDownstreamArtifactId>,
+    act_two_downstream_refusal_or_reroute_observed: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -863,6 +950,10 @@ impl CampaignState {
             act_two_counterparty_response: None,
             act_two_counterparty_artifact: None,
             act_two_counterparty_refusal_or_exit_observed: false,
+            act_two_harbor_coordination_capacity: 1,
+            act_two_downstream_operation: None,
+            act_two_downstream_artifact: None,
+            act_two_downstream_refusal_or_reroute_observed: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -1032,6 +1123,22 @@ impl CampaignState {
         self.act_two_counterparty_refusal_or_exit_observed
     }
 
+    pub const fn act_two_harbor_coordination_capacity(&self) -> u8 {
+        self.act_two_harbor_coordination_capacity
+    }
+
+    pub const fn act_two_downstream_operation(&self) -> Option<ActTwoDownstreamOperationId> {
+        self.act_two_downstream_operation
+    }
+
+    pub const fn act_two_downstream_artifact(&self) -> Option<ActTwoDownstreamArtifactId> {
+        self.act_two_downstream_artifact
+    }
+
+    pub const fn act_two_downstream_refusal_or_reroute_observed(&self) -> bool {
+        self.act_two_downstream_refusal_or_reroute_observed
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -1075,6 +1182,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_downstream_operation.is_some() {
+                return CampaignObjectiveId::RelayDownstreamObligationComplete;
             }
             if self.act_two_counterparty_response.is_some() {
                 return CampaignObjectiveId::RelayCounterpartyRelianceComplete;
@@ -1154,7 +1264,10 @@ impl CampaignState {
             CampaignObjectiveId::RelayImplementationComplete => {
                 " | next=talk npc.sable-quine at 28,10 then counterparty rely|decline as available"
             }
-            CampaignObjectiveId::RelayCounterpartyRelianceComplete => "",
+            CampaignObjectiveId::RelayCounterpartyRelianceComplete => {
+                " | next=talk npc.imani-cross at 18,10 then harbor coordinate|reroute as available"
+            }
+            CampaignObjectiveId::RelayDownstreamObligationComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -1236,8 +1349,22 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_eleven = match (
+            self.act_two_downstream_operation,
+            self.act_two_downstream_artifact,
+        ) {
+            (Some(operation), Some(artifact)) => format!(
+                " downstream-case={} downstream-operation={} downstream-artifact={} harbor-coordination-capacity={} downstream-refusal-or-reroute-observed={}",
+                ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
+                operation.key(),
+                artifact.key(),
+                self.act_two_harbor_coordination_capacity,
+                self.act_two_downstream_refusal_or_reroute_observed,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -1259,6 +1386,7 @@ impl CampaignState {
             phase_eight,
             phase_nine,
             phase_ten,
+            phase_eleven,
             next,
         )
     }
@@ -1502,6 +1630,93 @@ impl CampaignState {
             self.act_two_recovery_state?.key(),
             self.act_two_counterparty_capacity,
             self.act_two_counterparty_refusal_or_exit_observed,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn downstream_obligation_summary(&self) -> String {
+        let (
+            Some(choice),
+            Some(disposition),
+            Some(mechanism),
+            Some(historical_service),
+            Some(remedy),
+            Some(aftermath_service),
+            Some(recovery_state),
+            Some(implementation_operation),
+            Some(implementation_artifact),
+            Some(counterparty_response),
+            Some(counterparty_artifact),
+        ) = (
+            self.act_two_institutional_choice,
+            self.act_two_handoff_disposition,
+            self.act_two_handoff_mechanism,
+            self.act_two_service_continuity,
+            self.act_two_hearing_remedy,
+            self.act_two_aftermath_service,
+            self.act_two_recovery_state,
+            self.act_two_implementation_operation,
+            self.act_two_implementation_artifact,
+            self.act_two_counterparty_response,
+            self.act_two_counterparty_artifact,
+        )
+        else {
+            return format!(
+                "HARBOR DOWNSTREAM OBLIGATION LOCKED: {} requires act2.relay-counterparty-reliance-complete",
+                ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID
+            );
+        };
+        let imani = actor_definition(NamedActorId::ImaniCross);
+        let options = ActTwoDownstreamOperationId::ALL
+            .iter()
+            .filter_map(|operation| {
+                act_two_downstream_decision(counterparty_artifact, *operation).map(|decision| {
+                    format!(
+                        "{} -> {} // {}",
+                        operation.key(),
+                        decision.local_artifact.key(),
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 HARBOR DOWNSTREAM OBLIGATION {} @ {} {},{}: {} // exact-phase10-input={} + {} + {} + historical:{} + {} + {} + {} + {} + {} + {} + {} // harbor-coordination-capacity={} emergency-authority-ticks={} // available: {} // harbor coordinate|reroute",
+            ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
+            imani.name,
+            imani.location.coord().x,
+            imani.location.coord().y,
+            ACT_TWO_DOWNSTREAM_OBLIGATION_CASE,
+            choice.key(),
+            disposition.key(),
+            mechanism.key(),
+            historical_service.key(),
+            remedy.key(),
+            aftermath_service.key(),
+            recovery_state.key(),
+            implementation_operation.key(),
+            implementation_artifact.key(),
+            counterparty_response.key(),
+            counterparty_artifact.key(),
+            self.act_two_harbor_coordination_capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn downstream_obligation_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "HARBOR DOWNSTREAM RESULT: case={} operation={} phase10-response={} phase10-artifact={} local-artifact={} aftermath-service={} recovery-state={} harbor-coordination-capacity-remaining={} refusal-or-reroute-observed={} emergency-authority-ticks={}",
+            ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
+            self.act_two_downstream_operation?.key(),
+            self.act_two_counterparty_response?.key(),
+            self.act_two_counterparty_artifact?.key(),
+            self.act_two_downstream_artifact?.key(),
+            self.act_two_aftermath_service?.key(),
+            self.act_two_recovery_state?.key(),
+            self.act_two_harbor_coordination_capacity,
+            self.act_two_downstream_refusal_or_reroute_observed,
             self.act_two_emergency_authority_ticks,
         ))
     }
@@ -2273,6 +2488,88 @@ impl CampaignState {
                 implementation_operation,
                 implementation_artifact,
                 response,
+                receipt,
+            },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn complete_act_two_downstream_obligation(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        operation: ActTwoDownstreamOperationId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let institutional_choice =
+            self.act_two_institutional_choice
+                .ok_or(CampaignError::State(
+                    "Harbor downstream obligation is unreachable before act2.relay-counterparty-reliance-complete",
+                ))?;
+        let handoff_disposition = self
+            .act_two_handoff_disposition
+            .ok_or(CampaignError::State(
+                "Harbor downstream obligation requires the authoritative Phase-7 disposition",
+            ))?;
+        let handoff_mechanism = self.act_two_handoff_mechanism.ok_or(CampaignError::State(
+            "Harbor downstream obligation requires the authoritative Phase-7 mechanism",
+        ))?;
+        let historical_service_state =
+            self.act_two_service_continuity.ok_or(CampaignError::State(
+                "Harbor downstream obligation requires the authoritative historical Phase-7 service state",
+            ))?;
+        let hearing_remedy = self.act_two_hearing_remedy.ok_or(CampaignError::State(
+            "Harbor downstream obligation requires the authoritative Phase-8 hearing remedy",
+        ))?;
+        let aftermath_service_state =
+            self.act_two_aftermath_service.ok_or(CampaignError::State(
+                "Harbor downstream obligation requires the authoritative Phase-8 aftermath service",
+            ))?;
+        let recovery_state = self.act_two_recovery_state.ok_or(CampaignError::State(
+            "Harbor downstream obligation requires the authoritative Phase-8 recovery state",
+        ))?;
+        let implementation_operation =
+            self.act_two_implementation_operation
+                .ok_or(CampaignError::State(
+                    "Harbor downstream obligation requires the authoritative Phase-9 operation",
+                ))?;
+        let implementation_artifact =
+            self.act_two_implementation_artifact
+                .ok_or(CampaignError::State(
+                    "Harbor downstream obligation requires the authoritative Phase-9 artifact",
+                ))?;
+        let counterparty_response =
+            self.act_two_counterparty_response
+                .ok_or(CampaignError::State(
+                    "Harbor downstream obligation requires the authoritative Phase-10 response",
+                ))?;
+        let counterparty_artifact =
+            self.act_two_counterparty_artifact
+                .ok_or(CampaignError::State(
+                "Harbor downstream obligation requires the authoritative Phase-10 local artifact",
+            ))?;
+        let receipt = self
+            .act_two_knowledge_receipt
+            .ok_or(CampaignError::LearningReceipt(
+            "Harbor downstream obligation requires the canonical institutional reasoning receipt",
+        ))?;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoDownstreamObligationCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                operation,
                 receipt,
             },
         };
@@ -3432,6 +3729,211 @@ impl CampaignState {
                 next.act_two_counterparty_refusal_or_exit_observed =
                     decision.refusal_or_exit_observed;
             }
+            CampaignEventKind::ActTwoDownstreamObligationCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                operation,
+                receipt,
+            } => {
+                if next.current_objective()
+                    != CampaignObjectiveId::RelayCounterpartyRelianceComplete
+                {
+                    return Err(CampaignError::State(
+                        "Harbor downstream obligation is unreachable before act2.relay-counterparty-reliance-complete and may resolve only once",
+                    ));
+                }
+                if next.act_two_downstream_operation.is_some()
+                    || next.act_two_downstream_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "the Relay-17 Harbor downstream obligation already has one final operation",
+                    ));
+                }
+
+                let recorded_choice = next
+                    .act_two_institutional_choice
+                    .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-6 institutional choice",
+                    ))?;
+                let recorded_disposition = next
+                    .act_two_handoff_disposition
+                    .ok_or(CampaignError::State(
+                    "Harbor downstream obligation requires the authoritative Phase-7 disposition",
+                ))?;
+                let recorded_mechanism =
+                    next.act_two_handoff_mechanism.ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-7 mechanism",
+                    ))?;
+                let recorded_historical_service = next
+                    .act_two_service_continuity
+                    .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative historical Phase-7 service state",
+                    ))?;
+                let recorded_remedy = next.act_two_hearing_remedy.ok_or(CampaignError::State(
+                    "Harbor downstream obligation requires the authoritative Phase-8 hearing remedy",
+                ))?;
+                let recorded_aftermath = next
+                    .act_two_aftermath_service
+                    .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-8 aftermath service state",
+                    ))?;
+                let recorded_recovery = next
+                    .act_two_recovery_state
+                    .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-8 recovery state",
+                    ))?;
+                let recorded_implementation_operation = next
+                    .act_two_implementation_operation
+                    .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-9 operation",
+                    ))?;
+                let recorded_implementation_artifact =
+                    next.act_two_implementation_artifact
+                        .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-9 artifact",
+                    ))?;
+                let recorded_counterparty_response =
+                    next.act_two_counterparty_response
+                        .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-10 response",
+                    ))?;
+                let recorded_counterparty_artifact = next
+                    .act_two_counterparty_artifact
+                    .ok_or(CampaignError::State(
+                        "Harbor downstream obligation requires the authoritative Phase-10 local artifact",
+                    ))?;
+
+                if institutional_choice != recorded_choice
+                    || handoff_disposition != recorded_disposition
+                    || handoff_mechanism != recorded_mechanism
+                    || historical_service_state != recorded_historical_service
+                    || hearing_remedy != recorded_remedy
+                    || aftermath_service_state != recorded_aftermath
+                    || recovery_state != recorded_recovery
+                    || implementation_operation != recorded_implementation_operation
+                    || implementation_artifact != recorded_implementation_artifact
+                    || counterparty_response != recorded_counterparty_response
+                    || counterparty_artifact != recorded_counterparty_artifact
+                {
+                    return Err(CampaignError::State(
+                        "Harbor downstream input does not exactly match the authoritative Phase-6/7/8/9/10 tuple and local artifact",
+                    ));
+                }
+
+                let handoff_definition =
+                    act_two_handoff_decision(recorded_choice, recorded_disposition);
+                if handoff_definition.mechanism != recorded_mechanism
+                    || handoff_definition.service_state != recorded_historical_service
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-7 mechanism/service state is inconsistent at Harbor downstream coordination",
+                    ));
+                }
+                let hearing_definition =
+                    act_two_hearing_decision(recorded_historical_service, recorded_remedy);
+                if hearing_definition.aftermath_service_state != recorded_aftermath
+                    || hearing_definition.recovery_state != recorded_recovery
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-8 aftermath/recovery state is inconsistent at Harbor downstream coordination",
+                    ));
+                }
+                let implementation_definition = act_two_implementation_decision(
+                    recorded_aftermath,
+                    recorded_implementation_operation,
+                )
+                .ok_or(CampaignError::State(
+                    "authoritative Phase-9 operation is unavailable for its retained aftermath at Harbor downstream coordination",
+                ))?;
+                if implementation_definition.required_recovery_state != recorded_recovery
+                    || implementation_definition.artifact != recorded_implementation_artifact
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-9 operation/artifact is inconsistent with its retained aftermath and recovery state at Harbor downstream coordination",
+                    ));
+                }
+                let counterparty_definition = act_two_counterparty_decision(
+                    recorded_implementation_artifact,
+                    recorded_counterparty_response,
+                )
+                .ok_or(CampaignError::State(
+                    "authoritative Phase-10 response is unavailable for its retained Phase-9 artifact",
+                ))?;
+                if counterparty_definition.acknowledgment_artifact != recorded_counterparty_artifact
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-10 response/local artifact is inconsistent with the retained Phase-9 artifact",
+                    ));
+                }
+                let expected_counterparty_capacity = 1_u8
+                    .checked_sub(counterparty_definition.counterparty_capacity_cost)
+                    .expect("qualified Phase-10 counterparty capacity cost is bounded");
+                if next.act_two_counterparty_capacity != expected_counterparty_capacity
+                    || next.act_two_counterparty_refusal_or_exit_observed
+                        != counterparty_definition.refusal_or_exit_observed
+                {
+                    return Err(CampaignError::State(
+                        "Harbor downstream coordination requires the exact material Phase-10 local state",
+                    ));
+                }
+
+                let recorded_receipt = next
+                    .act_two_knowledge_receipt
+                    .ok_or(CampaignError::LearningReceipt(
+                        "Harbor downstream obligation requires the canonical institutional reasoning receipt",
+                    ))?;
+                if receipt != recorded_receipt {
+                    return Err(CampaignError::LearningReceipt(
+                        "Harbor downstream receipt does not match the recorded Phase-5 provenance",
+                    ));
+                }
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "Harbor downstream replay requires canonical learning authority",
+                ))?;
+                validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
+
+                let imani = actor_definition(NamedActorId::ImaniCross);
+                ensure_content_location(event.actor_coord, imani.location, imani.name)?;
+                let decision =
+                    act_two_downstream_decision(recorded_counterparty_artifact, operation).ok_or(
+                        CampaignError::State(
+                            "selected Harbor downstream operation is unavailable for the authoritative Phase-10 local artifact/refusal",
+                        ),
+                    )?;
+                validate_act_two_downstream_resources(
+                    recorded_choice,
+                    recorded_aftermath,
+                    recorded_counterparty_response,
+                    recorded_counterparty_artifact,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                    next.act_two_harbor_coordination_capacity,
+                )?;
+
+                next.act_two_harbor_coordination_capacity -= decision.harbor_capacity_cost;
+                let harbor = next
+                    .factions
+                    .get_mut(&FactionId::HarborMutual)
+                    .expect("stable Harbor Mutual downstream faction");
+                harbor.trust_basis_points = apply_signed_u16(
+                    harbor.trust_basis_points,
+                    decision.harbor_trust_delta,
+                    10_000,
+                );
+                next.act_two_downstream_operation = Some(operation);
+                next.act_two_downstream_artifact = Some(decision.local_artifact);
+                next.act_two_downstream_refusal_or_reroute_observed =
+                    decision.refusal_or_reroute_observed;
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -3639,6 +4141,131 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase11_resource_tests {
+    use super::*;
+
+    #[test]
+    fn harbor_resource_guards_reject_capacity_emergency_refusal_conversion_and_reactivation() {
+        let ordinary = act_two_downstream_decision(
+            ActTwoCounterpartyArtifactId::OrdinaryServiceHandoff,
+            ActTwoDownstreamOperationId::CoordinateHandoff,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_downstream_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoCounterpartyResponseId::RelyWithinScope,
+                ActTwoCounterpartyArtifactId::OrdinaryServiceHandoff,
+                ordinary,
+                0,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Harbor Study Cell downstream obligation requires unavailable bounded coordination capacity"
+            ))
+        ));
+        assert!(matches!(
+            validate_act_two_downstream_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoCounterpartyResponseId::RelyWithinScope,
+                ActTwoCounterpartyArtifactId::OrdinaryServiceHandoff,
+                ordinary,
+                1,
+                1,
+            ),
+            Err(CampaignError::State(
+                "Phase-11 Harbor coordination requires emergency authority to remain zero"
+            ))
+        ));
+
+        let reciprocal = act_two_downstream_decision(
+            ActTwoCounterpartyArtifactId::ReciprocalServiceHandoff,
+            ActTwoDownstreamOperationId::CoordinateHandoff,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_downstream_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::AuthorizedReciprocalService,
+                ActTwoCounterpartyResponseId::RelyWithinScope,
+                ActTwoCounterpartyArtifactId::ReciprocalServiceHandoff,
+                reciprocal,
+                1,
+                1,
+            ),
+            Err(CampaignError::State(
+                "reciprocal-route Harbor coordination cannot manufacture emergency entitlement"
+            ))
+        ));
+
+        let refusal = act_two_downstream_decision(
+            ActTwoCounterpartyArtifactId::OrdinaryServiceRefusalRecord,
+            ActTwoDownstreamOperationId::RerouteOrRecord,
+        )
+        .unwrap();
+        let forged_refusal_fulfillment = ActTwoDownstreamDecisionDef {
+            activates_scoped_service: true,
+            ..*refusal
+        };
+        assert!(matches!(
+            validate_act_two_downstream_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoCounterpartyResponseId::DeclineNewService,
+                ActTwoCounterpartyArtifactId::OrdinaryServiceRefusalRecord,
+                &forged_refusal_fulfillment,
+                0,
+                1,
+            ),
+            Err(CampaignError::State(
+                "a Phase-10 Freehouse refusal cannot be silently converted into downstream fulfillment or entitlement"
+            ))
+        ));
+
+        for (artifact, aftermath) in [
+            (
+                ActTwoCounterpartyArtifactId::RecoveryFilingAcknowledgment,
+                ActTwoAftermathServiceId::PausedWithRecovery,
+            ),
+            (
+                ActTwoCounterpartyArtifactId::RecoveryExportAcknowledgment,
+                ActTwoAftermathServiceId::ClosedWithRecovery,
+            ),
+            (
+                ActTwoCounterpartyArtifactId::ClosureAcknowledgment,
+                ActTwoAftermathServiceId::DurableClosure,
+            ),
+        ] {
+            let scoped = act_two_downstream_decision(
+                artifact,
+                ActTwoDownstreamOperationId::CoordinateHandoff,
+            )
+            .unwrap();
+            let forged_activation = ActTwoDownstreamDecisionDef {
+                activates_scoped_service: true,
+                ..*scoped
+            };
+            assert!(matches!(
+                validate_act_two_downstream_resources(
+                    ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                    aftermath,
+                    ActTwoCounterpartyResponseId::RelyWithinScope,
+                    artifact,
+                    &forged_activation,
+                    0,
+                    1,
+                ),
+                Err(CampaignError::State(
+                    "re-entry, recovery, portability, or closure acknowledgment cannot become a hidden service-reactivation token"
+                ))
+            ));
+        }
+    }
+}
 
 #[cfg(test)]
 mod phase10_resource_tests {

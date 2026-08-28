@@ -3,9 +3,10 @@ use crate::campaign::{
 };
 use crate::campaign_content::{
     ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoCounterpartyResponseId,
-    ActTwoHandoffDispositionId, ActTwoHearingRemedyId, ActTwoImplementationOperationId,
-    ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId,
-    PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActTwoDownstreamOperationId, ActTwoHandoffDispositionId, ActTwoHearingRemedyId,
+    ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId,
+    DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId,
+    PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -61,6 +62,7 @@ pub enum Command {
     CampaignActTwoHearing(ActTwoHearingRemedyId),
     CampaignActTwoImplementation(ActTwoImplementationOperationId),
     CampaignActTwoCounterpartyReliance(ActTwoCounterpartyResponseId),
+    CampaignActTwoDownstreamObligation(ActTwoDownstreamOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -311,6 +313,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoCounterpartyResponseId::from_key(key)
                 .map(Command::CampaignActTwoCounterpartyReliance)
                 .ok_or_else(|| format!("unknown Relay-17 counterparty response '{key}'"))
+        }
+        "harbor" | "downstream" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: harbor <coordinate|reroute>".to_string())?;
+            ActTwoDownstreamOperationId::from_key(key)
+                .map(Command::CampaignActTwoDownstreamObligation)
+                .ok_or_else(|| format!("unknown Harbor downstream operation '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {

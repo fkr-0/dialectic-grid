@@ -3,10 +3,10 @@ use crate::campaign::{
     SIGNATURE_CONSENT_ARGUMENT,
 };
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_counterparty_decision, act_two_handoff_decision,
-    act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
-    act_two_review_choice, actor_definition, branch_definition, contract_definition,
-    dialogue_choice, phase_three_resolution, phase_three_scope_choice,
+    act_two_actor_definition, act_two_counterparty_decision, act_two_downstream_decision,
+    act_two_handoff_decision, act_two_hearing_decision, act_two_implementation_decision,
+    act_two_institutional_choice, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_resolution, phase_three_scope_choice,
     post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
     KnowledgeRequirement, NamedActorId, PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE,
     BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
@@ -642,6 +642,53 @@ impl Game {
                     Err(error) => self.status = format!("COUNTERPARTY RELIANCE FAIL: {error}"),
                 }
             }
+            Command::CampaignActTwoDownstreamObligation(operation) => {
+                let counterparty_artifact = self.campaign.act_two_counterparty_artifact();
+                match self.campaign.complete_act_two_downstream_obligation(
+                    &self.player.id,
+                    self.player.pos,
+                    operation,
+                    &self.learning_events,
+                ) {
+                    Ok(()) => {
+                        let counterparty_artifact = counterparty_artifact.expect(
+                            "successful Harbor downstream obligation preserves Phase-10 artifact",
+                        );
+                        let decision = act_two_downstream_decision(
+                            counterparty_artifact,
+                            operation,
+                        )
+                        .expect(
+                            "successful Harbor downstream obligation uses an available operation",
+                        );
+                        self.status = format!(
+                            "HARBOR DOWNSTREAM OBLIGATION COMPLETE: case.relay-17-harbor-downstream-obligation operation={} phase10-response={} phase10-artifact={} local-artifact={} aftermath-service={} recovery-state={} harbor-coordination-capacity-remaining={} refusal-or-reroute-observed={} emergency-authority-ticks={} // {}",
+                            operation.key(),
+                            self.campaign
+                                .act_two_counterparty_response()
+                                .expect("Phase-11 preserves Phase-10 response")
+                                .key(),
+                            counterparty_artifact.key(),
+                            decision.local_artifact.key(),
+                            self.campaign
+                                .act_two_aftermath_service()
+                                .expect("Phase-11 preserves Phase-8 aftermath")
+                                .key(),
+                            self.campaign
+                                .act_two_recovery_state()
+                                .expect("Phase-11 preserves Phase-8 recovery")
+                                .key(),
+                            self.campaign.act_two_harbor_coordination_capacity(),
+                            self.campaign.act_two_downstream_refusal_or_reroute_observed(),
+                            self.campaign.act_two_emergency_authority_ticks(),
+                            decision.consequence,
+                        );
+                    }
+                    Err(error) => {
+                        self.status = format!("HARBOR DOWNSTREAM OBLIGATION FAIL: {error}")
+                    }
+                }
+            }
             Command::VoluntaryContractInspect(contract) => {
                 self.inspect_voluntary_contract(contract)
             }
@@ -886,6 +933,15 @@ impl Game {
                         .campaign
                         .counterparty_reliance_result_summary()
                         .unwrap_or_else(|| self.campaign.counterparty_reliance_summary());
+                    return;
+                }
+                if actor == NamedActorId::ImaniCross
+                    && self.campaign.act_two_counterparty_response().is_some()
+                {
+                    self.status = self
+                        .campaign
+                        .downstream_obligation_result_summary()
+                        .unwrap_or_else(|| self.campaign.downstream_obligation_summary());
                     return;
                 }
                 if actor == NamedActorId::ImaniCross

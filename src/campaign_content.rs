@@ -521,6 +521,237 @@ pub fn act_two_counterparty_decision(
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoDownstreamOperationId {
+    CoordinateHandoff,
+    RerouteOrRecord,
+}
+
+impl ActTwoDownstreamOperationId {
+    pub const ALL: [Self; 2] = [Self::CoordinateHandoff, Self::RerouteOrRecord];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::CoordinateHandoff => "operation.harbor-coordinate-handoff",
+            Self::RerouteOrRecord => "operation.harbor-reroute-or-record",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "coordinate"
+            | "settle"
+            | "handoff"
+            | "coordinate-handoff"
+            | "operation.harbor-coordinate-handoff" => Some(Self::CoordinateHandoff),
+            "reroute"
+            | "record"
+            | "nonfulfill"
+            | "reroute-or-record"
+            | "operation.harbor-reroute-or-record" => Some(Self::RerouteOrRecord),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoDownstreamArtifactId {
+    OrdinaryServiceSettlement,
+    OrdinaryServiceReroute,
+    OrdinaryRefusalReroute,
+    RecoveryFilingHandoff,
+    ReciprocalServiceSettlement,
+    ReciprocalServiceReroute,
+    ReciprocalRefusalReroute,
+    PortableExitHandoff,
+    FreshTermsServiceSettlement,
+    FreshTermsServiceReroute,
+    FreshTermsRefusalReroute,
+    RecoveryExportHandoff,
+    ClosureRecordHandoff,
+}
+
+impl ActTwoDownstreamArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::OrdinaryServiceSettlement => "artifact.harbor-relay-17-service-settlement",
+            Self::OrdinaryServiceReroute => "artifact.harbor-relay-17-service-reroute",
+            Self::OrdinaryRefusalReroute => "artifact.harbor-relay-17-refusal-reroute",
+            Self::RecoveryFilingHandoff => "artifact.harbor-relay-17-reentry-handoff",
+            Self::ReciprocalServiceSettlement => "artifact.harbor-relay-17-reciprocal-settlement",
+            Self::ReciprocalServiceReroute => "artifact.harbor-relay-17-reciprocal-reroute",
+            Self::ReciprocalRefusalReroute => "artifact.harbor-relay-17-reciprocal-refusal-reroute",
+            Self::PortableExitHandoff => "artifact.harbor-relay-17-portable-exit-handoff",
+            Self::FreshTermsServiceSettlement => "artifact.harbor-relay-17-fresh-terms-settlement",
+            Self::FreshTermsServiceReroute => "artifact.harbor-relay-17-fresh-terms-reroute",
+            Self::FreshTermsRefusalReroute => {
+                "artifact.harbor-relay-17-fresh-terms-refusal-reroute"
+            }
+            Self::RecoveryExportHandoff => "artifact.harbor-relay-17-recovery-export-handoff",
+            Self::ClosureRecordHandoff => "artifact.harbor-relay-17-closure-handoff",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoDownstreamDecisionDef {
+    pub counterparty_artifact: ActTwoCounterpartyArtifactId,
+    pub operation: ActTwoDownstreamOperationId,
+    pub local_artifact: ActTwoDownstreamArtifactId,
+    pub harbor_capacity_cost: u8,
+    pub harbor_trust_delta: i16,
+    pub refusal_or_reroute_observed: bool,
+    pub activates_scoped_service: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID: &str =
+    "case.relay-17-harbor-downstream-obligation";
+pub const ACT_TWO_DOWNSTREAM_OBLIGATION_CASE: &str = "Imani Cross receives the exact Charter Freehouse local acknowledgment or refusal as a downstream coordination input. Harbor Study Cell must either complete the one bounded handoff that the local artifact actually supports or make non-fulfillment/rerouting operationally visible. The Freehouse record remains a separate historical fact: Harbor cannot convert refusal, recovery, portability, or closure evidence into a universal service entitlement.";
+
+pub const ACT_TWO_DOWNSTREAM_DECISIONS: [ActTwoDownstreamDecisionDef; 13] = [
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::OrdinaryServiceHandoff,
+        operation: ActTwoDownstreamOperationId::CoordinateHandoff,
+        local_artifact: ActTwoDownstreamArtifactId::OrdinaryServiceSettlement,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 100,
+        refusal_or_reroute_observed: false,
+        activates_scoped_service: true,
+        consequence: "Imani spends Harbor's one local coordination unit to settle exactly the ordinary service handoff that Charter Freehouse acknowledged. The settlement is one downstream fulfillment, not a standing entitlement to Relay-17 or any other provider.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::OrdinaryServiceHandoff,
+        operation: ActTwoDownstreamOperationId::RerouteOrRecord,
+        local_artifact: ActTwoDownstreamArtifactId::OrdinaryServiceReroute,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 50,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani preserves the valid Freehouse handoff but spends Harbor's local coordination unit to reroute this downstream need instead of fulfilling it here. The original acknowledgment remains true and no extra service entitlement is created.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::OrdinaryServiceRefusalRecord,
+        operation: ActTwoDownstreamOperationId::RerouteOrRecord,
+        local_artifact: ActTwoDownstreamArtifactId::OrdinaryRefusalReroute,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 75,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani records the Freehouse refusal as an operational non-fulfillment and spends Harbor's one local coordination unit on a reroute. The refusal stays visible and cannot be silently converted into a fulfillment claim.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::RecoveryFilingAcknowledgment,
+        operation: ActTwoDownstreamOperationId::CoordinateHandoff,
+        local_artifact: ActTwoDownstreamArtifactId::RecoveryFilingHandoff,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 75,
+        refusal_or_reroute_observed: false,
+        activates_scoped_service: false,
+        consequence: "Imani uses Harbor's local coordination unit to hand the acknowledged re-entry filing into the recovery desk path. Relay-17 remains paused; a filing acknowledgment is not proof of resumed service.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::ReciprocalServiceHandoff,
+        operation: ActTwoDownstreamOperationId::CoordinateHandoff,
+        local_artifact: ActTwoDownstreamArtifactId::ReciprocalServiceSettlement,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 100,
+        refusal_or_reroute_observed: false,
+        activates_scoped_service: true,
+        consequence: "Imani settles one Harbor handoff under the independently authorized reciprocal-provider terms and spends the local coordination unit. Provider identity and voluntary exit remain intact; no emergency entitlement travels downstream.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::ReciprocalServiceHandoff,
+        operation: ActTwoDownstreamOperationId::RerouteOrRecord,
+        local_artifact: ActTwoDownstreamArtifactId::ReciprocalServiceReroute,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 50,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani keeps the reciprocal handoff and its independent-provider identity visible but spends Harbor's local unit rerouting the downstream need. No emergency fallback or inherited provider entitlement appears.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::ReciprocalServiceRefusalRecord,
+        operation: ActTwoDownstreamOperationId::RerouteOrRecord,
+        local_artifact: ActTwoDownstreamArtifactId::ReciprocalRefusalReroute,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 75,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani spends Harbor's local coordination unit on a reroute while preserving Charter Freehouse's independent refusal and the reciprocal provider's identity. The refusal cannot manufacture emergency or replacement-service entitlement.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::PortableExitAcknowledgment,
+        operation: ActTwoDownstreamOperationId::CoordinateHandoff,
+        local_artifact: ActTwoDownstreamArtifactId::PortableExitHandoff,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 100,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani spends Harbor's local coordination unit making the acknowledged exit record usable for portability. The handoff carries records and refusal history, never an implicit replacement service.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::FreshTermsServiceHandoff,
+        operation: ActTwoDownstreamOperationId::CoordinateHandoff,
+        local_artifact: ActTwoDownstreamArtifactId::FreshTermsServiceSettlement,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 100,
+        refusal_or_reroute_observed: false,
+        activates_scoped_service: true,
+        consequence: "Imani settles one downstream Harbor handoff under exactly the fresh terms that authorized the post-re-entry use. The old Relay-17 entitlement is not revived or silently substituted.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::FreshTermsServiceHandoff,
+        operation: ActTwoDownstreamOperationId::RerouteOrRecord,
+        local_artifact: ActTwoDownstreamArtifactId::FreshTermsServiceReroute,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 50,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani preserves the fresh-terms handoff while rerouting the local obligation with Harbor's one coordination unit. The fresh terms remain authoritative and no old service entitlement reappears.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::FreshTermsServiceRefusalRecord,
+        operation: ActTwoDownstreamOperationId::RerouteOrRecord,
+        local_artifact: ActTwoDownstreamArtifactId::FreshTermsRefusalReroute,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 75,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani records the fresh-terms Freehouse refusal as non-fulfillment and spends Harbor's local coordination unit on a reroute. The fresh terms still govern the prior use, but the refusal remains independent and binding downstream.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::RecoveryExportAcknowledgment,
+        operation: ActTwoDownstreamOperationId::CoordinateHandoff,
+        local_artifact: ActTwoDownstreamArtifactId::RecoveryExportHandoff,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 75,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani spends Harbor's coordination unit making the acknowledged recovery export operationally portable. The Relay-17 service stays closed; portable records are not a reactivation token.",
+    },
+    ActTwoDownstreamDecisionDef {
+        counterparty_artifact: ActTwoCounterpartyArtifactId::ClosureAcknowledgment,
+        operation: ActTwoDownstreamOperationId::CoordinateHandoff,
+        local_artifact: ActTwoDownstreamArtifactId::ClosureRecordHandoff,
+        harbor_capacity_cost: 1,
+        harbor_trust_delta: 100,
+        refusal_or_reroute_observed: true,
+        activates_scoped_service: false,
+        consequence: "Imani spends Harbor's one coordination unit to archive and hand off the Freehouse closure acknowledgment as durable closure evidence. Relay-17 remains inactive and cannot be revived by the downstream record.",
+    },
+];
+
+pub fn act_two_downstream_decision(
+    counterparty_artifact: ActTwoCounterpartyArtifactId,
+    operation: ActTwoDownstreamOperationId,
+) -> Option<&'static ActTwoDownstreamDecisionDef> {
+    ACT_TWO_DOWNSTREAM_DECISIONS.iter().find(|definition| {
+        definition.counterparty_artifact == counterparty_artifact
+            && definition.operation == operation
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActTwoHearingDecisionDef {
     pub prior_service_state: ActTwoServiceContinuityId,
