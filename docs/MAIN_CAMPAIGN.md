@@ -1,6 +1,6 @@
 # Main campaign architecture
 
-Status: Act-II Phase 19 Tidegate public-reasoning acknowledgment / dissent register implemented. Phases 1–18 remain stable compatibility boundaries; Phase 19 consumes the exact already-public Phase-18 Charter annotation operation/artifact plus annotation/public-discourse flags at the existing Tidegate / Rafi Soren continuity-clerk seam. Review annotations may produce one acknowledgment that the already-admitted Phase-15 review remains publicly contestable; accountability annotations may produce one dissent-register record that remains readable and challengeable without becoming review. Phase 19 is public reasoning only: no new review admission, capacity spend, funding, service fulfillment, labor duty, provider entitlement, contract/service or interoperability decision, administrative order, emergency authority, appeal/recovery reopening, mastery reward, cryptographic verification, federation, snapshot, or provenance entitlement.
+Status: Act-II Phase 20 Harbor public-answerability / deliberative-response consequence implemented. Phases 1–19 remain stable compatibility boundaries; Phase 20 consumes only the exact already-public Phase-19 Tidegate reasoning operation/artifact plus its mutually exclusive review-contestability acknowledgment or accountability-dissent flag and public-reasoning visibility. Imani Cross receives that record at the existing Harbor Study Cell specifically in her established public-evidence-tutor role: review acknowledgments may receive one non-adjudicative answerability reply while Phase 15 remains the sole review admission; dissent registrations may receive one contextualized civic-memory response without becoming review. Phase 20 consumes no capacity and creates no adjudication, implementation, funding, allocation, fulfillment, service, labor, provider, contract, interoperability, administrative, emergency, appeal/recovery, mastery, cryptographic, federation, snapshot, or provenance authority.
 
 ## Premise
 
@@ -94,6 +94,10 @@ CampaignState
 │   ├── acknowledge-review-contestability or register-accountability-dissent operation
 │   ├── bounded local public-reasoning artifact + Review Bench trust consequence
 │   └── mutually exclusive acknowledgment/dissent flag + public-reasoning visibility; no capacity/adjudication/service authority
+├── optional Harbor public-answerability response (Phase 20)
+│   ├── reply-review-answerability or preserve-dissent-civic-memory operation
+│   ├── bounded local answerability artifact + Harbor Mutual trust consequence
+│   └── mutually exclusive review-reply/dissent-memory flag + public-answerability visibility; no capacity/adjudication/implementation authority
 ├── last_event_sequence
 └── bounded CampaignEvent log (max 64)
     ├── ContractInspected
@@ -126,10 +130,11 @@ CampaignState
     ├── ActTwoPublicNoticeConsequenceCompleted
     ├── ActTwoCivicWatchBulletinCompleted
     ├── ActTwoPublicAnnotationCompleted
-    └── ActTwoPublicReasoningAcknowledged
+    ├── ActTwoPublicReasoningAcknowledged
+    └── ActTwoPublicAnswerabilityResponded
 ```
 
-Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–19 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
+Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–20 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
 
 Campaign events are **not yet a DGF1 federation tag**. Phase 1 deliberately avoids changing the already-qualified world/learning/governance/interaction tags or schema-2 snapshot authority. A later persistence/federation phase must first determine whether campaign progress can be canonically derived from existing semantic events or justifies a compact new domain. Until then, the campaign event log is local replay authority only.
 
@@ -765,7 +770,31 @@ All seven typed Phase-18 artifacts have exactly one public-reasoning interpretat
 
 A successful public-reasoning acknowledgment appends exactly one event for a **31-event** state with objective `act2.relay-public-reasoning-acknowledgment-complete`. RSA/ElGamal/institutional mastery, Tidegate settlement/emergency scope, governance, semantic entities, terminal/TTY foundations, campaign DGF1, federation transport, snapshot semantics, capability semantics, and crypto/security implementation remain unchanged.
 
-## Campaign commands through Phase 19
+## Phase 20: Harbor public answerability / deliberative response
+
+Phase 20 begins only from the exact **31-event** `act2.relay-public-reasoning-acknowledgment-complete` state. The Phase-19 Tidegate reasoning record remains historical authority and is not rewritten. **Imani Cross at the existing Harbor Study Cell** receives it solely through her already-authored public-evidence-tutor role. This reuse is intentionally separate from her earlier Phase-11 Harbor coordination and Phase-17 civic-watch roles: Phase 20 neither spends Harbor coordination capacity nor reopens either prior decision.
+
+The single new transition is `ActTwoPublicAnswerabilityResponded`. It carries and revalidates the exact retained Phase-6/7/8/9/10/11/12/13/14/15/16/17/18/19 tuple, all local artifacts, duty/load/allocation/accountability/docket/publication/watch/readership/annotation/public-discourse/public-reasoning flags, Sable Quine and Rafi Soren as historical actors, Imani as the bounded response actor, and the canonical Phase-5 receipt. `replay_with_learning` reconstructs that entire chain before mutation. Phase 19 remains exactly 31 events before the Phase-20 event.
+
+Phase 20 introduces and consumes **zero capacity**. Review Bench, Meshwright, Charter League, Harbor Mutual, Phase-11 Harbor coordination, and Tidegate relief/loading capacities remain unchanged. Phase-15 docket, Phase-16 publication, Phase-17 watch, Phase-18 annotation, and Phase-19 reasoning state remain unchanged. The only mutable consequence is a typed Harbor answerability operation/artifact, one mutually exclusive review-answerability-replied/dissent-civic-memory-recorded flag, public-answerability visibility, and bounded Harbor Mutual trust.
+
+| Exact Phase-19 Tidegate reasoning artifact | Phase-20 operation | Harbor answerability consequence |
+|---|---|---|
+| `artifact.tidegate-service-review-reasoning-acknowledgment` | `answerability review` | `artifact.harbor-service-review-answerability-reply`; the already-admitted Phase-15 review remains publicly answerable without another admission or decision order |
+| `artifact.tidegate-service-accountability-dissent-register` | `answerability dissent` | `artifact.harbor-service-accountability-civic-memory`; dissent stays contextualized/challengeable without fulfillment or provider entitlement |
+| `artifact.tidegate-reroute-mitigation-review-reasoning-acknowledgment` | `answerability review` | `artifact.harbor-reroute-mitigation-review-answerability-reply`; refusal/reroute remains non-fulfillment and no body is ordered to decide again |
+| `artifact.tidegate-unresolved-accountability-dissent-register` | `answerability dissent` | `artifact.harbor-unresolved-accountability-civic-memory`; unresolved load remains accountability-only civic memory |
+| `artifact.tidegate-nonservice-staging-review-reasoning-acknowledgment` | `answerability review` | `artifact.harbor-nonservice-staging-review-answerability-reply`; typed rule preserved while its valid predecessor chain remains unreachable without spare Review Bench capacity |
+| `artifact.tidegate-nonservice-accountability-dissent-register` | `answerability dissent` | `artifact.harbor-nonservice-accountability-civic-memory`; explicit no-service/no-labor/no-provider/no-contract/no-interop boundary remains intact |
+| `artifact.tidegate-durable-closure-accountability-dissent-register` | `answerability dissent` | `artifact.harbor-durable-closure-accountability-civic-memory`; closure remains inactive and challengeable only as civic memory |
+
+All seven typed Phase-19 artifacts have exactly one Phase-20 interpretation. Six are reachable under the existing valid projection; `artifact.tidegate-nonservice-staging-review-reasoning-acknowledgment` remains typed but unreachable because its valid predecessor chain lacks Review Bench capacity. Phase 20 does not manufacture that impossible history. Review-contestability history cannot create a second review admission or adjudication; dissent history cannot synthesize review, appeal, entitlement, fulfillment, allocation/funding, labor/provider/contract/interoperability authority, emergency power, implementation, or an administrative order.
+
+Application is atomic on a cloned next state and requires the exact 31-event Phase-19 boundary, exact retained Phase-6–19 tuple/artifacts/flags, canonical learning receipt, retained Sable/Rafi historical identities, Imani Cross at the Harbor Study Cell, bounded actor size, exact sequence, and the one answerability operation available for the exact Phase-19 artifact. Skipped Phase 19, tuple/artifact/flag substitution, wrong actor/site, stale or missing learning authority, unavailable operation, duplicate/out-of-order event, emergency resurrection, reciprocal emergency entitlement, hidden allocation/funding/service/labor/provider/contract/interoperability reactivation, synthetic/second review admission, administrative-order synthesis, or conversion of refusal/reroute/non-service/closure/queue/accountability/dissent history into fulfillment rejects before mutation.
+
+A successful answerability response appends exactly one event for a **32-event** state with objective `act2.relay-public-answerability-complete`. RSA/ElGamal/institutional mastery, Tidegate settlement/emergency scope, governance, semantic entities, terminal/TTY foundations, campaign DGF1, federation transport, snapshot semantics, capability semantics, and crypto/security implementation remain unchanged.
+
+## Campaign commands through Phase 20
 
 ```text
 story
@@ -797,6 +826,7 @@ notice review|index
 watch review|index
 annotate review|index
 acknowledge review|dissent
+answerability review|dissent
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -809,16 +839,16 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–19 append exactly one typed event each through `ActTwoPublicReasoningAcknowledged`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–19 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource/civic-docket/public-notice/civic-watch/public-annotation/public-reasoning projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13/14/15/16/17/18 tuples, substituted historical artifacts or flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service/labor/provider/contract/interoperability reactivation interpretations, accountability-to-review conversion, second review admission, administrative-order creation, and duplicate Phase-9/10/11/12/13/14/15/16/17/18/19 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–20 append exactly one typed event each through `ActTwoPublicAnswerabilityResponded`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–20 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource/civic-docket/public-notice/civic-watch/public-annotation/public-reasoning/public-answerability projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13/14/15/16/17/18/19 tuples, substituted historical artifacts or flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service/labor/provider/contract/interoperability reactivation interpretations, accountability-to-review conversion, second review admission, adjudication/implementation synthesis, administrative-order creation, and duplicate Phase-9/10/11/12/13/14/15/16/17/18/19/20 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 19
+## Remaining architecture/content gaps after Phase 20
 
-Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability → Registry civic-docket → Public Key Lab civic-publication → Harbor civic-watch/public-bulletin → Charter Freehouse cross-tendency public-annotation → Tidegate public-reasoning acknowledgment/dissent-register chain. Every Phase-18 annotation artifact has exactly one bounded Phase-19 interpretation: review annotations yield one public contestability acknowledgment while the Phase-15 admission stays sole review authority; accountability annotations yield one dissent-register record without synthesizing review, fulfillment, service, labor, provider, contract, interoperability, funding, emergency, administrative, or cryptographic authority. Durable closure remains record-only.
+Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability → Registry civic-docket → Public Key Lab civic-publication → Harbor civic-watch/public-bulletin → Charter Freehouse cross-tendency public-annotation → Tidegate public-reasoning acknowledgment/dissent-register → Harbor public-answerability/civic-memory chain. Every Phase-19 reasoning artifact has exactly one bounded Phase-20 interpretation: review acknowledgments yield one deliberative answerability reply while Phase 15 stays the sole review authority; dissent registrations yield one contextualized civic-memory response without synthesizing adjudication, implementation, review, fulfillment, service, labor, provider, contract, interoperability, funding, emergency, administrative, or cryptographic authority. Durable closure remains inactive and record-only.
 
-A meaningful next local campaign segment could make this public-reasoning record matter through one bounded cross-site civic response or deliberative synthesis that remains explicitly non-adjudicative and non-resource-bearing; it should not merely add another synonym for acknowledgment, reopen any earlier decision, or invent capacity to keep the chain moving.
+A meaningful next local campaign segment, if continued, should add a qualitatively different civic consequence rather than another acknowledgment synonym: for example a bounded cross-tendency synthesis or public-learning consequence that consumes the Phase-20 answerability artifact without becoming a decision, resource assignment, service entitlement, or cryptographic/federation authority.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 19 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 20 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.

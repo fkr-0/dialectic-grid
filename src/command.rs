@@ -6,10 +6,10 @@ use crate::campaign_content::{
     ActTwoCivicDocketOperationId, ActTwoCivicWatchOperationId, ActTwoCounterpartyResponseId,
     ActTwoDownstreamOperationId, ActTwoHandoffDispositionId, ActTwoHearingRemedyId,
     ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoLaborSettlementOperationId,
-    ActTwoPublicAnnotationOperationId, ActTwoPublicNoticeOperationId,
-    ActTwoPublicReasoningOperationId, ActTwoPublicResourceOperationId, ActTwoReviewChoiceId,
-    DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId,
-    PostActOneActorId,
+    ActTwoPublicAnnotationOperationId, ActTwoPublicAnswerabilityOperationId,
+    ActTwoPublicNoticeOperationId, ActTwoPublicReasoningOperationId,
+    ActTwoPublicResourceOperationId, ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId,
+    PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -74,6 +74,7 @@ pub enum Command {
     CampaignActTwoCivicWatch(ActTwoCivicWatchOperationId),
     CampaignActTwoPublicAnnotation(ActTwoPublicAnnotationOperationId),
     CampaignActTwoPublicReasoning(ActTwoPublicReasoningOperationId),
+    CampaignActTwoPublicAnswerability(ActTwoPublicAnswerabilityOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -400,6 +401,22 @@ pub fn parse(input: &str) -> Result<Command, String> {
         "dissent-register" => Ok(Command::CampaignActTwoPublicReasoning(
             ActTwoPublicReasoningOperationId::RegisterDissent,
         )),
+        "answerability" | "deliberative-response" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: answerability <review|dissent>".to_string())?;
+            ActTwoPublicAnswerabilityOperationId::from_key(key)
+                .map(Command::CampaignActTwoPublicAnswerability)
+                .ok_or_else(|| format!("unknown Harbor public-answerability operation '{key}'"))
+        }
+        "civic-memory" => {
+            if parts.len() != 1 {
+                return Err("usage: civic-memory".to_string());
+            }
+            Ok(Command::CampaignActTwoPublicAnswerability(
+                ActTwoPublicAnswerabilityOperationId::PreserveDissentMemory,
+            ))
+        }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
                 return Err(

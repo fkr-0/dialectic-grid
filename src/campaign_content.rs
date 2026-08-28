@@ -272,6 +272,237 @@ pub fn act_two_public_reasoning_decision(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicAnswerabilityOperationId {
+    ReplyToReview,
+    PreserveDissentMemory,
+}
+
+impl ActTwoPublicAnswerabilityOperationId {
+    pub const ALL: [Self; 2] = [Self::ReplyToReview, Self::PreserveDissentMemory];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ReplyToReview => "operation.harbor-reply-review-answerability",
+            Self::PreserveDissentMemory => "operation.harbor-preserve-dissent-civic-memory",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "review" | "reply" | "review-reply" | "answer-review" => Some(Self::ReplyToReview),
+            "dissent" | "memory" | "civic-memory" | "preserve-dissent" => {
+                Some(Self::PreserveDissentMemory)
+            }
+            "operation.harbor-reply-review-answerability" => Some(Self::ReplyToReview),
+            "operation.harbor-preserve-dissent-civic-memory" => Some(Self::PreserveDissentMemory),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicAnswerabilityArtifactId {
+    ServiceReviewReply,
+    ServiceAccountabilityCivicMemory,
+    RerouteMitigationReviewReply,
+    UnresolvedAccountabilityCivicMemory,
+    NonServiceStagingReviewReply,
+    NonServiceAccountabilityCivicMemory,
+    DurableClosureAccountabilityCivicMemory,
+}
+
+impl ActTwoPublicAnswerabilityArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReviewReply => "artifact.harbor-service-review-answerability-reply",
+            Self::ServiceAccountabilityCivicMemory => {
+                "artifact.harbor-service-accountability-civic-memory"
+            }
+            Self::RerouteMitigationReviewReply => {
+                "artifact.harbor-reroute-mitigation-review-answerability-reply"
+            }
+            Self::UnresolvedAccountabilityCivicMemory => {
+                "artifact.harbor-unresolved-accountability-civic-memory"
+            }
+            Self::NonServiceStagingReviewReply => {
+                "artifact.harbor-nonservice-staging-review-answerability-reply"
+            }
+            Self::NonServiceAccountabilityCivicMemory => {
+                "artifact.harbor-nonservice-accountability-civic-memory"
+            }
+            Self::DurableClosureAccountabilityCivicMemory => {
+                "artifact.harbor-durable-closure-accountability-civic-memory"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoPublicAnswerabilityDecisionDef {
+    pub operation: ActTwoPublicAnswerabilityOperationId,
+    pub source_public_reasoning_artifact: ActTwoPublicReasoningArtifactId,
+    pub local_artifact: ActTwoPublicAnswerabilityArtifactId,
+    pub review_answerability_replied: bool,
+    pub dissent_civic_memory_recorded: bool,
+    pub public_answerability_visible: bool,
+    pub harbor_trust_delta: i16,
+    pub creates_adjudication: bool,
+    pub creates_implementation_authority: bool,
+    pub creates_review_admission: bool,
+    pub creates_resource_allocation: bool,
+    pub creates_funding: bool,
+    pub adds_service_fulfillment: bool,
+    pub creates_labor_duty: bool,
+    pub creates_provider_entitlement: bool,
+    pub reactivates_service: bool,
+    pub creates_emergency_authority: bool,
+    pub creates_contract_or_service_decision: bool,
+    pub creates_interop_assignment: bool,
+    pub reopens_appeal_or_recovery: bool,
+    pub creates_administrative_order: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_PUBLIC_ANSWERABILITY_CASE_ID: &str =
+    "case.relay-17-harbor-public-answerability-response";
+pub const ACT_TWO_PUBLIC_ANSWERABILITY_CASE: &str = "Imani Cross receives the exact Tidegate public-reasoning acknowledgment or dissent-register artifact at the Harbor Study Cell as already-public discourse. In her established public-evidence-tutor role she may reply that an already-admitted review remains publicly answerable without ordering another decision, or preserve registered dissent in civic memory so it stays contextualized and challengeable. This is deliberative response only: it does not reuse Harbor coordination, reopen Harbor watch, adjudicate, implement, allocate or fund, fulfill service, assign labor or interoperability work, create provider or contract authority, revive emergency power, reopen appeal/recovery, or issue an administrative order.";
+
+const fn public_answerability_decision(
+    operation: ActTwoPublicAnswerabilityOperationId,
+    source_public_reasoning_artifact: ActTwoPublicReasoningArtifactId,
+    local_artifact: ActTwoPublicAnswerabilityArtifactId,
+    review_answerability_replied: bool,
+    harbor_trust_delta: i16,
+    consequence: &'static str,
+) -> ActTwoPublicAnswerabilityDecisionDef {
+    ActTwoPublicAnswerabilityDecisionDef {
+        operation,
+        source_public_reasoning_artifact,
+        local_artifact,
+        review_answerability_replied,
+        dissent_civic_memory_recorded: !review_answerability_replied,
+        public_answerability_visible: true,
+        harbor_trust_delta,
+        creates_adjudication: false,
+        creates_implementation_authority: false,
+        creates_review_admission: false,
+        creates_resource_allocation: false,
+        creates_funding: false,
+        adds_service_fulfillment: false,
+        creates_labor_duty: false,
+        creates_provider_entitlement: false,
+        reactivates_service: false,
+        creates_emergency_authority: false,
+        creates_contract_or_service_decision: false,
+        creates_interop_assignment: false,
+        reopens_appeal_or_recovery: false,
+        creates_administrative_order: false,
+        consequence,
+    }
+}
+
+const ANSWER_SERVICE_REVIEW: ActTwoPublicAnswerabilityDecisionDef = public_answerability_decision(
+    ActTwoPublicAnswerabilityOperationId::ReplyToReview,
+    ActTwoPublicReasoningArtifactId::ServiceReviewAcknowledgment,
+    ActTwoPublicAnswerabilityArtifactId::ServiceReviewReply,
+    true,
+    50,
+    "Imani records one deliberative reply that the already-admitted service review remains publicly answerable; Phase 15 stays the sole review admission and Harbor receives no implementation authority.",
+);
+const MEMORY_SERVICE_ACCOUNTABILITY: ActTwoPublicAnswerabilityDecisionDef =
+    public_answerability_decision(
+        ActTwoPublicAnswerabilityOperationId::PreserveDissentMemory,
+        ActTwoPublicReasoningArtifactId::ServiceAccountabilityDissent,
+        ActTwoPublicAnswerabilityArtifactId::ServiceAccountabilityCivicMemory,
+        false,
+        25,
+        "Imani preserves the registered service-load dissent as contextualized civic memory that remains receivable and challengeable without fulfillment credit, provider entitlement, or review synthesis.",
+    );
+const ANSWER_REROUTE_REVIEW: ActTwoPublicAnswerabilityDecisionDef = public_answerability_decision(
+    ActTwoPublicAnswerabilityOperationId::ReplyToReview,
+    ActTwoPublicReasoningArtifactId::RerouteMitigationReviewAcknowledgment,
+    ActTwoPublicAnswerabilityArtifactId::RerouteMitigationReviewReply,
+    true,
+    50,
+    "Imani replies that the existing reroute-mitigation review remains answerable in public while refusal and reroute remain non-fulfillment and no body is ordered to decide again.",
+);
+const MEMORY_UNRESOLVED_ACCOUNTABILITY: ActTwoPublicAnswerabilityDecisionDef =
+    public_answerability_decision(
+        ActTwoPublicAnswerabilityOperationId::PreserveDissentMemory,
+        ActTwoPublicReasoningArtifactId::UnresolvedAccountabilityDissent,
+        ActTwoPublicAnswerabilityArtifactId::UnresolvedAccountabilityCivicMemory,
+        false,
+        25,
+        "Imani preserves unresolved-load dissent as public civic memory only; it remains challengeable without becoming review, service, labor, allocation, or an administrative order.",
+    );
+const ANSWER_NONSERVICE_STAGING_REVIEW: ActTwoPublicAnswerabilityDecisionDef =
+    public_answerability_decision(
+        ActTwoPublicAnswerabilityOperationId::ReplyToReview,
+        ActTwoPublicReasoningArtifactId::NonServiceStagingReviewAcknowledgment,
+        ActTwoPublicAnswerabilityArtifactId::NonServiceStagingReviewReply,
+        true,
+        50,
+        "Imani preserves public answerability around the already-admitted non-service staging review while portability, recovery, and record transfer remain non-service and no implementation order is created.",
+    );
+const MEMORY_NONSERVICE_ACCOUNTABILITY: ActTwoPublicAnswerabilityDecisionDef =
+    public_answerability_decision(
+        ActTwoPublicAnswerabilityOperationId::PreserveDissentMemory,
+        ActTwoPublicReasoningArtifactId::NonServiceAccountabilityDissent,
+        ActTwoPublicAnswerabilityArtifactId::NonServiceAccountabilityCivicMemory,
+        false,
+        25,
+        "Imani keeps non-service dissent in civic memory with its explicit no-service, no-labor, no-provider, no-contract, and no-interoperability-assignment boundary intact.",
+    );
+const MEMORY_DURABLE_CLOSURE: ActTwoPublicAnswerabilityDecisionDef = public_answerability_decision(
+    ActTwoPublicAnswerabilityOperationId::PreserveDissentMemory,
+    ActTwoPublicReasoningArtifactId::DurableClosureAccountabilityDissent,
+    ActTwoPublicAnswerabilityArtifactId::DurableClosureAccountabilityCivicMemory,
+    false,
+    50,
+    "Imani preserves durable-closure dissent as challengeable civic memory; closure remains inactive and cannot become re-entry, service, contract, emergency, appeal, or administrative authority.",
+);
+
+pub fn act_two_public_answerability_decision(
+    reasoning_artifact: ActTwoPublicReasoningArtifactId,
+    operation: ActTwoPublicAnswerabilityOperationId,
+) -> Option<&'static ActTwoPublicAnswerabilityDecisionDef> {
+    use ActTwoPublicAnswerabilityOperationId::{PreserveDissentMemory, ReplyToReview};
+    use ActTwoPublicReasoningArtifactId::*;
+    match (reasoning_artifact, operation) {
+        (ServiceReviewAcknowledgment, ReplyToReview) => Some(&ANSWER_SERVICE_REVIEW),
+        (ServiceAccountabilityDissent, PreserveDissentMemory) => {
+            Some(&MEMORY_SERVICE_ACCOUNTABILITY)
+        }
+        (RerouteMitigationReviewAcknowledgment, ReplyToReview) => Some(&ANSWER_REROUTE_REVIEW),
+        (UnresolvedAccountabilityDissent, PreserveDissentMemory) => {
+            Some(&MEMORY_UNRESOLVED_ACCOUNTABILITY)
+        }
+        (NonServiceStagingReviewAcknowledgment, ReplyToReview) => {
+            Some(&ANSWER_NONSERVICE_STAGING_REVIEW)
+        }
+        (NonServiceAccountabilityDissent, PreserveDissentMemory) => {
+            Some(&MEMORY_NONSERVICE_ACCOUNTABILITY)
+        }
+        (DurableClosureAccountabilityDissent, PreserveDissentMemory) => {
+            Some(&MEMORY_DURABLE_CLOSURE)
+        }
+        (
+            ServiceReviewAcknowledgment
+            | RerouteMitigationReviewAcknowledgment
+            | NonServiceStagingReviewAcknowledgment,
+            PreserveDissentMemory,
+        )
+        | (
+            ServiceAccountabilityDissent
+            | UnresolvedAccountabilityDissent
+            | NonServiceAccountabilityDissent
+            | DurableClosureAccountabilityDissent,
+            ReplyToReview,
+        ) => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoPublicNoticeOperationId {
     PublishReviewNotice,
     PublishAccountabilityIndex,
