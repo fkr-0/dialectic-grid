@@ -2,15 +2,16 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_civic_consequence_decision, act_two_counterparty_decision,
-    act_two_downstream_decision, act_two_handoff_decision, act_two_hearing_decision,
-    act_two_implementation_decision, act_two_institutional_choice,
+    act_two_actor_definition, act_two_civic_consequence_decision, act_two_civic_docket_decision,
+    act_two_counterparty_decision, act_two_downstream_decision, act_two_handoff_decision,
+    act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
     act_two_labor_settlement_decision, act_two_public_resource_decision, act_two_review_choice,
     actor_definition, branch_definition, contract_definition, dialogue_choice,
     phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
     post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
     ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
     ActTwoCivicConsequenceDecisionDef, ActTwoCivicConsequenceOperationId,
+    ActTwoCivicDocketArtifactId, ActTwoCivicDocketDecisionDef, ActTwoCivicDocketOperationId,
     ActTwoCounterpartyArtifactId, ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId,
     ActTwoDownstreamArtifactId, ActTwoDownstreamDecisionDef, ActTwoDownstreamOperationId,
     ActTwoHandoffDispositionId, ActTwoHandoffMechanismId, ActTwoHearingDecisionDef,
@@ -23,12 +24,13 @@ use crate::campaign_content::{
     NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost, PhaseThreeResolutionId,
     PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
     ACT_TWO_ACCOUNTABILITY_HEARING, ACT_TWO_ACCOUNTABILITY_HEARING_ID, ACT_TWO_ACTORS,
-    ACT_TWO_CIVIC_CONSEQUENCE_CASE, ACT_TWO_CIVIC_CONSEQUENCE_CASE_ID,
-    ACT_TWO_COUNTERPARTY_RELIANCE_CASE, ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID,
-    ACT_TWO_CREDENTIAL_HANDOFF_CASE, ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
-    ACT_TWO_DOWNSTREAM_OBLIGATION_CASE, ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID,
-    ACT_TWO_IMPLEMENTATION_DAY_CASE, ACT_TWO_IMPLEMENTATION_DAY_CASE_ID,
-    ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
+    ACT_TWO_CIVIC_CONSEQUENCE_CASE, ACT_TWO_CIVIC_CONSEQUENCE_CASE_ID, ACT_TWO_CIVIC_DOCKET_CASE,
+    ACT_TWO_CIVIC_DOCKET_CASE_ID, ACT_TWO_COUNTERPARTY_RELIANCE_CASE,
+    ACT_TWO_COUNTERPARTY_RELIANCE_CASE_ID, ACT_TWO_CREDENTIAL_HANDOFF_CASE,
+    ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID, ACT_TWO_DOWNSTREAM_OBLIGATION_CASE,
+    ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID, ACT_TWO_IMPLEMENTATION_DAY_CASE,
+    ACT_TWO_IMPLEMENTATION_DAY_CASE_ID, ACT_TWO_INSTITUTIONAL_CHOICES,
+    ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
     ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_PUBLIC_RESOURCE_CASE,
     ACT_TWO_PUBLIC_RESOURCE_CASE_ID, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
     PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
@@ -461,6 +463,145 @@ fn validate_act_two_phase13_authority(
         ));
     }
     validate_act_two_knowledge_receipt(state, input.receipt, learning_events)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActTwoPhase14AuthorityInput {
+    phase13: ActTwoPhase13AuthorityInput,
+    public_operation: ActTwoPublicResourceOperationId,
+    public_artifact: ActTwoPublicResourceArtifactId,
+    public_allocation_completed: bool,
+    public_accountability_observed: bool,
+}
+
+fn validate_act_two_phase14_authority(
+    state: &CampaignState,
+    input: ActTwoPhase14AuthorityInput,
+    learning_events: &[LearningEvent],
+) -> Result<(), CampaignError> {
+    let recorded = state.phase14_authority_input()?;
+    if input != recorded {
+        return Err(CampaignError::State(
+            "Registry civic-docket input does not exactly match the authoritative Phase-6/7/8/9/10/11/12/13/14 tuple, artifacts, and public accountability state",
+        ));
+    }
+    validate_act_two_phase13_authority(state, input.phase13, learning_events)?;
+    let public = act_two_public_resource_decision(
+        input.phase13.labor_artifact,
+        input.public_operation,
+    )
+    .ok_or(CampaignError::State(
+        "authoritative Phase-14 public-resource operation is unavailable for its retained Phase-13 labor artifact at Registry civic docket",
+    ))?;
+    if public.local_artifact != input.public_artifact
+        || public.allocation_completed != input.public_allocation_completed
+        || public.accountability_observed != input.public_accountability_observed
+        || public.source_labor_artifact != input.phase13.labor_artifact
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-14 operation/local artifact or allocation/accountability state is inconsistent at Registry civic docket",
+        ));
+    }
+    if public.adds_service_fulfillment || public.reactivates_service {
+        return Err(CampaignError::State(
+            "authoritative Phase-14 public-resource history cannot contain hidden fulfillment or service reactivation",
+        ));
+    }
+    if !input.public_accountability_observed {
+        return Err(CampaignError::State(
+            "Registry civic docket requires the authoritative Phase-14 public accountability observation",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_act_two_civic_docket_resources(
+    recorded_choice: ActTwoInstitutionalChoiceId,
+    recorded_aftermath: ActTwoAftermathServiceId,
+    public_artifact: ActTwoPublicResourceArtifactId,
+    public_allocation_completed: bool,
+    public_accountability_observed: bool,
+    decision: &ActTwoCivicDocketDecisionDef,
+    emergency_authority_ticks: u8,
+) -> Result<(), CampaignError> {
+    if decision.source_public_artifact != public_artifact {
+        return Err(CampaignError::State(
+            "Registry civic-docket operation does not match the authoritative Phase-14 local public-resource artifact",
+        ));
+    }
+    if recorded_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+        && emergency_authority_ticks != 0
+    {
+        return Err(CampaignError::State(
+            "reciprocal-provider civic docket cannot manufacture emergency entitlement",
+        ));
+    }
+    if emergency_authority_ticks != 0 {
+        return Err(CampaignError::State(
+            "Phase-15 Registry civic docket requires emergency authority to remain zero",
+        ));
+    }
+    if !public_accountability_observed || !decision.accountability_recorded {
+        return Err(CampaignError::State(
+            "Phase-15 Registry civic docket must preserve explicit Phase-14 public accountability",
+        ));
+    }
+    let allocation_artifact = matches!(
+        public_artifact,
+        ActTwoPublicResourceArtifactId::ServiceReliefReviewAllocation
+            | ActTwoPublicResourceArtifactId::RerouteMitigationReviewAllocation
+            | ActTwoPublicResourceArtifactId::NonServiceStagingReviewAllocation
+    );
+    if allocation_artifact != public_allocation_completed {
+        return Err(CampaignError::State(
+            "Phase-14 allocation-completed flag does not match its authoritative public-resource artifact",
+        ));
+    }
+    if decision.review_admitted != public_allocation_completed {
+        return Err(CampaignError::State(
+            "only an actual Phase-14 allocation may admit one bounded downstream Registry review",
+        ));
+    }
+    if decision.adds_service_fulfillment
+        || decision.creates_labor_duty
+        || decision.creates_provider_entitlement
+        || decision.reactivates_service
+    {
+        return Err(CampaignError::State(
+            "Registry civic docket cannot create service fulfillment, labor duty, provider entitlement, or service reactivation",
+        ));
+    }
+    if matches!(
+        public_artifact,
+        ActTwoPublicResourceArtifactId::UnresolvedQueueObservation
+    ) && decision.review_admitted
+    {
+        return Err(CampaignError::State(
+            "unresolved or rerouted public queue history cannot become implicit fulfillment through Registry docket admission",
+        ));
+    }
+    if matches!(
+        public_artifact,
+        ActTwoPublicResourceArtifactId::NonServiceQueueObservation
+            | ActTwoPublicResourceArtifactId::DurableClosureQueueObservation
+    ) && decision.review_admitted
+    {
+        return Err(CampaignError::State(
+            "non-service or durable-closure queue history may be recorded only and cannot become a funded review admission",
+        ));
+    }
+    if matches!(
+        recorded_aftermath,
+        ActTwoAftermathServiceId::PausedWithRecovery
+            | ActTwoAftermathServiceId::ClosedWithRecovery
+            | ActTwoAftermathServiceId::DurableClosure
+    ) && decision.reactivates_service
+    {
+        return Err(CampaignError::State(
+            "paused or closed Relay-17 service cannot be reactivated by Registry civic docket",
+        ));
+    }
+    Ok(())
 }
 
 fn validate_act_two_downstream_resources(
@@ -1024,6 +1165,7 @@ pub enum CampaignObjectiveId {
     RelayCivicSettlementComplete,
     RelayLaborSettlementComplete,
     RelayPublicResourceComplete,
+    RelayCivicDocketComplete,
 }
 
 impl CampaignObjectiveId {
@@ -1056,6 +1198,7 @@ impl CampaignObjectiveId {
             Self::RelayCivicSettlementComplete => "act2.relay-civic-settlement-complete",
             Self::RelayLaborSettlementComplete => "act2.relay-labor-settlement-complete",
             Self::RelayPublicResourceComplete => "act2.relay-public-resource-complete",
+            Self::RelayCivicDocketComplete => "act2.relay-civic-docket-complete",
         }
     }
 }
@@ -1243,6 +1386,34 @@ pub enum CampaignEventKind {
         operation: ActTwoPublicResourceOperationId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoCivicDocketConsequenceCompleted {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        counterparty_response: ActTwoCounterpartyResponseId,
+        counterparty_artifact: ActTwoCounterpartyArtifactId,
+        downstream_operation: ActTwoDownstreamOperationId,
+        downstream_artifact: ActTwoDownstreamArtifactId,
+        civic_operation: ActTwoCivicConsequenceOperationId,
+        civic_artifact: ActTwoCivicConsequenceArtifactId,
+        labor_operation: ActTwoLaborSettlementOperationId,
+        labor_artifact: ActTwoLaborSettlementArtifactId,
+        labor_duty_completed: bool,
+        unresolved_load_observed: bool,
+        public_operation: ActTwoPublicResourceOperationId,
+        public_artifact: ActTwoPublicResourceArtifactId,
+        public_allocation_completed: bool,
+        public_accountability_observed: bool,
+        registry_actor: NamedActorId,
+        operation: ActTwoCivicDocketOperationId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1299,6 +1470,10 @@ pub struct CampaignState {
     act_two_public_resource_artifact: Option<ActTwoPublicResourceArtifactId>,
     act_two_public_resource_allocation_completed: bool,
     act_two_public_accountability_observed: bool,
+    act_two_civic_docket_operation: Option<ActTwoCivicDocketOperationId>,
+    act_two_civic_docket_artifact: Option<ActTwoCivicDocketArtifactId>,
+    act_two_civic_docket_review_admitted: bool,
+    act_two_civic_docket_accountability_recorded: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -1400,6 +1575,10 @@ impl CampaignState {
             act_two_public_resource_artifact: None,
             act_two_public_resource_allocation_completed: false,
             act_two_public_accountability_observed: false,
+            act_two_civic_docket_operation: None,
+            act_two_civic_docket_artifact: None,
+            act_two_civic_docket_review_admitted: false,
+            act_two_civic_docket_accountability_recorded: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -1639,6 +1818,22 @@ impl CampaignState {
         self.act_two_public_accountability_observed
     }
 
+    pub const fn act_two_civic_docket_operation(&self) -> Option<ActTwoCivicDocketOperationId> {
+        self.act_two_civic_docket_operation
+    }
+
+    pub const fn act_two_civic_docket_artifact(&self) -> Option<ActTwoCivicDocketArtifactId> {
+        self.act_two_civic_docket_artifact
+    }
+
+    pub const fn act_two_civic_docket_review_admitted(&self) -> bool {
+        self.act_two_civic_docket_review_admitted
+    }
+
+    pub const fn act_two_civic_docket_accountability_recorded(&self) -> bool {
+        self.act_two_civic_docket_accountability_recorded
+    }
+
     fn phase13_authority_input(&self) -> Result<ActTwoPhase13AuthorityInput, CampaignError> {
         Ok(ActTwoPhase13AuthorityInput {
             institutional_choice: self.act_two_institutional_choice.ok_or(
@@ -1720,6 +1915,22 @@ impl CampaignState {
         })
     }
 
+    fn phase14_authority_input(&self) -> Result<ActTwoPhase14AuthorityInput, CampaignError> {
+        Ok(ActTwoPhase14AuthorityInput {
+            phase13: self.phase13_authority_input()?,
+            public_operation: self.act_two_public_resource_operation.ok_or(
+                CampaignError::State(
+                    "Registry civic docket is unreachable before act2.relay-public-resource-complete",
+                ),
+            )?,
+            public_artifact: self.act_two_public_resource_artifact.ok_or(CampaignError::State(
+                "Registry civic docket requires the authoritative Phase-14 public-resource artifact",
+            ))?,
+            public_allocation_completed: self.act_two_public_resource_allocation_completed,
+            public_accountability_observed: self.act_two_public_accountability_observed,
+        })
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -1763,6 +1974,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_civic_docket_operation.is_some() {
+                return CampaignObjectiveId::RelayCivicDocketComplete;
             }
             if self.act_two_public_resource_operation.is_some() {
                 return CampaignObjectiveId::RelayPublicResourceComplete;
@@ -1866,7 +2080,10 @@ impl CampaignState {
             CampaignObjectiveId::RelayLaborSettlementComplete => {
                 " | next=talk npc.mara-keene at 24,14 then public allocate|record as available"
             }
-            CampaignObjectiveId::RelayPublicResourceComplete => "",
+            CampaignObjectiveId::RelayPublicResourceComplete => {
+                " | next=talk npc.mira-voss at 40,4 then docket admit|record as available"
+            }
+            CampaignObjectiveId::RelayCivicDocketComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -2006,8 +2223,22 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_fifteen = match (
+            self.act_two_civic_docket_operation,
+            self.act_two_civic_docket_artifact,
+        ) {
+            (Some(operation), Some(artifact)) => format!(
+                " civic-docket-case={} civic-docket-operation={} civic-docket-artifact={} civic-docket-review-admitted={} civic-docket-accountability-recorded={}",
+                ACT_TWO_CIVIC_DOCKET_CASE_ID,
+                operation.key(),
+                artifact.key(),
+                self.act_two_civic_docket_review_admitted,
+                self.act_two_civic_docket_accountability_recorded,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -2033,6 +2264,7 @@ impl CampaignState {
             phase_twelve,
             phase_thirteen,
             phase_fourteen,
+            phase_fifteen,
             next,
         )
     }
@@ -2081,6 +2313,64 @@ impl CampaignState {
             self.act_two_service_continuity?.key(),
             self.act_two_provider_exit_exercised,
             self.act_two_appeal_scope,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn civic_docket_summary(&self) -> String {
+        let Some(public_artifact) = self.act_two_public_resource_artifact else {
+            return format!(
+                "REGISTRY CIVIC DOCKET LOCKED: {} requires act2.relay-public-resource-complete",
+                ACT_TWO_CIVIC_DOCKET_CASE_ID
+            );
+        };
+        let mira = actor_definition(NamedActorId::MiraVoss);
+        let options = ActTwoCivicDocketOperationId::ALL
+            .iter()
+            .filter_map(|operation| {
+                act_two_civic_docket_decision(public_artifact, *operation).map(|decision| {
+                    format!(
+                        "{} -> {} // {}",
+                        operation.key(),
+                        decision.local_artifact.key(),
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 REGISTRY CIVIC DOCKET {} @ {} {},{}: {} // exact-phase14-input={} + {} + public-allocation-completed={} + public-accountability-observed={} // review-bench-capacity={} emergency-authority-ticks={} // available: {} // docket admit|record",
+            ACT_TWO_CIVIC_DOCKET_CASE_ID,
+            mira.name,
+            mira.location.coord().x,
+            mira.location.coord().y,
+            ACT_TWO_CIVIC_DOCKET_CASE,
+            self.act_two_public_resource_operation
+                .map(ActTwoPublicResourceOperationId::key)
+                .unwrap_or("none"),
+            public_artifact.key(),
+            self.act_two_public_resource_allocation_completed,
+            self.act_two_public_accountability_observed,
+            self.faction(FactionId::ReviewBench).capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn civic_docket_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "REGISTRY CIVIC DOCKET RESULT: case={} operation={} phase14-operation={} phase14-artifact={} local-artifact={} review-bench-capacity-remaining={} civic-review-admitted={} civic-accountability-recorded={} public-allocation-completed={} public-accountability-observed={} emergency-authority-ticks={}",
+            ACT_TWO_CIVIC_DOCKET_CASE_ID,
+            self.act_two_civic_docket_operation?.key(),
+            self.act_two_public_resource_operation?.key(),
+            self.act_two_public_resource_artifact?.key(),
+            self.act_two_civic_docket_artifact?.key(),
+            self.faction(FactionId::ReviewBench).capacity,
+            self.act_two_civic_docket_review_admitted,
+            self.act_two_civic_docket_accountability_recorded,
+            self.act_two_public_resource_allocation_completed,
+            self.act_two_public_accountability_observed,
             self.act_two_emergency_authority_ticks,
         ))
     }
@@ -3186,6 +3476,50 @@ impl CampaignState {
             actor: actor.to_string(),
             actor_coord: coord,
             kind: CampaignEventKind::ActTwoInstitutionalDecisionCommitted { choice, receipt },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn complete_act_two_civic_docket_consequence(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        operation: ActTwoCivicDocketOperationId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let input = self.phase14_authority_input()?;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoCivicDocketConsequenceCompleted {
+                institutional_choice: input.phase13.institutional_choice,
+                handoff_disposition: input.phase13.handoff_disposition,
+                handoff_mechanism: input.phase13.handoff_mechanism,
+                historical_service_state: input.phase13.historical_service_state,
+                hearing_remedy: input.phase13.hearing_remedy,
+                aftermath_service_state: input.phase13.aftermath_service_state,
+                recovery_state: input.phase13.recovery_state,
+                implementation_operation: input.phase13.implementation_operation,
+                implementation_artifact: input.phase13.implementation_artifact,
+                counterparty_response: input.phase13.counterparty_response,
+                counterparty_artifact: input.phase13.counterparty_artifact,
+                downstream_operation: input.phase13.downstream_operation,
+                downstream_artifact: input.phase13.downstream_artifact,
+                civic_operation: input.phase13.civic_operation,
+                civic_artifact: input.phase13.civic_artifact,
+                labor_operation: input.phase13.labor_operation,
+                labor_artifact: input.phase13.labor_artifact,
+                labor_duty_completed: input.phase13.labor_duty_completed,
+                unresolved_load_observed: input.phase13.unresolved_load_observed,
+                public_operation: input.public_operation,
+                public_artifact: input.public_artifact,
+                public_allocation_completed: input.public_allocation_completed,
+                public_accountability_observed: input.public_accountability_observed,
+                registry_actor: NamedActorId::MiraVoss,
+                operation,
+                receipt: input.phase13.receipt,
+            },
         };
         self.apply_event_with_learning(&event, learning_events)
     }
@@ -5652,6 +5986,117 @@ impl CampaignState {
                 next.act_two_public_resource_artifact = Some(decision.local_artifact);
                 next.act_two_public_resource_allocation_completed = decision.allocation_completed;
                 next.act_two_public_accountability_observed = decision.accountability_observed;
+            }
+            CampaignEventKind::ActTwoCivicDocketConsequenceCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                downstream_operation,
+                downstream_artifact,
+                civic_operation,
+                civic_artifact,
+                labor_operation,
+                labor_artifact,
+                labor_duty_completed,
+                unresolved_load_observed,
+                public_operation,
+                public_artifact,
+                public_allocation_completed,
+                public_accountability_observed,
+                registry_actor,
+                operation,
+                receipt,
+            } => {
+                if next.current_objective() != CampaignObjectiveId::RelayPublicResourceComplete
+                    || next.events.len() != 26
+                    || next.last_event_sequence != 26
+                {
+                    return Err(CampaignError::State(
+                        "Registry civic-docket consequence is unreachable before exactly the 26-event act2.relay-public-resource-complete boundary and may complete only once",
+                    ));
+                }
+                if next.act_two_civic_docket_operation.is_some()
+                    || next.act_two_civic_docket_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "Registry civic-docket consequence already has one final operation",
+                    ));
+                }
+                if registry_actor != NamedActorId::MiraVoss {
+                    return Err(CampaignError::State(
+                        "Registry civic-docket consequence requires Mira Voss as the existing Registry review clerk",
+                    ));
+                }
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "Registry civic-docket replay requires canonical learning authority",
+                ))?;
+                let input = ActTwoPhase14AuthorityInput {
+                    phase13: ActTwoPhase13AuthorityInput {
+                        institutional_choice,
+                        handoff_disposition,
+                        handoff_mechanism,
+                        historical_service_state,
+                        hearing_remedy,
+                        aftermath_service_state,
+                        recovery_state,
+                        implementation_operation,
+                        implementation_artifact,
+                        counterparty_response,
+                        counterparty_artifact,
+                        downstream_operation,
+                        downstream_artifact,
+                        civic_operation,
+                        civic_artifact,
+                        labor_operation,
+                        labor_artifact,
+                        labor_duty_completed,
+                        unresolved_load_observed,
+                        receipt,
+                    },
+                    public_operation,
+                    public_artifact,
+                    public_allocation_completed,
+                    public_accountability_observed,
+                };
+                validate_act_two_phase14_authority(&next, input, learning_events)?;
+                let mira = actor_definition(NamedActorId::MiraVoss);
+                ensure_content_location(event.actor_coord, mira.location, mira.name)?;
+                let decision = act_two_civic_docket_decision(public_artifact, operation).ok_or(
+                    CampaignError::State(
+                        "selected Registry civic-docket operation is unavailable for the authoritative Phase-14 local public-resource artifact",
+                    ),
+                )?;
+                validate_act_two_civic_docket_resources(
+                    institutional_choice,
+                    aftermath_service_state,
+                    public_artifact,
+                    public_allocation_completed,
+                    public_accountability_observed,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                )?;
+                let review = next
+                    .factions
+                    .get_mut(&FactionId::ReviewBench)
+                    .expect("stable Review Bench civic-docket faction");
+                review.trust_basis_points = apply_signed_u16(
+                    review.trust_basis_points,
+                    decision.review_bench_trust_delta,
+                    10_000,
+                );
+                next.act_two_civic_docket_operation = Some(operation);
+                next.act_two_civic_docket_artifact = Some(decision.local_artifact);
+                next.act_two_civic_docket_review_admitted = decision.review_admitted;
+                next.act_two_civic_docket_accountability_recorded =
+                    decision.accountability_recorded;
             }
         }
         next.last_event_sequence = event.event_sequence;

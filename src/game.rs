@@ -3,9 +3,9 @@ use crate::campaign::{
     SIGNATURE_CONSENT_ARGUMENT,
 };
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_civic_consequence_decision, act_two_counterparty_decision,
-    act_two_downstream_decision, act_two_handoff_decision, act_two_hearing_decision,
-    act_two_implementation_decision, act_two_institutional_choice,
+    act_two_actor_definition, act_two_civic_consequence_decision, act_two_civic_docket_decision,
+    act_two_counterparty_decision, act_two_downstream_decision, act_two_handoff_decision,
+    act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
     act_two_labor_settlement_decision, act_two_public_resource_decision, act_two_review_choice,
     actor_definition, branch_definition, contract_definition, dialogue_choice,
     phase_three_resolution, phase_three_scope_choice, post_act_one_actor_definition,
@@ -807,6 +807,53 @@ impl Game {
                     Err(error) => self.status = format!("BREAKWATER PUBLIC RESOURCE FAIL: {error}"),
                 }
             }
+            Command::CampaignActTwoCivicDocket(operation) => {
+                let public_artifact = self.campaign.act_two_public_resource_artifact();
+                let capacity_before = self
+                    .campaign
+                    .faction(crate::campaign::FactionId::ReviewBench)
+                    .capacity;
+                match self.campaign.complete_act_two_civic_docket_consequence(
+                    &self.player.id,
+                    self.player.pos,
+                    operation,
+                    &self.learning_events,
+                ) {
+                    Ok(()) => {
+                        let public_artifact = public_artifact
+                            .expect("successful Registry civic docket preserves Phase-14 artifact");
+                        let decision = act_two_civic_docket_decision(public_artifact, operation)
+                            .expect("successful Registry civic docket uses an available operation");
+                        self.status = format!(
+                            "REGISTRY CIVIC DOCKET COMPLETE: case.relay-17-registry-civic-docket operation={} registry-actor=npc.mira-voss phase14-operation={} phase14-artifact={} local-artifact={} review-bench-capacity-remaining={} civic-review-admitted={} civic-accountability-recorded={} public-allocation-completed={} public-accountability-observed={} emergency-authority-ticks={} // {}",
+                            operation.key(),
+                            self.campaign
+                                .act_two_public_resource_operation()
+                                .expect("Phase-15 preserves Phase-14 operation")
+                                .key(),
+                            public_artifact.key(),
+                            decision.local_artifact.key(),
+                            self.campaign
+                                .faction(crate::campaign::FactionId::ReviewBench)
+                                .capacity,
+                            self.campaign.act_two_civic_docket_review_admitted(),
+                            self.campaign.act_two_civic_docket_accountability_recorded(),
+                            self.campaign.act_two_public_resource_allocation_completed(),
+                            self.campaign.act_two_public_accountability_observed(),
+                            self.campaign.act_two_emergency_authority_ticks(),
+                            decision.consequence,
+                        );
+                        debug_assert_eq!(
+                            self.campaign
+                                .faction(crate::campaign::FactionId::ReviewBench)
+                                .capacity,
+                            capacity_before,
+                            "Phase-15 must not double-spend the Phase-14 Review Bench allocation",
+                        );
+                    }
+                    Err(error) => self.status = format!("REGISTRY CIVIC DOCKET FAIL: {error}"),
+                }
+            }
             Command::VoluntaryContractInspect(contract) => {
                 self.inspect_voluntary_contract(contract)
             }
@@ -957,6 +1004,13 @@ impl Game {
 
         match actor {
             NamedActorId::MiraVoss => {
+                if self.campaign.act_two_public_resource_artifact().is_some() {
+                    self.status = self
+                        .campaign
+                        .civic_docket_result_summary()
+                        .unwrap_or_else(|| self.campaign.civic_docket_summary());
+                    return;
+                }
                 if self.campaign.act_two_hearing_remedy().is_some() {
                     self.status = self
                         .campaign

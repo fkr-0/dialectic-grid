@@ -3,11 +3,11 @@ use crate::campaign::{
 };
 use crate::campaign_content::{
     ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoCivicConsequenceOperationId,
-    ActTwoCounterpartyResponseId, ActTwoDownstreamOperationId, ActTwoHandoffDispositionId,
-    ActTwoHearingRemedyId, ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId,
-    ActTwoLaborSettlementOperationId, ActTwoPublicResourceOperationId, ActTwoReviewChoiceId,
-    DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId,
-    PostActOneActorId,
+    ActTwoCivicDocketOperationId, ActTwoCounterpartyResponseId, ActTwoDownstreamOperationId,
+    ActTwoHandoffDispositionId, ActTwoHearingRemedyId, ActTwoImplementationOperationId,
+    ActTwoInstitutionalChoiceId, ActTwoLaborSettlementOperationId, ActTwoPublicResourceOperationId,
+    ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId,
+    PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -67,6 +67,7 @@ pub enum Command {
     CampaignActTwoCivicConsequence(ActTwoCivicConsequenceOperationId),
     CampaignActTwoLaborSettlement(ActTwoLaborSettlementOperationId),
     CampaignActTwoPublicResource(ActTwoPublicResourceOperationId),
+    CampaignActTwoCivicDocket(ActTwoCivicDocketOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -349,6 +350,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoPublicResourceOperationId::from_key(key)
                 .map(Command::CampaignActTwoPublicResource)
                 .ok_or_else(|| format!("unknown Breakwater public-resource operation '{key}'"))
+        }
+        "docket" | "civic-docket" | "registry-docket" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: docket <admit|record>".to_string())?;
+            ActTwoCivicDocketOperationId::from_key(key)
+                .map(Command::CampaignActTwoCivicDocket)
+                .ok_or_else(|| format!("unknown Registry civic-docket operation '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {

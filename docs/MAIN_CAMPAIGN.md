@@ -1,6 +1,6 @@
 # Main campaign architecture
 
-Status: Act-II Phase 14 Breakwater public-resource accountability implemented. Phases 1–13 remain stable compatibility boundaries; Phase 14 consumes the exact Phase-13 Tidegate labor operation/artifact and duty/load state at the existing Breakwater Forum / Mara Keene review seam without rewriting earlier campaign, learning/mastery, faction, reward, federation, snapshot, capability, or cryptographic authority.
+Status: Act-II Phase 15 Registry civic-docket accountability implemented. Phases 1–14 remain stable compatibility boundaries; Phase 15 consumes the exact Phase-14 Breakwater public-resource operation/artifact plus allocation/accountability state at the existing Registry Annex / Mira Voss review seam without reopening the Phase-6 institutional choice or rewriting earlier campaign, learning/mastery, faction, reward, federation, snapshot, capability, or cryptographic authority.
 
 ## Premise
 
@@ -74,6 +74,10 @@ CampaignState
 │   ├── allocate-or-record operation + bounded local public artifact
 │   ├── Review Bench trust/capacity consequence
 │   └── allocation-completed + public-accountability observation
+├── optional Registry civic-docket consequence (Phase 15)
+│   ├── admit-existing-allocation or record-accountability operation
+│   ├── bounded local docket artifact + Review Bench trust consequence
+│   └── review-admitted + accountability-recorded flags; no second capacity spend
 ├── last_event_sequence
 └── bounded CampaignEvent log (max 64)
     ├── ContractInspected
@@ -101,10 +105,11 @@ CampaignState
     ├── ActTwoDownstreamObligationCompleted
     ├── ActTwoCivicSettlementCompleted
     ├── ActTwoLaborSettlementCompleted
-    └── ActTwoPublicResourceConsequenceCompleted
+    ├── ActTwoPublicResourceConsequenceCompleted
+    └── ActTwoCivicDocketConsequenceCompleted
 ```
 
-Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–14 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
+Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–15 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
 
 Campaign events are **not yet a DGF1 federation tag**. Phase 1 deliberately avoids changing the already-qualified world/learning/governance/interaction tags or schema-2 snapshot authority. A later persistence/federation phase must first determine whether campaign progress can be canonically derived from existing semantic events or justifies a compact new domain. Until then, the campaign event log is local replay authority only.
 
@@ -622,7 +627,31 @@ Every Phase-14 path requires emergency authority to remain exactly zero. Recipro
 
 A successful public-resource consequence appends exactly one event for a **26-event** state with objective `act2.relay-public-resource-complete`. The Phase-10/11/12/13 dimensions remain unchanged. Phase 14 changes only the typed Breakwater operation/artifact, Review Bench trust and (for allocation) capacity, the allocation-completed flag, and the public-accountability observation. No campaign DGF1 kind, federation transport field, snapshot semantic, mastery scalar, or crypto/security implementation is added.
 
-## Campaign commands through Phase 14
+## Phase 15: Registry civic-docket accountability
+
+Phase 15 begins only from the exact **26-event** `act2.relay-public-resource-complete` state. It does not ask Mara to allocate/record again, Tamsin to revisit labor, Nia to revise interoperability, or Mira to reopen the Phase-6 institutional design. **Mira Voss at the existing Registry Annex** receives the exact Phase-14 public-resource operation, local public artifact, allocation-completed flag, and public-accountability observation as already-settled civic authority.
+
+The single new transition is `ActTwoCivicDocketConsequenceCompleted`. It carries the exact retained Phase-6/7/8/9/10/11/12/13/14 tuple and artifacts, the Phase-13 duty/load flags, the Phase-14 allocation/accountability flags, Mira's existing typed identity, the new docket operation, and the canonical Phase-5 receipt. `replay_with_learning` revalidates the complete retained tuple and learning authority before any Phase-15 mutation.
+
+Phase 15 deliberately introduces **no new fungible capacity** and performs **no second Review Bench capacity spend**. Phase 14 already paid the one Review Bench point when an allocation was created. `docket admit` executes exactly that reserved public-review allocation as one bounded Registry docket admission. `docket record` is available only to queue/observation artifacts and keeps them as accountability evidence without funded review admission.
+
+| Exact Phase-14 local public artifact | Phase-15 operation | Registry consequence |
+|---|---|---|
+| `artifact.breakwater-service-relief-review-allocation` | `docket admit` | admit the already-funded service-relief review to one bounded docket; no new service request or capacity spend |
+| `artifact.breakwater-service-queue-observation` | `docket record` | record service demand as accountability evidence only; no funded review or entitlement |
+| `artifact.breakwater-reroute-mitigation-review-allocation` | `docket admit` | admit the already-funded mitigation review while preserving reroute/refusal as non-fulfillment |
+| `artifact.breakwater-unresolved-queue-observation` | `docket record` | record unresolved public-load pressure without fulfillment credit |
+| `artifact.breakwater-nonservice-staging-review-allocation` | `docket admit` | admit the already-funded staging review while recovery/portability/export remain non-service |
+| `artifact.breakwater-nonservice-queue-observation` | `docket record` | record non-service staging burden only; no service, labor, or provider re-entry |
+| `artifact.breakwater-durable-closure-queue-observation` | `docket record` | record residual accountability while durable closure remains inactive and record-only |
+
+Every Phase-15 path requires emergency authority to remain exactly zero and preserves reciprocal-provider identity, voluntary exit, fresh terms, reroute/refusal non-fulfillment, recovery/re-entry/portability/export non-service status, and durable closure exactly. Allocation artifacts have exactly one downstream interpretation (`docket admit`); queue artifacts have exactly one downstream interpretation (`docket record`). There is no operation that silently upgrades a queue observation into funded review, service, labor, provider entitlement, or emergency authority.
+
+Application is atomic on a cloned next state and requires the exact 26-event Phase-14 boundary, exact retained Phase-6–14 tuple/artifacts/flags, canonical learning receipt, Mira Voss, Registry Annex, bounded actor size, exact sequence, and the operation available for the exact Phase-14 public artifact. Wrong site/actor, skipped Phase 14, tuple/artifact/flag substitution, stale or missing learning authority, unavailable operation, duplicate/out-of-order event, emergency resurrection, reciprocal emergency entitlement, hidden fulfillment/labor/provider reactivation, or queue-to-service conversion all reject before mutation.
+
+A successful civic-docket consequence appends exactly one event for a **27-event** state with objective `act2.relay-civic-docket-complete`. It changes the typed Registry docket operation/artifact, Review Bench trust, and the docket review/accountability flags. Phase-14 Review Bench capacity is unchanged, so the already-paid allocation cannot be double-spent. Campaign DGF1, federation transport, snapshot semantics, RSA/ElGamal/institutional mastery, governance, semantic entities, terminal/TTY foundations, and crypto/security implementation remain unchanged.
+
+## Campaign commands through Phase 15
 
 ```text
 story
@@ -649,6 +678,7 @@ harbor coordinate|reroute
 interop route|record
 labor staff|record
 public allocate|record
+docket admit|record
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -661,14 +691,14 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–14 append exactly one typed event each through `ActTwoPublicResourceConsequenceCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–14 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13 tuples, substituted historical artifacts or labor flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service-reactivation interpretations, and duplicate Phase-9/10/11/12/13/14 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phases 6–15 append exactly one typed event each through `ActTwoCivicDocketConsequenceCompleted`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5–15 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing/implementation/counterparty/Harbor/civic-settlement/labor-settlement/public-resource/civic-docket projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped prerequisites, fabricated or mismatched receipts, mismatched Phase-6/7/8/9/10/11/12/13/14 tuples, substituted historical artifacts, labor flags, or public allocation/accountability flags, unavailable operations/resources, emergency-authority resurrection, hidden fulfillment/service-reactivation interpretations, and duplicate Phase-9/10/11/12/13/14/15 events all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 14
+## Remaining architecture/content gaps after Phase 15
 
-Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability consequence chain. Every Phase-13 local labor artifact reaches Mara through an explicit allocate/record availability rule. Review Bench capacity can fund one bounded public allocation only when an earlier duty actually completed; every load observation has a zero-cost accountability record, and durable closure remains record-only. A meaningful next segment should consume the public allocation/queue result at a different civic seam rather than retry Relay-17, Freehouse, Harbor, Nia, Tamsin, or Mara's Phase-14 choice.
+Relay-17 now has an institutional-design → handoff → public-accountability → ordinary implementation → independent-counterparty-reliance → Harbor downstream-obligation → Tidegate civic-settlement → Tidegate shift-loading → Breakwater public-resource/accountability → Registry civic-docket consequence chain. Every Phase-14 local public artifact has exactly one explicit downstream docket interpretation: paid allocations admit one bounded review without another capacity spend; queue observations remain accountability records. Durable closure remains record-only. A meaningful next segment should consume the settled Registry docket result rather than reopening Mira's Phase-6 design or any Phase-9–14 choice.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 14 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 15 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.

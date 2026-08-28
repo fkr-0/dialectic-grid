@@ -60,6 +60,229 @@ impl ActTwoHandoffDispositionId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicDocketOperationId {
+    AdmitAllocatedReview,
+    RecordAccountabilityDocket,
+}
+
+impl ActTwoCivicDocketOperationId {
+    pub const ALL: [Self; 2] = [Self::AdmitAllocatedReview, Self::RecordAccountabilityDocket];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::AdmitAllocatedReview => "operation.registry-admit-allocated-review",
+            Self::RecordAccountabilityDocket => "operation.registry-record-accountability-docket",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "admit" | "review" | "admit-review" | "operation.registry-admit-allocated-review" => {
+                Some(Self::AdmitAllocatedReview)
+            }
+            "record"
+            | "accountability"
+            | "docket"
+            | "record-docket"
+            | "operation.registry-record-accountability-docket" => {
+                Some(Self::RecordAccountabilityDocket)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoCivicDocketArtifactId {
+    ServiceReviewDocketAdmission,
+    ServiceQueueAccountabilityDocket,
+    RerouteMitigationReviewDocketAdmission,
+    UnresolvedAccountabilityDocket,
+    NonServiceStagingReviewDocketAdmission,
+    NonServiceAccountabilityDocket,
+    DurableClosureAccountabilityDocket,
+}
+
+impl ActTwoCivicDocketArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReviewDocketAdmission => {
+                "artifact.registry-service-review-docket-admission"
+            }
+            Self::ServiceQueueAccountabilityDocket => {
+                "artifact.registry-service-queue-accountability-docket"
+            }
+            Self::RerouteMitigationReviewDocketAdmission => {
+                "artifact.registry-reroute-mitigation-review-docket-admission"
+            }
+            Self::UnresolvedAccountabilityDocket => {
+                "artifact.registry-unresolved-accountability-docket"
+            }
+            Self::NonServiceStagingReviewDocketAdmission => {
+                "artifact.registry-nonservice-staging-review-docket-admission"
+            }
+            Self::NonServiceAccountabilityDocket => {
+                "artifact.registry-nonservice-accountability-docket"
+            }
+            Self::DurableClosureAccountabilityDocket => {
+                "artifact.registry-durable-closure-accountability-docket"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoCivicDocketDecisionDef {
+    pub operation: ActTwoCivicDocketOperationId,
+    pub source_public_artifact: ActTwoPublicResourceArtifactId,
+    pub local_artifact: ActTwoCivicDocketArtifactId,
+    pub review_admitted: bool,
+    pub accountability_recorded: bool,
+    pub review_bench_trust_delta: i16,
+    pub adds_service_fulfillment: bool,
+    pub creates_labor_duty: bool,
+    pub creates_provider_entitlement: bool,
+    pub reactivates_service: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_CIVIC_DOCKET_CASE_ID: &str = "case.relay-17-registry-civic-docket";
+pub const ACT_TWO_CIVIC_DOCKET_CASE: &str = "Mira Voss receives Mara Keene's exact Breakwater public-resource operation, local artifact, allocation-completed flag, and public-accountability observation as already-settled civic evidence. A paid Breakwater allocation may be admitted to exactly one bounded Registry review docket without spending another Review Bench capacity point. A queue observation may only be recorded as accountability evidence. Neither path can create service, labor, provider entitlement, emergency authority, or a new decision about the earlier institutional design.";
+
+const DOCKET_SERVICE_ADMISSION: ActTwoCivicDocketDecisionDef = ActTwoCivicDocketDecisionDef {
+    operation: ActTwoCivicDocketOperationId::AdmitAllocatedReview,
+    source_public_artifact: ActTwoPublicResourceArtifactId::ServiceReliefReviewAllocation,
+    local_artifact: ActTwoCivicDocketArtifactId::ServiceReviewDocketAdmission,
+    review_admitted: true,
+    accountability_recorded: true,
+    review_bench_trust_delta: 75,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    consequence: "Mira admits the already-funded Breakwater service-relief review slot to one bounded Registry docket. Admission executes that existing allocation; it neither spends another Review Bench point nor creates another service request.",
+};
+
+const DOCKET_SERVICE_QUEUE: ActTwoCivicDocketDecisionDef = ActTwoCivicDocketDecisionDef {
+    operation: ActTwoCivicDocketOperationId::RecordAccountabilityDocket,
+    source_public_artifact: ActTwoPublicResourceArtifactId::ServiceQueueObservation,
+    local_artifact: ActTwoCivicDocketArtifactId::ServiceQueueAccountabilityDocket,
+    review_admitted: false,
+    accountability_recorded: true,
+    review_bench_trust_delta: 25,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    consequence: "Mira enters the Breakwater service-load observation on the public accountability docket without admitting a funded review or creating service entitlement.",
+};
+
+const DOCKET_REROUTE_ADMISSION: ActTwoCivicDocketDecisionDef = ActTwoCivicDocketDecisionDef {
+    operation: ActTwoCivicDocketOperationId::AdmitAllocatedReview,
+    source_public_artifact: ActTwoPublicResourceArtifactId::RerouteMitigationReviewAllocation,
+    local_artifact: ActTwoCivicDocketArtifactId::RerouteMitigationReviewDocketAdmission,
+    review_admitted: true,
+    accountability_recorded: true,
+    review_bench_trust_delta: 50,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    consequence: "Mira admits the already-funded mitigation review to one Registry docket while preserving the underlying refusal or reroute as non-fulfillment.",
+};
+
+const DOCKET_UNRESOLVED_QUEUE: ActTwoCivicDocketDecisionDef = ActTwoCivicDocketDecisionDef {
+    operation: ActTwoCivicDocketOperationId::RecordAccountabilityDocket,
+    source_public_artifact: ActTwoPublicResourceArtifactId::UnresolvedQueueObservation,
+    local_artifact: ActTwoCivicDocketArtifactId::UnresolvedAccountabilityDocket,
+    review_admitted: false,
+    accountability_recorded: true,
+    review_bench_trust_delta: 25,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    consequence: "Mira records unresolved public-load pressure as accountability evidence only. The prior refusal or reroute stays unresolved and receives no fulfillment credit.",
+};
+
+const DOCKET_NONSERVICE_ADMISSION: ActTwoCivicDocketDecisionDef = ActTwoCivicDocketDecisionDef {
+    operation: ActTwoCivicDocketOperationId::AdmitAllocatedReview,
+    source_public_artifact: ActTwoPublicResourceArtifactId::NonServiceStagingReviewAllocation,
+    local_artifact: ActTwoCivicDocketArtifactId::NonServiceStagingReviewDocketAdmission,
+    review_admitted: true,
+    accountability_recorded: true,
+    review_bench_trust_delta: 50,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    consequence: "Mira admits the already-funded staging review to one bounded docket. Recovery, portability, export, and record transfer remain non-service work and cannot reopen a provider lane.",
+};
+
+const DOCKET_NONSERVICE_QUEUE: ActTwoCivicDocketDecisionDef = ActTwoCivicDocketDecisionDef {
+    operation: ActTwoCivicDocketOperationId::RecordAccountabilityDocket,
+    source_public_artifact: ActTwoPublicResourceArtifactId::NonServiceQueueObservation,
+    local_artifact: ActTwoCivicDocketArtifactId::NonServiceAccountabilityDocket,
+    review_admitted: false,
+    accountability_recorded: true,
+    review_bench_trust_delta: 25,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    consequence: "Mira records the non-service staging burden on the accountability docket without converting it into funded service, labor, or provider re-entry.",
+};
+
+const DOCKET_CLOSURE_QUEUE: ActTwoCivicDocketDecisionDef = ActTwoCivicDocketDecisionDef {
+    operation: ActTwoCivicDocketOperationId::RecordAccountabilityDocket,
+    source_public_artifact: ActTwoPublicResourceArtifactId::DurableClosureQueueObservation,
+    local_artifact: ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket,
+    review_admitted: false,
+    accountability_recorded: true,
+    review_bench_trust_delta: 50,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    consequence: "Mira records durable closure's residual public accountability on the Registry docket. Closure remains inactive and the docket is not re-entry, service, labor, or emergency authority.",
+};
+
+pub fn act_two_civic_docket_decision(
+    public_artifact: ActTwoPublicResourceArtifactId,
+    operation: ActTwoCivicDocketOperationId,
+) -> Option<&'static ActTwoCivicDocketDecisionDef> {
+    use ActTwoCivicDocketOperationId::{AdmitAllocatedReview, RecordAccountabilityDocket};
+    use ActTwoPublicResourceArtifactId::*;
+
+    match (public_artifact, operation) {
+        (ServiceReliefReviewAllocation, AdmitAllocatedReview) => Some(&DOCKET_SERVICE_ADMISSION),
+        (ServiceQueueObservation, RecordAccountabilityDocket) => Some(&DOCKET_SERVICE_QUEUE),
+        (RerouteMitigationReviewAllocation, AdmitAllocatedReview) => {
+            Some(&DOCKET_REROUTE_ADMISSION)
+        }
+        (UnresolvedQueueObservation, RecordAccountabilityDocket) => Some(&DOCKET_UNRESOLVED_QUEUE),
+        (NonServiceStagingReviewAllocation, AdmitAllocatedReview) => {
+            Some(&DOCKET_NONSERVICE_ADMISSION)
+        }
+        (NonServiceQueueObservation, RecordAccountabilityDocket) => Some(&DOCKET_NONSERVICE_QUEUE),
+        (DurableClosureQueueObservation, RecordAccountabilityDocket) => Some(&DOCKET_CLOSURE_QUEUE),
+        (
+            ServiceReliefReviewAllocation
+            | RerouteMitigationReviewAllocation
+            | NonServiceStagingReviewAllocation,
+            RecordAccountabilityDocket,
+        )
+        | (
+            ServiceQueueObservation
+            | UnresolvedQueueObservation
+            | NonServiceQueueObservation
+            | DurableClosureQueueObservation,
+            AdmitAllocatedReview,
+        ) => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoHearingRemedyId {
     ReviewedContinuity,
     RecoveryAndClose,
