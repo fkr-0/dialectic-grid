@@ -2,19 +2,21 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_handoff_decision, act_two_institutional_choice,
-    act_two_review_choice, actor_definition, branch_definition, contract_definition,
-    dialogue_choice, phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    ActTwoAlignmentId, ActTwoHandoffDispositionId, ActTwoHandoffMechanismId,
-    ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, ActTwoServiceContinuityId, ArcUnlock,
-    DialogueChoiceId, DialogueNodeId, LocationRef, NamedActorId, PhaseThreeBargainChoiceId,
-    PhaseThreeCapacityCost, PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId,
-    RewardDef, ACT_ONE_SITES, ACT_TWO_ACTORS, ACT_TWO_CREDENTIAL_HANDOFF_CASE,
-    ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID, ACT_TWO_INSTITUTIONAL_CHOICES,
-    ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
-    PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
-    REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
+    act_two_actor_definition, act_two_handoff_decision, act_two_hearing_decision,
+    act_two_institutional_choice, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
+    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
+    ActTwoActorId, ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoHandoffDispositionId,
+    ActTwoHandoffMechanismId, ActTwoHearingDecisionDef, ActTwoHearingRemedyId,
+    ActTwoInstitutionalChoiceId, ActTwoRecoveryStateId, ActTwoReviewChoiceId,
+    ActTwoServiceContinuityId, ArcUnlock, DialogueChoiceId, DialogueNodeId, LocationRef,
+    NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeCapacityCost, PhaseThreeResolutionId,
+    PhaseThreeScopeChoiceId, PostActOneActorId, RewardDef, ACT_ONE_SITES,
+    ACT_TWO_ACCOUNTABILITY_HEARING, ACT_TWO_ACCOUNTABILITY_HEARING_ID, ACT_TWO_ACTORS,
+    ACT_TWO_CREDENTIAL_HANDOFF_CASE, ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
+    ACT_TWO_INSTITUTIONAL_CHOICES, ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_REVIEW_CHOICES,
+    BREAKWATER_FORUM, NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE,
+    POST_ACT_ONE_ACTORS, REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
 use crate::knowledge::{LearningEvent, QuestId, PASSING_SCORE};
 use crate::mastery::{MasteryGraph, MasteryNodeId, MasteryState, INSTITUTIONAL_REASONED_AUTHORITY};
@@ -92,6 +94,56 @@ fn validate_act_two_knowledge_receipt(
         return Err(CampaignError::LearningReceipt(
             "institutional receipt mastery capability is not proven at its learning cursor",
         ));
+    }
+    Ok(())
+}
+
+fn validate_act_two_hearing_resources(
+    recorded_choice: ActTwoInstitutionalChoiceId,
+    recorded_service: ActTwoServiceContinuityId,
+    decision: &ActTwoHearingDecisionDef,
+    appeal_scope: u8,
+    emergency_authority_ticks: u8,
+    institutional: FactionId,
+    institutional_capacity: u8,
+) -> Result<(), CampaignError> {
+    if appeal_scope < decision.appeal_scope_cost {
+        return Err(CampaignError::State(
+            "accountability remedy requires unavailable remaining appeal scope",
+        ));
+    }
+    if emergency_authority_ticks < decision.emergency_authority_cost {
+        return Err(CampaignError::State(
+            "accountability remedy requires unavailable bounded emergency authority",
+        ));
+    }
+    if recorded_service == ActTwoServiceContinuityId::ProvisionalBridge
+        && emergency_authority_ticks != 0
+    {
+        return Err(CampaignError::State(
+            "the Phase-7 provisional bridge already spent its emergency tick and accountability cannot resurrect it",
+        ));
+    }
+    if recorded_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+        && (emergency_authority_ticks != 0
+            || decision.emergency_authority_cost != 0
+            || decision.retire_unused_emergency_authority)
+    {
+        return Err(CampaignError::State(
+            "reciprocal-exit accountability has no emergency-authority entitlement to spend, retire, or recreate",
+        ));
+    }
+    if decision.retire_unused_emergency_authority && emergency_authority_ticks == 0 {
+        return Err(CampaignError::State(
+            "accountability cannot retire emergency authority that is no longer available",
+        ));
+    }
+    if institutional_capacity < decision.institutional_capacity_cost {
+        return Err(CampaignError::CapacityCost {
+            faction: institutional,
+            needed: decision.institutional_capacity_cost,
+            available: institutional_capacity,
+        });
     }
     Ok(())
 }
@@ -457,6 +509,7 @@ pub enum CampaignObjectiveId {
     LaterActTwoBranchReady,
     InstitutionalBranchComplete,
     CredentialHandoffComplete,
+    RelayAccountabilityComplete,
 }
 
 impl CampaignObjectiveId {
@@ -482,6 +535,7 @@ impl CampaignObjectiveId {
             Self::LaterActTwoBranchReady => "act2.later-branch-prerequisite-ready",
             Self::InstitutionalBranchComplete => "act2.institutional-branch-complete",
             Self::CredentialHandoffComplete => "act2.credential-handoff-complete",
+            Self::RelayAccountabilityComplete => "act2.relay-accountability-complete",
         }
     }
 }
@@ -562,6 +616,14 @@ pub enum CampaignEventKind {
         mechanism: ActTwoHandoffMechanismId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoAccountabilityHearingResolved {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        prior_service_state: ActTwoServiceContinuityId,
+        remedy: ActTwoHearingRemedyId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -594,6 +656,9 @@ pub struct CampaignState {
     act_two_handoff_mechanism: Option<ActTwoHandoffMechanismId>,
     act_two_service_continuity: Option<ActTwoServiceContinuityId>,
     act_two_provider_exit_exercised: bool,
+    act_two_hearing_remedy: Option<ActTwoHearingRemedyId>,
+    act_two_aftermath_service: Option<ActTwoAftermathServiceId>,
+    act_two_recovery_state: Option<ActTwoRecoveryStateId>,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -671,6 +736,9 @@ impl CampaignState {
             act_two_handoff_mechanism: None,
             act_two_service_continuity: None,
             act_two_provider_exit_exercised: false,
+            act_two_hearing_remedy: None,
+            act_two_aftermath_service: None,
+            act_two_recovery_state: None,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -802,6 +870,18 @@ impl CampaignState {
         self.act_two_provider_exit_exercised
     }
 
+    pub const fn act_two_hearing_remedy(&self) -> Option<ActTwoHearingRemedyId> {
+        self.act_two_hearing_remedy
+    }
+
+    pub const fn act_two_aftermath_service(&self) -> Option<ActTwoAftermathServiceId> {
+        self.act_two_aftermath_service
+    }
+
+    pub const fn act_two_recovery_state(&self) -> Option<ActTwoRecoveryStateId> {
+        self.act_two_recovery_state
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -845,6 +925,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_hearing_remedy.is_some() {
+                return CampaignObjectiveId::RelayAccountabilityComplete;
             }
             if self.act_two_handoff_disposition.is_some() {
                 return CampaignObjectiveId::CredentialHandoffComplete;
@@ -894,7 +977,10 @@ impl CampaignState {
                 " | next=talk npc.mira-voss at 40,4 then institution registry appeal|exit; institutional receipt prerequisite=ready"
             }
             CampaignObjectiveId::InstitutionalBranchComplete => "",
-            CampaignObjectiveId::CredentialHandoffComplete => "",
+            CampaignObjectiveId::CredentialHandoffComplete => {
+                " | next=talk npc.mara-keene at 24,14 then hearing reviewed|recovery"
+            }
+            CampaignObjectiveId::RelayAccountabilityComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -936,8 +1022,22 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_eight = match (
+            self.act_two_hearing_remedy,
+            self.act_two_aftermath_service,
+            self.act_two_recovery_state,
+        ) {
+            (Some(remedy), Some(service), Some(recovery)) => format!(
+                " accountability-hearing={} hearing-remedy={} aftermath-service={} recovery-state={}",
+                ACT_TWO_ACCOUNTABILITY_HEARING_ID,
+                remedy.key(),
+                service.key(),
+                recovery.key(),
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -956,6 +1056,7 @@ impl CampaignState {
             institutional_receipt,
             phase_six,
             phase_seven,
+            phase_eight,
             next,
         )
     }
@@ -1003,6 +1104,51 @@ impl CampaignState {
             self.act_two_handoff_mechanism?.key(),
             self.act_two_service_continuity?.key(),
             self.act_two_provider_exit_exercised,
+            self.act_two_appeal_scope,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn accountability_hearing_summary(&self) -> String {
+        let (Some(choice), Some(disposition), Some(mechanism), Some(service)) = (
+            self.act_two_institutional_choice,
+            self.act_two_handoff_disposition,
+            self.act_two_handoff_mechanism,
+            self.act_two_service_continuity,
+        ) else {
+            return format!(
+                "ACCOUNTABILITY HEARING LOCKED: {} requires act2.credential-handoff-complete",
+                ACT_TWO_ACCOUNTABILITY_HEARING_ID
+            );
+        };
+        let reviewed = act_two_hearing_decision(service, ActTwoHearingRemedyId::ReviewedContinuity);
+        let recovery = act_two_hearing_decision(service, ActTwoHearingRemedyId::RecoveryAndClose);
+        format!(
+            "ACCOUNTABILITY HEARING {} @ {}: {} // authoritative-handoff={} + {} + {} + {} // reviewed={} -> {} / {} // recovery={} -> {} / {} // hearing reviewed|recovery",
+            ACT_TWO_ACCOUNTABILITY_HEARING_ID,
+            BREAKWATER_FORUM.label,
+            ACT_TWO_ACCOUNTABILITY_HEARING,
+            choice.key(),
+            disposition.key(),
+            mechanism.key(),
+            service.key(),
+            reviewed.consequence,
+            reviewed.aftermath_service_state.key(),
+            reviewed.recovery_state.key(),
+            recovery.consequence,
+            recovery.aftermath_service_state.key(),
+            recovery.recovery_state.key(),
+        )
+    }
+
+    pub fn accountability_hearing_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "ACCOUNTABILITY RESULT: hearing={} remedy={} prior-service={} aftermath-service={} recovery-state={} appeal-scope-remaining={} emergency-authority-ticks={}",
+            ACT_TWO_ACCOUNTABILITY_HEARING_ID,
+            self.act_two_hearing_remedy?.key(),
+            self.act_two_service_continuity?.key(),
+            self.act_two_aftermath_service?.key(),
+            self.act_two_recovery_state?.key(),
             self.act_two_appeal_scope,
             self.act_two_emergency_authority_ticks,
         ))
@@ -1608,6 +1754,50 @@ impl CampaignState {
         self.apply_event_with_learning(&event, learning_events)
     }
 
+    pub fn resolve_act_two_accountability_hearing(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        remedy: ActTwoHearingRemedyId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let institutional_choice =
+            self.act_two_institutional_choice
+                .ok_or(CampaignError::State(
+                "Relay-17 accountability is unreachable before act2.credential-handoff-complete",
+            ))?;
+        let handoff_disposition = self
+            .act_two_handoff_disposition
+            .ok_or(CampaignError::State(
+                "Relay-17 accountability requires the authoritative Phase-7 disposition",
+            ))?;
+        let handoff_mechanism = self.act_two_handoff_mechanism.ok_or(CampaignError::State(
+            "Relay-17 accountability requires the authoritative Phase-7 mechanism",
+        ))?;
+        let prior_service_state = self.act_two_service_continuity.ok_or(CampaignError::State(
+            "Relay-17 accountability requires the authoritative Phase-7 service state",
+        ))?;
+        let receipt = self
+            .act_two_knowledge_receipt
+            .ok_or(CampaignError::LearningReceipt(
+                "Relay-17 accountability requires the canonical institutional reasoning receipt",
+            ))?;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoAccountabilityHearingResolved {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                prior_service_state,
+                remedy,
+                receipt,
+            },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
     pub fn replay(events: &[CampaignEvent]) -> Result<Self, CampaignError> {
         let mut state = Self::starter();
         for event in events {
@@ -2196,6 +2386,149 @@ impl CampaignState {
                 next.act_two_service_continuity = Some(decision.service_state);
                 next.act_two_provider_exit_exercised = decision.exit_exercised;
             }
+            CampaignEventKind::ActTwoAccountabilityHearingResolved {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                prior_service_state,
+                remedy,
+                receipt,
+            } => {
+                if next.current_objective() != CampaignObjectiveId::CredentialHandoffComplete {
+                    return Err(CampaignError::State(
+                        "Relay-17 accountability is unreachable before act2.credential-handoff-complete and may resolve only once",
+                    ));
+                }
+                if next.act_two_hearing_remedy.is_some()
+                    || next.act_two_aftermath_service.is_some()
+                    || next.act_two_recovery_state.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "the Relay-17 accountability hearing already has one final remedy",
+                    ));
+                }
+                let recorded_choice = next
+                    .act_two_institutional_choice
+                    .ok_or(CampaignError::State(
+                        "accountability hearing requires the authoritative Phase-6 institutional choice",
+                    ))?;
+                let recorded_disposition =
+                    next.act_two_handoff_disposition
+                        .ok_or(CampaignError::State(
+                            "accountability hearing requires the authoritative Phase-7 disposition",
+                        ))?;
+                let recorded_mechanism =
+                    next.act_two_handoff_mechanism.ok_or(CampaignError::State(
+                        "accountability hearing requires the authoritative Phase-7 mechanism",
+                    ))?;
+                let recorded_service =
+                    next.act_two_service_continuity.ok_or(CampaignError::State(
+                        "accountability hearing requires the authoritative Phase-7 service state",
+                    ))?;
+                if institutional_choice != recorded_choice
+                    || handoff_disposition != recorded_disposition
+                    || handoff_mechanism != recorded_mechanism
+                    || prior_service_state != recorded_service
+                {
+                    return Err(CampaignError::State(
+                        "accountability hearing input does not exactly match the authoritative Phase-6/7 handoff tuple",
+                    ));
+                }
+                let handoff_definition =
+                    act_two_handoff_decision(recorded_choice, recorded_disposition);
+                if handoff_definition.mechanism != recorded_mechanism
+                    || handoff_definition.service_state != recorded_service
+                {
+                    return Err(CampaignError::State(
+                        "authoritative Phase-7 mechanism/service state is inconsistent with its institutional choice and disposition",
+                    ));
+                }
+                let institutional_definition = act_two_institutional_choice(recorded_choice);
+                let expected_appeal_scope = institutional_definition
+                    .appeal_scope
+                    .checked_sub(handoff_definition.appeal_scope_cost)
+                    .expect("qualified handoff appeal cost is bounded by its institutional design");
+                let expected_emergency_authority = institutional_definition
+                    .emergency_authority_ticks
+                    .checked_sub(handoff_definition.emergency_authority_cost)
+                    .expect(
+                        "qualified handoff emergency cost is bounded by its institutional design",
+                    );
+                if next.act_two_appeal_scope != expected_appeal_scope
+                    || next.act_two_emergency_authority_ticks != expected_emergency_authority
+                {
+                    return Err(CampaignError::State(
+                        "accountability hearing appeal/emergency residue does not exactly match the authoritative Phase-7 outcome",
+                    ));
+                }
+                let recorded_receipt = next
+                    .act_two_knowledge_receipt
+                    .ok_or(CampaignError::LearningReceipt(
+                    "accountability hearing requires the canonical institutional reasoning receipt",
+                ))?;
+                if receipt != recorded_receipt {
+                    return Err(CampaignError::LearningReceipt(
+                        "accountability hearing receipt does not match the recorded Phase-5 provenance",
+                    ));
+                }
+                ensure_point_radius(
+                    event.actor_coord,
+                    BREAKWATER_FORUM.coord,
+                    BREAKWATER_FORUM.label,
+                )?;
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "accountability hearing replay requires canonical learning authority",
+                ))?;
+                validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
+
+                let decision = act_two_hearing_decision(recorded_service, remedy);
+                let primary = institutional_definition.primary_tendency.campaign_faction();
+                let institutional = institutional_definition
+                    .institutional_tendency
+                    .campaign_faction();
+                let available_capacity = next
+                    .factions
+                    .get(&institutional)
+                    .expect("stable accountability institutional faction")
+                    .capacity;
+                validate_act_two_hearing_resources(
+                    recorded_choice,
+                    recorded_service,
+                    decision,
+                    next.act_two_appeal_scope,
+                    next.act_two_emergency_authority_ticks,
+                    institutional,
+                    available_capacity,
+                )?;
+
+                next.act_two_appeal_scope -= decision.appeal_scope_cost;
+                next.act_two_emergency_authority_ticks -= decision.emergency_authority_cost;
+                if decision.retire_unused_emergency_authority {
+                    next.act_two_emergency_authority_ticks = 0;
+                }
+                let primary_standing = next
+                    .factions
+                    .get_mut(&primary)
+                    .expect("stable accountability primary faction");
+                primary_standing.trust_basis_points = apply_signed_u16(
+                    primary_standing.trust_basis_points,
+                    decision.primary_trust_delta,
+                    10_000,
+                );
+                let institutional_standing = next
+                    .factions
+                    .get_mut(&institutional)
+                    .expect("stable accountability institutional faction");
+                institutional_standing.trust_basis_points = apply_signed_u16(
+                    institutional_standing.trust_basis_points,
+                    decision.institutional_trust_delta,
+                    10_000,
+                );
+                institutional_standing.capacity -= decision.institutional_capacity_cost;
+                next.act_two_hearing_remedy = Some(remedy);
+                next.act_two_aftermath_service = Some(decision.aftermath_service_state);
+                next.act_two_recovery_state = Some(decision.recovery_state);
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -2403,3 +2736,117 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase8_resource_tests {
+    use super::*;
+
+    #[test]
+    fn hearing_resource_guards_reject_depleted_appeal_emergency_capacity_and_resurrection() {
+        let paused_reviewed = act_two_hearing_decision(
+            ActTwoServiceContinuityId::PausedPendingReview,
+            ActTwoHearingRemedyId::ReviewedContinuity,
+        );
+        assert!(matches!(
+            validate_act_two_hearing_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoServiceContinuityId::PausedPendingReview,
+                paused_reviewed,
+                0,
+                1,
+                FactionId::ReviewBench,
+                1,
+            ),
+            Err(CampaignError::State(
+                "accountability remedy requires unavailable remaining appeal scope"
+            ))
+        ));
+        assert!(matches!(
+            validate_act_two_hearing_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoServiceContinuityId::PausedPendingReview,
+                paused_reviewed,
+                1,
+                0,
+                FactionId::ReviewBench,
+                1,
+            ),
+            Err(CampaignError::State(
+                "accountability remedy requires unavailable bounded emergency authority"
+            ))
+        ));
+
+        let provisional_recovery = act_two_hearing_decision(
+            ActTwoServiceContinuityId::ProvisionalBridge,
+            ActTwoHearingRemedyId::RecoveryAndClose,
+        );
+        assert!(matches!(
+            validate_act_two_hearing_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoServiceContinuityId::ProvisionalBridge,
+                provisional_recovery,
+                1,
+                0,
+                FactionId::ReviewBench,
+                0,
+            ),
+            Err(CampaignError::CapacityCost {
+                faction: FactionId::ReviewBench,
+                needed: 1,
+                available: 0,
+            })
+        ));
+        assert!(matches!(
+            validate_act_two_hearing_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoServiceContinuityId::ProvisionalBridge,
+                provisional_recovery,
+                1,
+                1,
+                FactionId::ReviewBench,
+                1,
+            ),
+            Err(CampaignError::State(
+                "the Phase-7 provisional bridge already spent its emergency tick and accountability cannot resurrect it"
+            ))
+        ));
+
+        let reciprocal_reviewed = act_two_hearing_decision(
+            ActTwoServiceContinuityId::ReciprocalTransfer,
+            ActTwoHearingRemedyId::ReviewedContinuity,
+        );
+        assert!(matches!(
+            validate_act_two_hearing_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoServiceContinuityId::ReciprocalTransfer,
+                reciprocal_reviewed,
+                1,
+                1,
+                FactionId::Meshwrights,
+                1,
+            ),
+            Err(CampaignError::State(
+                "reciprocal-exit accountability has no emergency-authority entitlement to spend, retire, or recreate"
+            ))
+        ));
+
+        let paused_recovery = act_two_hearing_decision(
+            ActTwoServiceContinuityId::PausedPendingReview,
+            ActTwoHearingRemedyId::RecoveryAndClose,
+        );
+        assert!(matches!(
+            validate_act_two_hearing_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoServiceContinuityId::PausedPendingReview,
+                paused_recovery,
+                1,
+                0,
+                FactionId::ReviewBench,
+                1,
+            ),
+            Err(CampaignError::State(
+                "accountability cannot retire emergency authority that is no longer available"
+            ))
+        ));
+    }
+}

@@ -60,6 +60,218 @@ impl ActTwoHandoffDispositionId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoHearingRemedyId {
+    ReviewedContinuity,
+    RecoveryAndClose,
+}
+
+impl ActTwoHearingRemedyId {
+    pub const ALL: [Self; 2] = [Self::ReviewedContinuity, Self::RecoveryAndClose];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ReviewedContinuity => "remedy.reviewed-continuity",
+            Self::RecoveryAndClose => "remedy.recovery-and-close",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "reviewed" | "continuity" | "reviewed-continuity" | "remedy.reviewed-continuity" => {
+                Some(Self::ReviewedContinuity)
+            }
+            "recovery"
+            | "close"
+            | "recovery-close"
+            | "recovery-and-close"
+            | "remedy.recovery-and-close" => Some(Self::RecoveryAndClose),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoAftermathServiceId {
+    ReviewedContinuity,
+    PausedWithRecovery,
+    AuthorizedReciprocalService,
+    ReenteredFreshTerms,
+    ClosedWithRecovery,
+    DurableClosure,
+}
+
+impl ActTwoAftermathServiceId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ReviewedContinuity => "service.reviewed-continuity",
+            Self::PausedWithRecovery => "service.paused-with-recovery",
+            Self::AuthorizedReciprocalService => "service.authorized-reciprocal",
+            Self::ReenteredFreshTerms => "service.reentered-fresh-terms",
+            Self::ClosedWithRecovery => "service.closed-with-recovery",
+            Self::DurableClosure => "service.durable-closure",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoRecoveryStateId {
+    OrdinaryReviewComplete,
+    FreshTermsVerified,
+    ReentryComplete,
+    RecoveryWindowOpen,
+    DurableClosure,
+}
+
+impl ActTwoRecoveryStateId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::OrdinaryReviewComplete => "recovery.ordinary-review-complete",
+            Self::FreshTermsVerified => "recovery.fresh-terms-verified",
+            Self::ReentryComplete => "recovery.reentry-complete",
+            Self::RecoveryWindowOpen => "recovery.window-open",
+            Self::DurableClosure => "recovery.durable-closure",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoHearingDecisionDef {
+    pub prior_service_state: ActTwoServiceContinuityId,
+    pub remedy: ActTwoHearingRemedyId,
+    pub aftermath_service_state: ActTwoAftermathServiceId,
+    pub recovery_state: ActTwoRecoveryStateId,
+    pub appeal_scope_cost: u8,
+    pub emergency_authority_cost: u8,
+    pub retire_unused_emergency_authority: bool,
+    pub institutional_capacity_cost: u8,
+    pub primary_trust_delta: i16,
+    pub institutional_trust_delta: i16,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_ACCOUNTABILITY_HEARING_ID: &str = "hearing.relay-17-accountability";
+pub const ACT_TWO_ACCOUNTABILITY_HEARING: &str = "Mara reopens Relay-17 in public after the provider handoff. The signed credential remains authentic provenance, but the forum now audits whether the actual continuity, pause, transfer, or exit consequence matured under the authority and recovery limits that justified it.";
+
+pub const ACT_TWO_HEARING_DECISIONS: [ActTwoHearingDecisionDef; 8] = [
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::ProvisionalBridge,
+        remedy: ActTwoHearingRemedyId::ReviewedContinuity,
+        aftermath_service_state: ActTwoAftermathServiceId::ReviewedContinuity,
+        recovery_state: ActTwoRecoveryStateId::OrdinaryReviewComplete,
+        appeal_scope_cost: 1,
+        emergency_authority_cost: 0,
+        retire_unused_emergency_authority: false,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 50,
+        institutional_trust_delta: 100,
+        consequence: "The provisional bridge expires. The remaining ordinary appeal scope produces a public eligibility finding and service continues only under ordinary reviewed authority; the emergency tick spent at handoff stays spent.",
+    },
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::ProvisionalBridge,
+        remedy: ActTwoHearingRemedyId::RecoveryAndClose,
+        aftermath_service_state: ActTwoAftermathServiceId::ClosedWithRecovery,
+        recovery_state: ActTwoRecoveryStateId::RecoveryWindowOpen,
+        appeal_scope_cost: 0,
+        emergency_authority_cost: 0,
+        retire_unused_emergency_authority: false,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 25,
+        institutional_trust_delta: 125,
+        consequence: "The provisional bridge expires without renewal. Review Bench spends one recovery capacity unit to publish a bounded re-entry dossier and closure date; the already-spent emergency tick remains zero rather than reappearing as entitlement.",
+    },
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::PausedPendingReview,
+        remedy: ActTwoHearingRemedyId::ReviewedContinuity,
+        aftermath_service_state: ActTwoAftermathServiceId::ReviewedContinuity,
+        recovery_state: ActTwoRecoveryStateId::OrdinaryReviewComplete,
+        appeal_scope_cost: 1,
+        emergency_authority_cost: 1,
+        retire_unused_emergency_authority: false,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 75,
+        institutional_trust_delta: 75,
+        consequence: "The pending review reaches a merits decision. Its one preserved emergency tick is consumed only as a bounded transition into the ordinary reviewed service finding; no emergency discretion survives the hearing.",
+    },
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::PausedPendingReview,
+        remedy: ActTwoHearingRemedyId::RecoveryAndClose,
+        aftermath_service_state: ActTwoAftermathServiceId::PausedWithRecovery,
+        recovery_state: ActTwoRecoveryStateId::RecoveryWindowOpen,
+        appeal_scope_cost: 0,
+        emergency_authority_cost: 0,
+        retire_unused_emergency_authority: true,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 25,
+        institutional_trust_delta: 100,
+        consequence: "The forum keeps service paused, spends one Review Bench capacity unit on a bounded re-entry dossier and appeal timetable, and retires the unused emergency tick instead of converting it into a standing entitlement button.",
+    },
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::ReciprocalTransfer,
+        remedy: ActTwoHearingRemedyId::ReviewedContinuity,
+        aftermath_service_state: ActTwoAftermathServiceId::AuthorizedReciprocalService,
+        recovery_state: ActTwoRecoveryStateId::FreshTermsVerified,
+        appeal_scope_cost: 1,
+        emergency_authority_cost: 0,
+        retire_unused_emergency_authority: false,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 75,
+        institutional_trust_delta: 100,
+        consequence: "The forum spends the portability-review scope to verify the incoming provider's fresh terms were independently authorized and meaningfully accepted. Reciprocal service continues without any emergency authority.",
+    },
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::ReciprocalTransfer,
+        remedy: ActTwoHearingRemedyId::RecoveryAndClose,
+        aftermath_service_state: ActTwoAftermathServiceId::ClosedWithRecovery,
+        recovery_state: ActTwoRecoveryStateId::RecoveryWindowOpen,
+        appeal_scope_cost: 0,
+        emergency_authority_cost: 0,
+        retire_unused_emergency_authority: false,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 100,
+        institutional_trust_delta: 50,
+        consequence: "The incoming terms are treated as genuinely rejectable: reciprocal service closes and the authenticated credential remains portable through a bounded recovery window. No emergency authority is created.",
+    },
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::ExitedPendingTerms,
+        remedy: ActTwoHearingRemedyId::ReviewedContinuity,
+        aftermath_service_state: ActTwoAftermathServiceId::ReenteredFreshTerms,
+        recovery_state: ActTwoRecoveryStateId::ReentryComplete,
+        appeal_scope_cost: 1,
+        emergency_authority_cost: 0,
+        retire_unused_emergency_authority: false,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 50,
+        institutional_trust_delta: 125,
+        consequence: "The promised exit becomes materially reversible: one appeal scope and one Meshwright recovery-capacity unit verify independently authorized fresh terms and complete bounded re-entry. Emergency authority remains nonexistent.",
+    },
+    ActTwoHearingDecisionDef {
+        prior_service_state: ActTwoServiceContinuityId::ExitedPendingTerms,
+        remedy: ActTwoHearingRemedyId::RecoveryAndClose,
+        aftermath_service_state: ActTwoAftermathServiceId::DurableClosure,
+        recovery_state: ActTwoRecoveryStateId::DurableClosure,
+        appeal_scope_cost: 0,
+        emergency_authority_cost: 0,
+        retire_unused_emergency_authority: false,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 125,
+        institutional_trust_delta: 50,
+        consequence: "The player declines fresh terms and the forum records a durable closure with exportable provenance and no hidden re-entry obligation. The exit remains usable precisely because no emergency entitlement is invented.",
+    },
+];
+
+pub fn act_two_hearing_decision(
+    prior_service_state: ActTwoServiceContinuityId,
+    remedy: ActTwoHearingRemedyId,
+) -> &'static ActTwoHearingDecisionDef {
+    ACT_TWO_HEARING_DECISIONS
+        .iter()
+        .find(|definition| {
+            definition.prior_service_state == prior_service_state && definition.remedy == remedy
+        })
+        .expect("every Phase-7 service state has both stable hearing remedies")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoHandoffMechanismId {
     EmergencyReviewBridge,
     OrdinaryEligibilityReview,

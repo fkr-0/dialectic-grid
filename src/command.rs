@@ -3,8 +3,8 @@ use crate::campaign::{
 };
 use crate::campaign_content::{
     ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoHandoffDispositionId,
-    ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId,
-    PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActTwoHearingRemedyId, ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, DialogueChoiceId,
+    NamedActorId, PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -57,6 +57,7 @@ pub enum Command {
     CampaignActTwoReview(ActTwoReviewChoiceId),
     CampaignActTwoInstitutionalDecision(ActTwoInstitutionalChoiceId),
     CampaignActTwoHandoff(ActTwoHandoffDispositionId),
+    CampaignActTwoHearing(ActTwoHearingRemedyId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -283,6 +284,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoHandoffDispositionId::from_key(key)
                 .map(Command::CampaignActTwoHandoff)
                 .ok_or_else(|| format!("unknown credential handoff disposition '{key}'"))
+        }
+        "hearing" | "remedy" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: hearing <reviewed|recovery>".to_string())?;
+            ActTwoHearingRemedyId::from_key(key)
+                .map(Command::CampaignActTwoHearing)
+                .ok_or_else(|| format!("unknown accountability hearing remedy '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {

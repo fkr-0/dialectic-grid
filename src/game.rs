@@ -3,9 +3,9 @@ use crate::campaign::{
     SIGNATURE_CONSENT_ARGUMENT,
 };
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_handoff_decision, act_two_institutional_choice,
-    act_two_review_choice, actor_definition, branch_definition, contract_definition,
-    dialogue_choice, phase_three_resolution, phase_three_scope_choice,
+    act_two_actor_definition, act_two_handoff_decision, act_two_hearing_decision,
+    act_two_institutional_choice, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_resolution, phase_three_scope_choice,
     post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
     KnowledgeRequirement, NamedActorId, PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE,
     BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
@@ -219,7 +219,12 @@ impl Game {
             .act_two_alignment()
             .map(|alignment| alignment.key())
             .unwrap_or("not-recorded");
-        if self.campaign.act_two_review().is_none() {
+        if self.campaign.act_two_handoff_disposition().is_some() {
+            self.status = self
+                .campaign
+                .accountability_hearing_result_summary()
+                .unwrap_or_else(|| self.campaign.accountability_hearing_summary());
+        } else if self.campaign.act_two_review().is_none() {
             self.status = format!(
                 "MARA KEENE: {} // disagreement={} // accumulated={} // reaction={} // {} // {}",
                 definition.motivation,
@@ -541,6 +546,32 @@ impl Game {
                         );
                     }
                     Err(error) => self.status = format!("CREDENTIAL HANDOFF FAIL: {error}"),
+                }
+            }
+            Command::CampaignActTwoHearing(remedy) => {
+                let prior_service = self.campaign.act_two_service_continuity();
+                match self.campaign.resolve_act_two_accountability_hearing(
+                    &self.player.id,
+                    self.player.pos,
+                    remedy,
+                    &self.learning_events,
+                ) {
+                    Ok(()) => {
+                        let prior_service = prior_service
+                            .expect("successful hearing preserves Phase-7 service input");
+                        let decision = act_two_hearing_decision(prior_service, remedy);
+                        self.status = format!(
+                            "ACCOUNTABILITY HEARING RESOLVED: hearing.relay-17-accountability remedy={} prior-service={} aftermath-service={} recovery-state={} appeal-scope-remaining={} emergency-authority-ticks={} // {}",
+                            remedy.key(),
+                            prior_service.key(),
+                            decision.aftermath_service_state.key(),
+                            decision.recovery_state.key(),
+                            self.campaign.act_two_appeal_scope(),
+                            self.campaign.act_two_emergency_authority_ticks(),
+                            decision.consequence,
+                        );
+                    }
+                    Err(error) => self.status = format!("ACCOUNTABILITY HEARING FAIL: {error}"),
                 }
             }
             Command::VoluntaryContractInspect(contract) => {
@@ -1633,7 +1664,7 @@ fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
 }
 
 pub const fn help_text() -> &'static str {
-    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | hearing <reviewed|recovery> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
 }
 
 fn mastery_keys(graph: &MasteryGraph, ids: &[MasteryNodeId]) -> Vec<&'static str> {

@@ -358,7 +358,59 @@ Forged Phase-7 events fail closed on the cloned next state for skipped Phase 6, 
 
 The completed case is exactly **19 campaign events** with objective `act2.credential-handoff-complete`. Campaign federation remains separately deferred/versioned.
 
-## Campaign commands through Phase 7
+## Act II Phase 8 — Relay-17 public accountability and recovery hearing
+
+Phase 8 returns the exact Phase-7 Relay-17 result to the already-qualified **Breakwater Forum / Mara Keene** seam at `(24,14)`. It adds no site, mastery gate, generic tribunal system, federation kind, snapshot field, or transport capability. The Phase-7 boundary remains authoritative until the player actually resolves this hearing: a completed handoff is still exactly 19 events and still reports `act2.credential-handoff-complete`.
+
+The single new authoritative transition is:
+
+```text
+ActTwoAccountabilityHearingResolved {
+  institutional_choice,
+  handoff_disposition,
+  handoff_mechanism,
+  prior_service_state,
+  remedy,
+  receipt,
+}
+```
+
+The event carries the exact Phase-6 institutional choice, exact Phase-7 disposition/mechanism/service tuple, and the canonical Phase-5 institutional-learning receipt. Application rechecks that the tuple is the one the selected institutional design could actually have produced, requires Breakwater location, and revalidates the receipt against retained canonical `LearningEvent` + mastery authority. The event therefore cannot turn a different handoff history into an equivalent local bool or score.
+
+Two remedies are shared across all four Phase-7 service outcomes:
+
+| Stable remedy | Public question |
+|---|---|
+| `remedy.reviewed-continuity` | Can the concrete service relationship continue or resume after ordinary accountability verifies the authority, terms and remaining recovery obligations that justify it? |
+| `remedy.recovery-and-close` | If continuity is rejected, can the institution make refusal/exit materially usable through a bounded recovery path or durable closure rather than merely declaring the case over? |
+
+The same remedy has deliberately different costs and consequences because the Phase-7 residue is different:
+
+| Phase-7 service | `reviewed-continuity` | `recovery-and-close` |
+|---|---|---|
+| `service.provisional-bridge` | spend the remaining appeal scope; the provisional bridge expires into `service.reviewed-continuity` / `recovery.ordinary-review-complete`; the already-spent emergency tick remains exactly zero | spend one Review Bench recovery-capacity unit; the bridge expires into `service.closed-with-recovery` / `recovery.window-open`; emergency authority remains exactly zero |
+| `service.paused-pending-review` | spend the remaining appeal scope and the one preserved emergency tick only as a bounded transition into the merits decision; result is `service.reviewed-continuity` / `recovery.ordinary-review-complete` with zero emergency authority left | spend one Review Bench recovery-capacity unit; service stays `service.paused-with-recovery` with `recovery.window-open`; the unused emergency tick is explicitly retired rather than converted into entitlement |
+| `service.reciprocal-transfer` | spend the portability-review scope to prove the incoming provider's fresh terms were independently authorized and meaningfully accepted; result is `service.authorized-reciprocal` / `recovery.fresh-terms-verified` | exercise the fact that fresh terms can really be refused: service becomes `service.closed-with-recovery` / `recovery.window-open`; no emergency authority exists |
+| `service.exited-pending-terms` | spend the remaining appeal scope and one Meshwright recovery-capacity unit to make exit reversible through independently authorized fresh terms; result is `service.reentered-fresh-terms` / `recovery.reentry-complete` | decline fresh terms and record `service.durable-closure` / `recovery.durable-closure`; no emergency authority exists |
+
+Every remedy also moves the primary and institutional faction trust dimensions separately. Appeal scope, emergency authority, institutional capacity, Phase-7 service residue, aftermath service, recovery state, provider-exit exercise and faction trust remain distinct state dimensions. There is still no morality, legitimacy or ideology scalar, and neither remedy is a canonical “correct” answer.
+
+The hearing adds new **aftermath** service/recovery fields instead of overwriting the Phase-7 `service.*` input. That matters for replay and inspection: `service.provisional-bridge`, `service.paused-pending-review`, `service.reciprocal-transfer`, or `service.exited-pending-terms` remains the exact historical Phase-7 consequence while the Phase-8 projection records what later happened to it.
+
+### Fail-closed hearing authority
+
+The hearing resolves on a cloned campaign state and commits only after every precondition succeeds. It rejects skipped Phase 7, a mismatched Phase-6 institutional choice, any mismatched Phase-7 disposition/mechanism/service tuple, wrong Breakwater location, oversized actor, duplicate/out-of-order event, mismatched/stale/missing learning receipt authority, depleted appeal scope, depleted institutional capacity, and unavailable bounded emergency authority.
+
+Two emergency boundaries are explicit rather than inferred:
+
+- `service.provisional-bridge` can enter Phase 8 only with `emergency_authority_ticks=0`; any attempted resurrection rejects before mutation.
+- the reciprocal-exit institutional route can enter and leave the hearing only with zero emergency authority; its remedies cannot spend, retire, or create an emergency entitlement.
+
+The paused firewall route is the only Phase-7 outcome that still owns one emergency tick. `remedy.reviewed-continuity` consumes it as a one-transition bound; `remedy.recovery-and-close` does not exercise it and instead retires it when the case remains paused with a material recovery path.
+
+After the hearing, the campaign has exactly **20 local events** and objective `act2.relay-accountability-complete`. `CampaignState::replay_with_learning` reconstructs the same result from the same campaign history and canonical learning history; plain replay continues to fail closed at the Phase-5 provenance-bearing receipt. Phase 8 changes no DGF1/DGS1 campaign semantics, federation transport, snapshot semantics, semantic entities, governance authority, RSA/ElGamal/institutional mastery meaning, or existing Breakwater event meaning.
+
+## Campaign commands through Phase 8
 
 ```text
 story
@@ -378,6 +430,7 @@ settle tidegate reserve|waiver|permanent
 mandate breakwater audit|exit
 institution registry appeal|exit
 handoff continuity|boundary
+hearing reviewed|recovery
 compact night-loop-pass|mutual-appeal-compact
 compact accept|refuse <compact-id>
 branch harbor|charter
@@ -390,14 +443,14 @@ These coexist with existing movement, mastery, public-key quests, semantic entit
 
 ## Replay and failure semantics
 
-Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phase 6 appends only `ActTwoInstitutionalDecisionCommitted`; Phase 7 appends only `ActTwoCredentialHandoffResolved`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5/6/7 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact/Tidegate/Breakwater/receipt/institutional prerequisites, fabricated or mismatched receipts, mismatched institutional choices, unavailable handoff mechanisms, and duplicate handoff dispositions all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
+Phases 1–4 preserve the original campaign event meanings through `ActTwoEntered` and `ActTwoReviewCommitted`. Phase 5 appends the provenance-bearing `ActTwoKnowledgeReceiptRecorded`; Phase 6 appends only `ActTwoInstitutionalDecisionCommitted`; Phase 7 appends only `ActTwoCredentialHandoffResolved`; Phase 8 appends only `ActTwoAccountabilityHearingResolved`. Histories through the Phase-4 boundary still replay with `CampaignState::replay`; histories containing the Phase-5/6/7/8 learning receipt require `CampaignState::replay_with_learning`, which reconstructs the exact campaign/faction/contract/argument/Tidegate/Breakwater/institutional/handoff/hearing projection while revalidating external learning/mastery provenance. Duplicate sequence numbers, out-of-order events, overlong actors, wrong dialogue answers, off-site interactions, skipped compact/Tidegate/Breakwater/receipt/institutional/handoff prerequisites, fabricated or mismatched receipts, mismatched institutional/handoff tuples, unavailable resources, and duplicate hearing remedies all fail before authoritative mutation. Capacity/trust/counter updates occur only on the cloned next state after every precondition passes.
 
 The public `Game` still adds Act-I rewards only after `CampaignState::commit_branch` succeeds, which prevents duplicate reward farming. Tidegate adds no player-resource reward; its visible consequence is the selected faction-capacity cost plus bounded relief/action/exception counters.
 
 The campaign stores the original nonzero Act-I learning cursor only after `Game` proves the RSA/ElGamal/mastery gate using existing `CryptoQuestState` and canonical `MasteryState`. Phase 5 adds the separately typed institutional receipt only after canonical learning/mastery replay proves its provenance. Neither receipt duplicates learning-state authority, and Phase 5 still allocates no campaign DGF1 tag or campaign snapshot field.
 
-## Remaining architecture/content gaps after Phase 7
+## Remaining architecture/content gaps after Phase 8
 
-The selected institutional design is now exercised once under a concrete authenticated provider handoff, including the branch's actual review, capacity, exit, continuity, and emergency-authority limits. A meaningful next campaign segment could expose the **aftermath of this exact case** to one bounded public accountability/recovery hearing: provisional continuity would owe expiry/review, a review pause would owe a decision, reciprocal transfer would owe evidence that the new terms stayed independently authorized, and provider exit would owe a materially usable recovery path. That should remain one gameplay segment and must consume the Phase-7 service/exit/capacity state rather than inventing a generic hearing detached from the case.
+Relay-17 now has a complete institutional-design → handoff → public-accountability chain, with refusal, continuity, capacity, appeal, emergency authority, fresh provider terms and recovery all exercised as separate dimensions. A meaningful next gameplay segment should therefore move beyond adjudicating Relay-17 again. One candidate is a **single implementation-day consequence** in which the player must actually execute the selected Phase-8 recovery/service outcome for an affected participant or shared route, exposing whether the promised re-entry window, reviewed continuity, reciprocal authorization or durable closure works under ordinary material constraints. That future segment should consume the exact Phase-8 aftermath state rather than reopening the hearing or inventing another abstract policy menu.
 
-Campaign federation/snapshot authority remains deliberately deferred. Phase 7 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
+Campaign federation/snapshot authority remains deliberately deferred. Phase 8 changes no federation source or wire semantics. Any future campaign-federation work must coordinate separately with `dialectic-grid-federation` and justify an explicit versioned campaign semantic kind/projection rather than silently reusing spare transport capacity.
