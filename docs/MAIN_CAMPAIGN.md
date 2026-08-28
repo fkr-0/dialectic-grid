@@ -1,6 +1,6 @@
 # Main campaign architecture
 
-Status: Act-II Phase 12 Tidegate civic settlement implemented. Phases 1–11 remain stable compatibility boundaries; Phase 12 consumes the exact Phase-11 Harbor settlement/reroute/handoff record at the existing Tidegate Switchyard / Nia Calder route without rewriting earlier campaign, learning/mastery, faction, reward, federation, snapshot, capability, or cryptographic authority.
+Status: Act-II Phase 14 Breakwater public-resource accountability implemented. Phases 1–13 remain stable compatibility boundaries; Phase 14 consumes the exact Phase-13 Tidegate labor operation/artifact and duty/load state at the existing Breakwater Forum / Mara Keene review seam without rewriting earlier campaign, learning/mastery, faction, reward, federation, snapshot, capability, or cryptographic authority.
 
 ## Premise
 
@@ -62,10 +62,18 @@ CampaignState
 │   ├── implementation operation + local artifact
 │   ├── Freehouse response + local acknowledgment/refusal
 │   └── Harbor operation + local settlement/reroute/handoff
-├── optional Tidegate civic settlement
+├── optional Tidegate civic settlement (Phase 12)
 │   ├── route-or-record operation
 │   ├── bounded local typed artifact
 │   └── unresolved/non-service observation flag
+├── optional Tidegate labor settlement (Phase 13)
+│   ├── staff-or-record operation + bounded local labor artifact
+│   ├── labor-duty completion + unresolved-load observation
+│   └── bounded worker-controlled relief-capacity consequence
+├── optional Breakwater public-resource consequence (Phase 14)
+│   ├── allocate-or-record operation + bounded local public artifact
+│   ├── Review Bench trust/capacity consequence
+│   └── allocation-completed + public-accountability observation
 ├── last_event_sequence
 └── bounded CampaignEvent log (max 64)
     ├── ContractInspected
@@ -91,10 +99,12 @@ CampaignState
     ├── ActTwoImplementationDayCompleted
     ├── ActTwoCounterpartyRelianceResolved
     ├── ActTwoDownstreamObligationCompleted
-    └── ActTwoCivicSettlementCompleted
+    ├── ActTwoCivicSettlementCompleted
+    ├── ActTwoLaborSettlementCompleted
+    └── ActTwoPublicResourceConsequenceCompleted
 ```
 
-Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–12 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
+Every authoritative campaign transition is represented by a stable enum ID and a monotonic event sequence. `CampaignState::replay` reconstructs campaign-only history through the preserved Phase-4 boundary; Phase-5–14 histories that contain the external-learning receipt require `CampaignState::replay_with_learning`, which verifies the receipt against canonical learning/mastery authority instead of trusting campaign bytes alone. Duplicate, out-of-order, off-site, malformed-actor, invalid-transition, unavailable-resource, and mismatched-provenance events fail closed without partial mutation.
 
 Campaign events are **not yet a DGF1 federation tag**. Phase 1 deliberately avoids changing the already-qualified world/learning/governance/interaction tags or schema-2 snapshot authority. A later persistence/federation phase must first determine whether campaign progress can be canonically derived from existing semantic events or justifies a compact new domain. Until then, the campaign event log is local replay authority only.
 
