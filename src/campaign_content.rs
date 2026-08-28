@@ -29,6 +29,160 @@ pub enum ActTwoInstitutionalChoiceId {
     ReciprocalCredentialExit,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoHandoffDispositionId {
+    ContinuityFirst,
+    AuthorityBoundaryFirst,
+}
+
+impl ActTwoHandoffDispositionId {
+    pub const ALL: [Self; 2] = [Self::ContinuityFirst, Self::AuthorityBoundaryFirst];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ContinuityFirst => "disposition.continuity-first",
+            Self::AuthorityBoundaryFirst => "disposition.authority-boundary-first",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "continuity" | "continuity-first" | "disposition.continuity-first" => {
+                Some(Self::ContinuityFirst)
+            }
+            "boundary"
+            | "authority-boundary"
+            | "authority-boundary-first"
+            | "disposition.authority-boundary-first" => Some(Self::AuthorityBoundaryFirst),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoHandoffMechanismId {
+    EmergencyReviewBridge,
+    OrdinaryEligibilityReview,
+    ReciprocalPortableTransfer,
+    MeaningfulProviderExit,
+}
+
+impl ActTwoHandoffMechanismId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::EmergencyReviewBridge => "mechanism.emergency-review-bridge",
+            Self::OrdinaryEligibilityReview => "mechanism.ordinary-eligibility-review",
+            Self::ReciprocalPortableTransfer => "mechanism.reciprocal-portable-transfer",
+            Self::MeaningfulProviderExit => "mechanism.meaningful-provider-exit",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoServiceContinuityId {
+    ProvisionalBridge,
+    PausedPendingReview,
+    ReciprocalTransfer,
+    ExitedPendingTerms,
+}
+
+impl ActTwoServiceContinuityId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ProvisionalBridge => "service.provisional-bridge",
+            Self::PausedPendingReview => "service.paused-pending-review",
+            Self::ReciprocalTransfer => "service.reciprocal-transfer",
+            Self::ExitedPendingTerms => "service.exited-pending-terms",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoHandoffDecisionDef {
+    pub institutional_choice: ActTwoInstitutionalChoiceId,
+    pub disposition: ActTwoHandoffDispositionId,
+    pub mechanism: ActTwoHandoffMechanismId,
+    pub service_state: ActTwoServiceContinuityId,
+    pub appeal_scope_cost: u8,
+    pub emergency_authority_cost: u8,
+    pub institutional_capacity_cost: u8,
+    pub primary_trust_delta: i16,
+    pub institutional_trust_delta: i16,
+    pub exit_exercised: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID: &str = "case.registry-relay-handoff-17";
+pub const ACT_TWO_CREDENTIAL_HANDOFF_CASE: &str = "Jun verifies that Relay-17's signed Registry credential is authentic and was valid under the outgoing service provider. The incoming provider accepts the provenance record but disputes whether that record alone carries entitlement or uninterrupted service across the handoff.";
+
+pub const ACT_TWO_HANDOFF_DECISIONS: [ActTwoHandoffDecisionDef; 4] = [
+    ActTwoHandoffDecisionDef {
+        institutional_choice: ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+        disposition: ActTwoHandoffDispositionId::ContinuityFirst,
+        mechanism: ActTwoHandoffMechanismId::EmergencyReviewBridge,
+        service_state: ActTwoServiceContinuityId::ProvisionalBridge,
+        appeal_scope_cost: 1,
+        emergency_authority_cost: 1,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 100,
+        institutional_trust_delta: 75,
+        exit_exercised: false,
+        consequence: "Use the firewall's single emergency tick to preserve service provisionally while opening ordinary eligibility review. Continuity is protected now, but the emergency tick, one review scope, and one Review Bench capacity unit are spent.",
+    },
+    ActTwoHandoffDecisionDef {
+        institutional_choice: ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+        disposition: ActTwoHandoffDispositionId::AuthorityBoundaryFirst,
+        mechanism: ActTwoHandoffMechanismId::OrdinaryEligibilityReview,
+        service_state: ActTwoServiceContinuityId::PausedPendingReview,
+        appeal_scope_cost: 1,
+        emergency_authority_cost: 0,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 25,
+        institutional_trust_delta: 125,
+        exit_exercised: false,
+        consequence: "Refuse to infer entitlement from the authentic credential and route the case through ordinary eligibility review. One review scope and one Review Bench capacity unit are spent; the emergency tick is preserved, but service pauses pending the review.",
+    },
+    ActTwoHandoffDecisionDef {
+        institutional_choice: ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+        disposition: ActTwoHandoffDispositionId::ContinuityFirst,
+        mechanism: ActTwoHandoffMechanismId::ReciprocalPortableTransfer,
+        service_state: ActTwoServiceContinuityId::ReciprocalTransfer,
+        appeal_scope_cost: 0,
+        emergency_authority_cost: 0,
+        institutional_capacity_cost: 1,
+        primary_trust_delta: 100,
+        institutional_trust_delta: 75,
+        exit_exercised: true,
+        consequence: "Exercise reciprocal portability: leave the outgoing provider and carry authenticated provenance into the incoming provider's fresh terms. One Meshwright capacity unit is spent; service continuity is maintained without manufacturing emergency entitlement or consuming appeal scope.",
+    },
+    ActTwoHandoffDecisionDef {
+        institutional_choice: ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+        disposition: ActTwoHandoffDispositionId::AuthorityBoundaryFirst,
+        mechanism: ActTwoHandoffMechanismId::MeaningfulProviderExit,
+        service_state: ActTwoServiceContinuityId::ExitedPendingTerms,
+        appeal_scope_cost: 0,
+        emergency_authority_cost: 0,
+        institutional_capacity_cost: 0,
+        primary_trust_delta: 150,
+        institutional_trust_delta: 25,
+        exit_exercised: true,
+        consequence: "Exercise meaningful provider exit without treating portability as automatic entitlement. Shared review and Meshwright capacity are preserved for later cases, but service remains paused until the player accepts independently authorized terms with a provider.",
+    },
+];
+
+pub fn act_two_handoff_decision(
+    institutional_choice: ActTwoInstitutionalChoiceId,
+    disposition: ActTwoHandoffDispositionId,
+) -> &'static ActTwoHandoffDecisionDef {
+    ACT_TWO_HANDOFF_DECISIONS
+        .iter()
+        .find(|definition| {
+            definition.institutional_choice == institutional_choice
+                && definition.disposition == disposition
+        })
+        .expect("every stable institutional choice has both handoff dispositions")
+}
+
 impl ActTwoInstitutionalChoiceId {
     pub const ALL: [Self; 2] = [
         Self::ReviewableEligibilityFirewall,
@@ -1543,6 +1697,44 @@ pub fn validate_act_two_content() -> Result<(), ContentValidationError> {
         }
         require_text("Act-II institutional choice", choice.label)?;
         require_text("Act-II institutional consequence", choice.consequence)?;
+    }
+    if ACT_TWO_HANDOFF_DECISIONS.len()
+        != ActTwoInstitutionalChoiceId::ALL.len() * ActTwoHandoffDispositionId::ALL.len()
+    {
+        return Err(ContentValidationError::ActTwoShape(
+            "credential handoff must define both dispositions for both institutional designs",
+        ));
+    }
+    require_text(
+        "Act-II credential handoff case",
+        ACT_TWO_CREDENTIAL_HANDOFF_CASE,
+    )?;
+    let mut handoff_pairs = BTreeSet::new();
+    let mut handoff_mechanisms = BTreeSet::new();
+    for decision in ACT_TWO_HANDOFF_DECISIONS {
+        if !handoff_pairs.insert((decision.institutional_choice, decision.disposition))
+            || !handoff_mechanisms.insert(decision.mechanism)
+        {
+            return Err(ContentValidationError::ActTwoShape(
+                "credential handoff decisions need unique choice/disposition pairs and mechanisms",
+            ));
+        }
+        if decision.appeal_scope_cost > 1
+            || decision.emergency_authority_cost > 1
+            || decision.institutional_capacity_cost > 1
+        {
+            return Err(ContentValidationError::ActTwoShape(
+                "credential handoff costs must remain one-case bounded",
+            ));
+        }
+        if decision.institutional_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+            && decision.emergency_authority_cost != 0
+        {
+            return Err(ContentValidationError::ActTwoShape(
+                "reciprocal exit cannot manufacture unilateral emergency authority",
+            ));
+        }
+        require_text("Act-II handoff consequence", decision.consequence)?;
     }
     Ok(())
 }

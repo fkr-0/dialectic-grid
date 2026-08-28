@@ -2,14 +2,16 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::campaign_content::{
-    act_two_actor_definition, act_two_institutional_choice, act_two_review_choice,
-    actor_definition, branch_definition, contract_definition, dialogue_choice,
-    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
+    act_two_actor_definition, act_two_handoff_decision, act_two_institutional_choice,
+    act_two_review_choice, actor_definition, branch_definition, contract_definition,
+    dialogue_choice, phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
     post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    ActTwoAlignmentId, ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, ArcUnlock,
+    ActTwoAlignmentId, ActTwoHandoffDispositionId, ActTwoHandoffMechanismId,
+    ActTwoInstitutionalChoiceId, ActTwoReviewChoiceId, ActTwoServiceContinuityId, ArcUnlock,
     DialogueChoiceId, DialogueNodeId, LocationRef, NamedActorId, PhaseThreeBargainChoiceId,
     PhaseThreeCapacityCost, PhaseThreeResolutionId, PhaseThreeScopeChoiceId, PostActOneActorId,
-    RewardDef, ACT_ONE_SITES, ACT_TWO_ACTORS, ACT_TWO_INSTITUTIONAL_CHOICES,
+    RewardDef, ACT_ONE_SITES, ACT_TWO_ACTORS, ACT_TWO_CREDENTIAL_HANDOFF_CASE,
+    ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID, ACT_TWO_INSTITUTIONAL_CHOICES,
     ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
     PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
     REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
@@ -454,6 +456,7 @@ pub enum CampaignObjectiveId {
     BreakwaterReviewComplete,
     LaterActTwoBranchReady,
     InstitutionalBranchComplete,
+    CredentialHandoffComplete,
 }
 
 impl CampaignObjectiveId {
@@ -478,6 +481,7 @@ impl CampaignObjectiveId {
             Self::BreakwaterReviewComplete => "act2.breakwater-review-complete",
             Self::LaterActTwoBranchReady => "act2.later-branch-prerequisite-ready",
             Self::InstitutionalBranchComplete => "act2.institutional-branch-complete",
+            Self::CredentialHandoffComplete => "act2.credential-handoff-complete",
         }
     }
 }
@@ -552,6 +556,12 @@ pub enum CampaignEventKind {
         choice: ActTwoInstitutionalChoiceId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoCredentialHandoffResolved {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        disposition: ActTwoHandoffDispositionId,
+        mechanism: ActTwoHandoffMechanismId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -580,6 +590,10 @@ pub struct CampaignState {
     act_two_appeal_scope: u8,
     act_two_voluntary_exit_guarantee: bool,
     act_two_emergency_authority_ticks: u8,
+    act_two_handoff_disposition: Option<ActTwoHandoffDispositionId>,
+    act_two_handoff_mechanism: Option<ActTwoHandoffMechanismId>,
+    act_two_service_continuity: Option<ActTwoServiceContinuityId>,
+    act_two_provider_exit_exercised: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -653,6 +667,10 @@ impl CampaignState {
             act_two_appeal_scope: 0,
             act_two_voluntary_exit_guarantee: false,
             act_two_emergency_authority_ticks: 0,
+            act_two_handoff_disposition: None,
+            act_two_handoff_mechanism: None,
+            act_two_service_continuity: None,
+            act_two_provider_exit_exercised: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -768,6 +786,22 @@ impl CampaignState {
         self.act_two_emergency_authority_ticks
     }
 
+    pub const fn act_two_handoff_disposition(&self) -> Option<ActTwoHandoffDispositionId> {
+        self.act_two_handoff_disposition
+    }
+
+    pub const fn act_two_handoff_mechanism(&self) -> Option<ActTwoHandoffMechanismId> {
+        self.act_two_handoff_mechanism
+    }
+
+    pub const fn act_two_service_continuity(&self) -> Option<ActTwoServiceContinuityId> {
+        self.act_two_service_continuity
+    }
+
+    pub const fn act_two_provider_exit_exercised(&self) -> bool {
+        self.act_two_provider_exit_exercised
+    }
+
     pub fn branch_contract_state(&self) -> Option<VoluntaryContractState> {
         self.branch
             .map(|branch| self.voluntary_contract_state(branch_definition(branch).contract))
@@ -811,6 +845,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_handoff_disposition.is_some() {
+                return CampaignObjectiveId::CredentialHandoffComplete;
             }
             if self.act_two_institutional_choice.is_some() {
                 return CampaignObjectiveId::InstitutionalBranchComplete;
@@ -857,6 +894,7 @@ impl CampaignState {
                 " | next=talk npc.mira-voss at 40,4 then institution registry appeal|exit; institutional receipt prerequisite=ready"
             }
             CampaignObjectiveId::InstitutionalBranchComplete => "",
+            CampaignObjectiveId::CredentialHandoffComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -883,8 +921,23 @@ impl CampaignState {
                 )
             })
             .unwrap_or_default();
+        let phase_seven = match (
+            self.act_two_handoff_disposition,
+            self.act_two_handoff_mechanism,
+            self.act_two_service_continuity,
+        ) {
+            (Some(disposition), Some(mechanism), Some(service)) => format!(
+                " handoff-case={} handoff-disposition={} handoff-mechanism={} service-state={} provider-exit-exercised={}",
+                ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
+                disposition.key(),
+                mechanism.key(),
+                service.key(),
+                self.act_two_provider_exit_exercised,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -902,6 +955,7 @@ impl CampaignState {
             breakwater,
             institutional_receipt,
             phase_six,
+            phase_seven,
             next,
         )
     }
@@ -916,6 +970,42 @@ impl CampaignState {
             "INSTITUTIONAL DESIGN @ site.registry-annex: {} // choices: {}",
             ACT_TWO_INSTITUTIONAL_CONFLICT, choices,
         )
+    }
+
+    pub fn credential_handoff_case_summary(&self) -> String {
+        let Some(choice) = self.act_two_institutional_choice else {
+            return format!(
+                "CREDENTIAL HANDOFF LOCKED: {} requires act2.institutional-branch-complete",
+                ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID
+            );
+        };
+        let continuity =
+            act_two_handoff_decision(choice, ActTwoHandoffDispositionId::ContinuityFirst);
+        let boundary =
+            act_two_handoff_decision(choice, ActTwoHandoffDispositionId::AuthorityBoundaryFirst);
+        format!(
+            "CREDENTIAL HANDOFF {} @ Public Key Lab: {} // institutional-design={} // continuity={} via {} // boundary={} via {} // handoff continuity|boundary",
+            ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
+            ACT_TWO_CREDENTIAL_HANDOFF_CASE,
+            choice.key(),
+            continuity.consequence,
+            continuity.mechanism.key(),
+            boundary.consequence,
+            boundary.mechanism.key(),
+        )
+    }
+
+    pub fn credential_handoff_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "HANDOFF RESULT: case={} disposition={} mechanism={} service-state={} provider-exit-exercised={} appeal-scope-remaining={} emergency-authority-ticks={}",
+            ACT_TWO_CREDENTIAL_HANDOFF_CASE_ID,
+            self.act_two_handoff_disposition?.key(),
+            self.act_two_handoff_mechanism?.key(),
+            self.act_two_service_continuity?.key(),
+            self.act_two_provider_exit_exercised,
+            self.act_two_appeal_scope,
+            self.act_two_emergency_authority_ticks,
+        ))
     }
 
     pub fn breakwater_actor_reaction(&self) -> &'static str {
@@ -1486,6 +1576,38 @@ impl CampaignState {
         self.apply_event_with_learning(&event, learning_events)
     }
 
+    pub fn resolve_act_two_credential_handoff(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        disposition: ActTwoHandoffDispositionId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let institutional_choice =
+            self.act_two_institutional_choice
+                .ok_or(CampaignError::State(
+                    "credential handoff is unreachable before act2.institutional-branch-complete",
+                ))?;
+        let receipt = self
+            .act_two_knowledge_receipt
+            .ok_or(CampaignError::LearningReceipt(
+                "credential handoff requires the canonical institutional reasoning receipt",
+            ))?;
+        let decision = act_two_handoff_decision(institutional_choice, disposition);
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoCredentialHandoffResolved {
+                institutional_choice,
+                disposition,
+                mechanism: decision.mechanism,
+                receipt,
+            },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
     pub fn replay(events: &[CampaignEvent]) -> Result<Self, CampaignError> {
         let mut state = Self::starter();
         for event in events {
@@ -1961,6 +2083,118 @@ impl CampaignState {
                 next.act_two_appeal_scope = definition.appeal_scope;
                 next.act_two_voluntary_exit_guarantee = definition.voluntary_exit_guarantee;
                 next.act_two_emergency_authority_ticks = definition.emergency_authority_ticks;
+            }
+            CampaignEventKind::ActTwoCredentialHandoffResolved {
+                institutional_choice,
+                disposition,
+                mechanism,
+                receipt,
+            } => {
+                let recorded_choice = next
+                    .act_two_institutional_choice
+                    .ok_or(CampaignError::State(
+                    "credential handoff is unreachable before act2.institutional-branch-complete",
+                ))?;
+                if next.act_two_handoff_disposition.is_some() {
+                    return Err(CampaignError::State(
+                        "the shared credential handoff case already has one final disposition",
+                    ));
+                }
+                if institutional_choice != recorded_choice {
+                    return Err(CampaignError::State(
+                        "credential handoff institutional choice does not match the authoritative Phase-6 design",
+                    ));
+                }
+                let recorded_receipt =
+                    next.act_two_knowledge_receipt
+                        .ok_or(CampaignError::LearningReceipt(
+                        "credential handoff requires the canonical institutional reasoning receipt",
+                    ))?;
+                if receipt != recorded_receipt {
+                    return Err(CampaignError::LearningReceipt(
+                        "credential handoff receipt does not match the recorded Phase-5 provenance",
+                    ));
+                }
+                let jun = actor_definition(NamedActorId::JunPark);
+                ensure_content_location(event.actor_coord, jun.location, jun.name)?;
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "credential handoff replay requires canonical learning authority",
+                ))?;
+                validate_act_two_knowledge_receipt(&next, receipt, learning_events)?;
+
+                let decision = act_two_handoff_decision(institutional_choice, disposition);
+                if mechanism != decision.mechanism {
+                    return Err(CampaignError::State(
+                        "credential handoff mechanism is unavailable under the authoritative institutional design and disposition",
+                    ));
+                }
+                if next.act_two_appeal_scope < decision.appeal_scope_cost {
+                    return Err(CampaignError::State(
+                        "credential handoff requires more remaining appeal scope than the institutional design provides",
+                    ));
+                }
+                if next.act_two_emergency_authority_ticks < decision.emergency_authority_cost {
+                    return Err(CampaignError::State(
+                        "credential handoff cannot spend unavailable emergency authority",
+                    ));
+                }
+                if decision.exit_exercised && !next.act_two_voluntary_exit_guarantee {
+                    return Err(CampaignError::State(
+                        "credential handoff cannot exercise provider exit without the Phase-6 exit guarantee",
+                    ));
+                }
+                if institutional_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+                    && (decision.emergency_authority_cost != 0
+                        || next.act_two_emergency_authority_ticks != 0)
+                {
+                    return Err(CampaignError::State(
+                        "reciprocal credential exit has no unilateral emergency-entitlement authority",
+                    ));
+                }
+
+                let institutional_definition = act_two_institutional_choice(institutional_choice);
+                let primary = institutional_definition.primary_tendency.campaign_faction();
+                let institutional = institutional_definition
+                    .institutional_tendency
+                    .campaign_faction();
+                let available_capacity = next
+                    .factions
+                    .get(&institutional)
+                    .expect("stable handoff institutional faction")
+                    .capacity;
+                if available_capacity < decision.institutional_capacity_cost {
+                    return Err(CampaignError::CapacityCost {
+                        faction: institutional,
+                        needed: decision.institutional_capacity_cost,
+                        available: available_capacity,
+                    });
+                }
+
+                next.act_two_appeal_scope -= decision.appeal_scope_cost;
+                next.act_two_emergency_authority_ticks -= decision.emergency_authority_cost;
+                let primary_standing = next
+                    .factions
+                    .get_mut(&primary)
+                    .expect("stable handoff primary faction");
+                primary_standing.trust_basis_points = apply_signed_u16(
+                    primary_standing.trust_basis_points,
+                    decision.primary_trust_delta,
+                    10_000,
+                );
+                let institutional_standing = next
+                    .factions
+                    .get_mut(&institutional)
+                    .expect("stable handoff institutional faction");
+                institutional_standing.trust_basis_points = apply_signed_u16(
+                    institutional_standing.trust_basis_points,
+                    decision.institutional_trust_delta,
+                    10_000,
+                );
+                institutional_standing.capacity -= decision.institutional_capacity_cost;
+                next.act_two_handoff_disposition = Some(disposition);
+                next.act_two_handoff_mechanism = Some(mechanism);
+                next.act_two_service_continuity = Some(decision.service_state);
+                next.act_two_provider_exit_exercised = decision.exit_exercised;
             }
         }
         next.last_event_sequence = event.event_sequence;
