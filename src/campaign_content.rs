@@ -60,6 +60,263 @@ impl ActTwoHandoffDispositionId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicNoticeOperationId {
+    PublishReviewNotice,
+    PublishAccountabilityIndex,
+}
+
+impl ActTwoPublicNoticeOperationId {
+    pub const ALL: [Self; 2] = [Self::PublishReviewNotice, Self::PublishAccountabilityIndex];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::PublishReviewNotice => "operation.public-key-lab-publish-review-notice",
+            Self::PublishAccountabilityIndex => {
+                "operation.public-key-lab-publish-accountability-index"
+            }
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key.to_ascii_lowercase().as_str() {
+            "review"
+            | "notice"
+            | "review-notice"
+            | "publish-review"
+            | "operation.public-key-lab-publish-review-notice" => Some(Self::PublishReviewNotice),
+            "index"
+            | "accountability"
+            | "accountability-index"
+            | "publish-index"
+            | "operation.public-key-lab-publish-accountability-index" => {
+                Some(Self::PublishAccountabilityIndex)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ActTwoPublicNoticeArtifactId {
+    ServiceReviewNotice,
+    ServiceAccountabilityIndex,
+    RerouteMitigationReviewNotice,
+    UnresolvedAccountabilityIndex,
+    NonServiceStagingReviewNotice,
+    NonServiceAccountabilityIndex,
+    DurableClosureAccountabilityIndex,
+}
+
+impl ActTwoPublicNoticeArtifactId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ServiceReviewNotice => "artifact.public-key-lab-service-review-notice",
+            Self::ServiceAccountabilityIndex => {
+                "artifact.public-key-lab-service-accountability-index"
+            }
+            Self::RerouteMitigationReviewNotice => {
+                "artifact.public-key-lab-reroute-mitigation-review-notice"
+            }
+            Self::UnresolvedAccountabilityIndex => {
+                "artifact.public-key-lab-unresolved-accountability-index"
+            }
+            Self::NonServiceStagingReviewNotice => {
+                "artifact.public-key-lab-nonservice-staging-review-notice"
+            }
+            Self::NonServiceAccountabilityIndex => {
+                "artifact.public-key-lab-nonservice-accountability-index"
+            }
+            Self::DurableClosureAccountabilityIndex => {
+                "artifact.public-key-lab-durable-closure-accountability-index"
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActTwoPublicNoticeDecisionDef {
+    pub operation: ActTwoPublicNoticeOperationId,
+    pub source_docket_artifact: ActTwoCivicDocketArtifactId,
+    pub local_artifact: ActTwoPublicNoticeArtifactId,
+    pub review_notice_published: bool,
+    pub accountability_index_published: bool,
+    pub public_visibility_recorded: bool,
+    pub meshwright_trust_delta: i16,
+    pub creates_review_admission: bool,
+    pub adds_service_fulfillment: bool,
+    pub creates_labor_duty: bool,
+    pub creates_provider_entitlement: bool,
+    pub reactivates_service: bool,
+    pub creates_emergency_authority: bool,
+    pub consequence: &'static str,
+}
+
+pub const ACT_TWO_PUBLIC_NOTICE_CASE_ID: &str = "case.relay-17-public-key-lab-audit-index";
+pub const ACT_TWO_PUBLIC_NOTICE_CASE: &str = "Jun Park receives the exact settled Registry civic-docket operation, local artifact, review-admitted flag, and accountability-recorded flag as public-record input. A Registry review admission may publish exactly one bounded public review notice; an accountability-only docket may publish only an accountability index entry. Publication is civic visibility, not cryptographic authority, service, labor, provider entitlement, emergency authority, a new review admission, or a reopening of any earlier campaign decision.";
+
+const NOTICE_SERVICE_REVIEW: ActTwoPublicNoticeDecisionDef = ActTwoPublicNoticeDecisionDef {
+    operation: ActTwoPublicNoticeOperationId::PublishReviewNotice,
+    source_docket_artifact: ActTwoCivicDocketArtifactId::ServiceReviewDocketAdmission,
+    local_artifact: ActTwoPublicNoticeArtifactId::ServiceReviewNotice,
+    review_notice_published: true,
+    accountability_index_published: false,
+    public_visibility_recorded: true,
+    meshwright_trust_delta: 50,
+    creates_review_admission: false,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    creates_emergency_authority: false,
+    consequence: "Jun publishes one bounded public notice that the already-admitted service-relief review exists. The notice does not fund, admit, fulfill, or authorize another service action.",
+};
+
+const NOTICE_SERVICE_INDEX: ActTwoPublicNoticeDecisionDef = ActTwoPublicNoticeDecisionDef {
+    operation: ActTwoPublicNoticeOperationId::PublishAccountabilityIndex,
+    source_docket_artifact: ActTwoCivicDocketArtifactId::ServiceQueueAccountabilityDocket,
+    local_artifact: ActTwoPublicNoticeArtifactId::ServiceAccountabilityIndex,
+    review_notice_published: false,
+    accountability_index_published: true,
+    public_visibility_recorded: true,
+    meshwright_trust_delta: 25,
+    creates_review_admission: false,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    creates_emergency_authority: false,
+    consequence: "Jun indexes the service-load accountability record for public inspection. Queue evidence remains record-only and does not become a funded review or service entitlement.",
+};
+
+const NOTICE_REROUTE_REVIEW: ActTwoPublicNoticeDecisionDef = ActTwoPublicNoticeDecisionDef {
+    operation: ActTwoPublicNoticeOperationId::PublishReviewNotice,
+    source_docket_artifact: ActTwoCivicDocketArtifactId::RerouteMitigationReviewDocketAdmission,
+    local_artifact: ActTwoPublicNoticeArtifactId::RerouteMitigationReviewNotice,
+    review_notice_published: true,
+    accountability_index_published: false,
+    public_visibility_recorded: true,
+    meshwright_trust_delta: 50,
+    creates_review_admission: false,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    creates_emergency_authority: false,
+    consequence: "Jun publishes the existing mitigation-review admission while explicitly retaining the underlying reroute or refusal as non-fulfillment.",
+};
+
+const NOTICE_UNRESOLVED_INDEX: ActTwoPublicNoticeDecisionDef = ActTwoPublicNoticeDecisionDef {
+    operation: ActTwoPublicNoticeOperationId::PublishAccountabilityIndex,
+    source_docket_artifact: ActTwoCivicDocketArtifactId::UnresolvedAccountabilityDocket,
+    local_artifact: ActTwoPublicNoticeArtifactId::UnresolvedAccountabilityIndex,
+    review_notice_published: false,
+    accountability_index_published: true,
+    public_visibility_recorded: true,
+    meshwright_trust_delta: 25,
+    creates_review_admission: false,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    creates_emergency_authority: false,
+    consequence: "Jun publishes an accountability index entry for unresolved load. Public visibility supplies no fulfillment credit and creates no review admission.",
+};
+
+const NOTICE_NONSERVICE_REVIEW: ActTwoPublicNoticeDecisionDef = ActTwoPublicNoticeDecisionDef {
+    operation: ActTwoPublicNoticeOperationId::PublishReviewNotice,
+    source_docket_artifact: ActTwoCivicDocketArtifactId::NonServiceStagingReviewDocketAdmission,
+    local_artifact: ActTwoPublicNoticeArtifactId::NonServiceStagingReviewNotice,
+    review_notice_published: true,
+    accountability_index_published: false,
+    public_visibility_recorded: true,
+    meshwright_trust_delta: 50,
+    creates_review_admission: false,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    creates_emergency_authority: false,
+    consequence: "Jun publishes the already-admitted staging-review notice while preserving recovery, portability, export, and record transfer as non-service activity.",
+};
+
+const NOTICE_NONSERVICE_INDEX: ActTwoPublicNoticeDecisionDef = ActTwoPublicNoticeDecisionDef {
+    operation: ActTwoPublicNoticeOperationId::PublishAccountabilityIndex,
+    source_docket_artifact: ActTwoCivicDocketArtifactId::NonServiceAccountabilityDocket,
+    local_artifact: ActTwoPublicNoticeArtifactId::NonServiceAccountabilityIndex,
+    review_notice_published: false,
+    accountability_index_published: true,
+    public_visibility_recorded: true,
+    meshwright_trust_delta: 25,
+    creates_review_admission: false,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    creates_emergency_authority: false,
+    consequence: "Jun indexes the non-service staging burden as public accountability evidence only. Publication cannot reactivate service, labor, or provider access.",
+};
+
+const NOTICE_CLOSURE_INDEX: ActTwoPublicNoticeDecisionDef = ActTwoPublicNoticeDecisionDef {
+    operation: ActTwoPublicNoticeOperationId::PublishAccountabilityIndex,
+    source_docket_artifact: ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket,
+    local_artifact: ActTwoPublicNoticeArtifactId::DurableClosureAccountabilityIndex,
+    review_notice_published: false,
+    accountability_index_published: true,
+    public_visibility_recorded: true,
+    meshwright_trust_delta: 50,
+    creates_review_admission: false,
+    adds_service_fulfillment: false,
+    creates_labor_duty: false,
+    creates_provider_entitlement: false,
+    reactivates_service: false,
+    creates_emergency_authority: false,
+    consequence: "Jun publishes the durable-closure accountability entry in the civic index. Closure stays inactive and record-only, with no re-entry or emergency authority.",
+};
+
+pub fn act_two_public_notice_decision(
+    docket_artifact: ActTwoCivicDocketArtifactId,
+    operation: ActTwoPublicNoticeOperationId,
+) -> Option<&'static ActTwoPublicNoticeDecisionDef> {
+    use ActTwoCivicDocketArtifactId::*;
+    use ActTwoPublicNoticeOperationId::{PublishAccountabilityIndex, PublishReviewNotice};
+
+    match (docket_artifact, operation) {
+        (ServiceReviewDocketAdmission, PublishReviewNotice) => Some(&NOTICE_SERVICE_REVIEW),
+        (ServiceQueueAccountabilityDocket, PublishAccountabilityIndex) => {
+            Some(&NOTICE_SERVICE_INDEX)
+        }
+        (RerouteMitigationReviewDocketAdmission, PublishReviewNotice) => {
+            Some(&NOTICE_REROUTE_REVIEW)
+        }
+        (UnresolvedAccountabilityDocket, PublishAccountabilityIndex) => {
+            Some(&NOTICE_UNRESOLVED_INDEX)
+        }
+        (NonServiceStagingReviewDocketAdmission, PublishReviewNotice) => {
+            Some(&NOTICE_NONSERVICE_REVIEW)
+        }
+        (NonServiceAccountabilityDocket, PublishAccountabilityIndex) => {
+            Some(&NOTICE_NONSERVICE_INDEX)
+        }
+        (DurableClosureAccountabilityDocket, PublishAccountabilityIndex) => {
+            Some(&NOTICE_CLOSURE_INDEX)
+        }
+        (
+            ServiceReviewDocketAdmission
+            | RerouteMitigationReviewDocketAdmission
+            | NonServiceStagingReviewDocketAdmission,
+            PublishAccountabilityIndex,
+        )
+        | (
+            ServiceQueueAccountabilityDocket
+            | UnresolvedAccountabilityDocket
+            | NonServiceAccountabilityDocket
+            | DurableClosureAccountabilityDocket,
+            PublishReviewNotice,
+        ) => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ActTwoCivicDocketOperationId {
     AdmitAllocatedReview,
     RecordAccountabilityDocket,

@@ -5,11 +5,11 @@ use crate::campaign_content::{
     act_two_actor_definition, act_two_civic_consequence_decision, act_two_civic_docket_decision,
     act_two_counterparty_decision, act_two_downstream_decision, act_two_handoff_decision,
     act_two_hearing_decision, act_two_implementation_decision, act_two_institutional_choice,
-    act_two_labor_settlement_decision, act_two_public_resource_decision, act_two_review_choice,
-    actor_definition, branch_definition, contract_definition, dialogue_choice,
-    phase_three_bargain_choice, phase_three_resolution, phase_three_scope_choice,
-    post_act_one_actor_definition, ActOneBranchId, ActOneContractId, ActTwoActorId,
-    ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
+    act_two_labor_settlement_decision, act_two_public_notice_decision,
+    act_two_public_resource_decision, act_two_review_choice, actor_definition, branch_definition,
+    contract_definition, dialogue_choice, phase_three_bargain_choice, phase_three_resolution,
+    phase_three_scope_choice, post_act_one_actor_definition, ActOneBranchId, ActOneContractId,
+    ActTwoActorId, ActTwoAftermathServiceId, ActTwoAlignmentId, ActTwoCivicConsequenceArtifactId,
     ActTwoCivicConsequenceDecisionDef, ActTwoCivicConsequenceOperationId,
     ActTwoCivicDocketArtifactId, ActTwoCivicDocketDecisionDef, ActTwoCivicDocketOperationId,
     ActTwoCounterpartyArtifactId, ActTwoCounterpartyDecisionDef, ActTwoCounterpartyResponseId,
@@ -18,6 +18,7 @@ use crate::campaign_content::{
     ActTwoHearingRemedyId, ActTwoImplementationArtifactId, ActTwoImplementationDecisionDef,
     ActTwoImplementationOperationId, ActTwoInstitutionalChoiceId, ActTwoLaborSettlementArtifactId,
     ActTwoLaborSettlementDecisionDef, ActTwoLaborSettlementOperationId,
+    ActTwoPublicNoticeArtifactId, ActTwoPublicNoticeDecisionDef, ActTwoPublicNoticeOperationId,
     ActTwoPublicResourceArtifactId, ActTwoPublicResourceDecisionDef,
     ActTwoPublicResourceOperationId, ActTwoRecoveryStateId, ActTwoReviewChoiceId,
     ActTwoServiceContinuityId, ArcUnlock, DialogueChoiceId, DialogueNodeId, LocationRef,
@@ -31,10 +32,10 @@ use crate::campaign_content::{
     ACT_TWO_DOWNSTREAM_OBLIGATION_CASE_ID, ACT_TWO_IMPLEMENTATION_DAY_CASE,
     ACT_TWO_IMPLEMENTATION_DAY_CASE_ID, ACT_TWO_INSTITUTIONAL_CHOICES,
     ACT_TWO_INSTITUTIONAL_CONFLICT, ACT_TWO_LABOR_SETTLEMENT_CASE,
-    ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_PUBLIC_RESOURCE_CASE,
-    ACT_TWO_PUBLIC_RESOURCE_CASE_ID, ACT_TWO_REVIEW_CHOICES, BREAKWATER_FORUM, NAMED_ACTORS,
-    PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE, POST_ACT_ONE_ACTORS,
-    REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
+    ACT_TWO_LABOR_SETTLEMENT_CASE_ID, ACT_TWO_PUBLIC_NOTICE_CASE, ACT_TWO_PUBLIC_NOTICE_CASE_ID,
+    ACT_TWO_PUBLIC_RESOURCE_CASE, ACT_TWO_PUBLIC_RESOURCE_CASE_ID, ACT_TWO_REVIEW_CHOICES,
+    BREAKWATER_FORUM, NAMED_ACTORS, PHASE_THREE_BARGAIN_DIALOGUE, PHASE_THREE_SCOPE_DIALOGUE,
+    POST_ACT_ONE_ACTORS, REGISTRY_DIALOGUE, TIDEGATE_SWITCHYARD, VOLUNTARY_CONTRACTS,
 };
 use crate::knowledge::{LearningEvent, QuestId, PASSING_SCORE};
 use crate::mastery::{MasteryGraph, MasteryNodeId, MasteryState, INSTITUTIONAL_REASONED_AUTHORITY};
@@ -111,6 +112,148 @@ fn validate_act_two_knowledge_receipt(
     if !mastery.node_mastered(&graph, receipt.mastery_node) {
         return Err(CampaignError::LearningReceipt(
             "institutional receipt mastery capability is not proven at its learning cursor",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_act_two_public_notice_resources(
+    recorded_choice: ActTwoInstitutionalChoiceId,
+    recorded_aftermath: ActTwoAftermathServiceId,
+    docket_artifact: ActTwoCivicDocketArtifactId,
+    docket_review_admitted: bool,
+    docket_accountability_recorded: bool,
+    decision: &ActTwoPublicNoticeDecisionDef,
+    emergency_authority_ticks: u8,
+) -> Result<(), CampaignError> {
+    if decision.source_docket_artifact != docket_artifact {
+        return Err(CampaignError::State(
+            "Public Key Lab notice operation does not match the authoritative Phase-15 civic-docket artifact",
+        ));
+    }
+    if recorded_choice == ActTwoInstitutionalChoiceId::ReciprocalCredentialExit
+        && emergency_authority_ticks != 0
+    {
+        return Err(CampaignError::State(
+            "reciprocal-provider public notice cannot manufacture emergency entitlement",
+        ));
+    }
+    if emergency_authority_ticks != 0 || decision.creates_emergency_authority {
+        return Err(CampaignError::State(
+            "Phase-16 Public Key Lab publication requires emergency authority to remain zero",
+        ));
+    }
+    if !docket_accountability_recorded || !decision.public_visibility_recorded {
+        return Err(CampaignError::State(
+            "Phase-16 Public Key Lab publication requires the settled Phase-15 accountability record and explicit public visibility",
+        ));
+    }
+    let review_artifact = matches!(
+        docket_artifact,
+        ActTwoCivicDocketArtifactId::ServiceReviewDocketAdmission
+            | ActTwoCivicDocketArtifactId::RerouteMitigationReviewDocketAdmission
+            | ActTwoCivicDocketArtifactId::NonServiceStagingReviewDocketAdmission
+    );
+    if review_artifact != docket_review_admitted {
+        return Err(CampaignError::State(
+            "Phase-15 review-admitted flag does not match its authoritative civic-docket artifact",
+        ));
+    }
+    if docket_review_admitted {
+        if !decision.review_notice_published || decision.accountability_index_published {
+            return Err(CampaignError::State(
+                "an admitted Phase-15 review may publish exactly one bounded review notice only",
+            ));
+        }
+    } else if decision.review_notice_published || !decision.accountability_index_published {
+        return Err(CampaignError::State(
+            "an accountability-only Phase-15 docket may publish only an accountability index entry and cannot synthesize review admission",
+        ));
+    }
+    if decision.creates_review_admission
+        || decision.adds_service_fulfillment
+        || decision.creates_labor_duty
+        || decision.creates_provider_entitlement
+        || decision.reactivates_service
+    {
+        return Err(CampaignError::State(
+            "Public Key Lab publication cannot create review admission, service fulfillment, labor duty, provider entitlement, or service reactivation",
+        ));
+    }
+    if matches!(
+        docket_artifact,
+        ActTwoCivicDocketArtifactId::UnresolvedAccountabilityDocket
+            | ActTwoCivicDocketArtifactId::NonServiceAccountabilityDocket
+            | ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket
+    ) && decision.review_notice_published
+    {
+        return Err(CampaignError::State(
+            "unresolved, non-service, or durable-closure accountability history cannot become an admitted public review notice",
+        ));
+    }
+    if matches!(
+        recorded_aftermath,
+        ActTwoAftermathServiceId::PausedWithRecovery
+            | ActTwoAftermathServiceId::ClosedWithRecovery
+            | ActTwoAftermathServiceId::DurableClosure
+    ) && decision.reactivates_service
+    {
+        return Err(CampaignError::State(
+            "paused or closed Relay-17 service cannot be reactivated by public notice publication",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActTwoPhase15AuthorityInput {
+    phase14: ActTwoPhase14AuthorityInput,
+    docket_operation: ActTwoCivicDocketOperationId,
+    docket_artifact: ActTwoCivicDocketArtifactId,
+    docket_review_admitted: bool,
+    docket_accountability_recorded: bool,
+}
+
+fn validate_act_two_phase15_authority(
+    state: &CampaignState,
+    input: ActTwoPhase15AuthorityInput,
+    learning_events: &[LearningEvent],
+) -> Result<(), CampaignError> {
+    let recorded = state.phase15_authority_input()?;
+    if input != recorded {
+        return Err(CampaignError::State(
+            "Public Key Lab notice input does not exactly match the authoritative Phase-6/7/8/9/10/11/12/13/14/15 tuple, artifacts, and docket state",
+        ));
+    }
+    validate_act_two_phase14_authority(state, input.phase14, learning_events)?;
+    let docket = act_two_civic_docket_decision(
+        input.phase14.public_artifact,
+        input.docket_operation,
+    )
+    .ok_or(CampaignError::State(
+        "authoritative Phase-15 civic-docket operation is unavailable for its retained Phase-14 public-resource artifact at Public Key Lab publication",
+    ))?;
+    if docket.local_artifact != input.docket_artifact
+        || docket.review_admitted != input.docket_review_admitted
+        || docket.accountability_recorded != input.docket_accountability_recorded
+        || docket.source_public_artifact != input.phase14.public_artifact
+    {
+        return Err(CampaignError::State(
+            "authoritative Phase-15 operation/local artifact or review/accountability state is inconsistent at Public Key Lab publication",
+        ));
+    }
+    validate_act_two_civic_docket_resources(
+        input.phase14.phase13.institutional_choice,
+        input.phase14.phase13.aftermath_service_state,
+        input.phase14.public_artifact,
+        input.phase14.public_allocation_completed,
+        input.phase14.public_accountability_observed,
+        docket,
+        state.act_two_emergency_authority_ticks,
+    )?;
+    if !input.docket_accountability_recorded {
+        return Err(CampaignError::State(
+            "Public Key Lab publication requires the authoritative Phase-15 accountability record",
         ));
     }
     Ok(())
@@ -1166,6 +1309,7 @@ pub enum CampaignObjectiveId {
     RelayLaborSettlementComplete,
     RelayPublicResourceComplete,
     RelayCivicDocketComplete,
+    RelayPublicNoticeComplete,
 }
 
 impl CampaignObjectiveId {
@@ -1199,6 +1343,7 @@ impl CampaignObjectiveId {
             Self::RelayLaborSettlementComplete => "act2.relay-labor-settlement-complete",
             Self::RelayPublicResourceComplete => "act2.relay-public-resource-complete",
             Self::RelayCivicDocketComplete => "act2.relay-civic-docket-complete",
+            Self::RelayPublicNoticeComplete => "act2.relay-public-notice-complete",
         }
     }
 }
@@ -1414,6 +1559,38 @@ pub enum CampaignEventKind {
         operation: ActTwoCivicDocketOperationId,
         receipt: CampaignKnowledgeReceipt,
     },
+    ActTwoPublicNoticeConsequenceCompleted {
+        institutional_choice: ActTwoInstitutionalChoiceId,
+        handoff_disposition: ActTwoHandoffDispositionId,
+        handoff_mechanism: ActTwoHandoffMechanismId,
+        historical_service_state: ActTwoServiceContinuityId,
+        hearing_remedy: ActTwoHearingRemedyId,
+        aftermath_service_state: ActTwoAftermathServiceId,
+        recovery_state: ActTwoRecoveryStateId,
+        implementation_operation: ActTwoImplementationOperationId,
+        implementation_artifact: ActTwoImplementationArtifactId,
+        counterparty_response: ActTwoCounterpartyResponseId,
+        counterparty_artifact: ActTwoCounterpartyArtifactId,
+        downstream_operation: ActTwoDownstreamOperationId,
+        downstream_artifact: ActTwoDownstreamArtifactId,
+        civic_operation: ActTwoCivicConsequenceOperationId,
+        civic_artifact: ActTwoCivicConsequenceArtifactId,
+        labor_operation: ActTwoLaborSettlementOperationId,
+        labor_artifact: ActTwoLaborSettlementArtifactId,
+        labor_duty_completed: bool,
+        unresolved_load_observed: bool,
+        public_operation: ActTwoPublicResourceOperationId,
+        public_artifact: ActTwoPublicResourceArtifactId,
+        public_allocation_completed: bool,
+        public_accountability_observed: bool,
+        docket_operation: ActTwoCivicDocketOperationId,
+        docket_artifact: ActTwoCivicDocketArtifactId,
+        docket_review_admitted: bool,
+        docket_accountability_recorded: bool,
+        public_actor: NamedActorId,
+        operation: ActTwoPublicNoticeOperationId,
+        receipt: CampaignKnowledgeReceipt,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1474,6 +1651,11 @@ pub struct CampaignState {
     act_two_civic_docket_artifact: Option<ActTwoCivicDocketArtifactId>,
     act_two_civic_docket_review_admitted: bool,
     act_two_civic_docket_accountability_recorded: bool,
+    act_two_public_notice_operation: Option<ActTwoPublicNoticeOperationId>,
+    act_two_public_notice_artifact: Option<ActTwoPublicNoticeArtifactId>,
+    act_two_public_review_notice_published: bool,
+    act_two_public_accountability_index_published: bool,
+    act_two_public_visibility_recorded: bool,
     last_event_sequence: u64,
     events: Vec<CampaignEvent>,
 }
@@ -1579,6 +1761,11 @@ impl CampaignState {
             act_two_civic_docket_artifact: None,
             act_two_civic_docket_review_admitted: false,
             act_two_civic_docket_accountability_recorded: false,
+            act_two_public_notice_operation: None,
+            act_two_public_notice_artifact: None,
+            act_two_public_review_notice_published: false,
+            act_two_public_accountability_index_published: false,
+            act_two_public_visibility_recorded: false,
             last_event_sequence: 0,
             events: Vec::new(),
         }
@@ -1834,6 +2021,26 @@ impl CampaignState {
         self.act_two_civic_docket_accountability_recorded
     }
 
+    pub const fn act_two_public_notice_operation(&self) -> Option<ActTwoPublicNoticeOperationId> {
+        self.act_two_public_notice_operation
+    }
+
+    pub const fn act_two_public_notice_artifact(&self) -> Option<ActTwoPublicNoticeArtifactId> {
+        self.act_two_public_notice_artifact
+    }
+
+    pub const fn act_two_public_review_notice_published(&self) -> bool {
+        self.act_two_public_review_notice_published
+    }
+
+    pub const fn act_two_public_accountability_index_published(&self) -> bool {
+        self.act_two_public_accountability_index_published
+    }
+
+    pub const fn act_two_public_visibility_recorded(&self) -> bool {
+        self.act_two_public_visibility_recorded
+    }
+
     fn phase13_authority_input(&self) -> Result<ActTwoPhase13AuthorityInput, CampaignError> {
         Ok(ActTwoPhase13AuthorityInput {
             institutional_choice: self.act_two_institutional_choice.ok_or(
@@ -1915,6 +2122,20 @@ impl CampaignState {
         })
     }
 
+    fn phase15_authority_input(&self) -> Result<ActTwoPhase15AuthorityInput, CampaignError> {
+        Ok(ActTwoPhase15AuthorityInput {
+            phase14: self.phase14_authority_input()?,
+            docket_operation: self.act_two_civic_docket_operation.ok_or(CampaignError::State(
+                "Public Key Lab publication is unreachable before act2.relay-civic-docket-complete",
+            ))?,
+            docket_artifact: self.act_two_civic_docket_artifact.ok_or(CampaignError::State(
+                "Public Key Lab publication requires the authoritative Phase-15 civic-docket artifact",
+            ))?,
+            docket_review_admitted: self.act_two_civic_docket_review_admitted,
+            docket_accountability_recorded: self.act_two_civic_docket_accountability_recorded,
+        })
+    }
+
     fn phase14_authority_input(&self) -> Result<ActTwoPhase14AuthorityInput, CampaignError> {
         Ok(ActTwoPhase14AuthorityInput {
             phase13: self.phase13_authority_input()?,
@@ -1974,6 +2195,9 @@ impl CampaignState {
             }
             if self.act_two_review.is_none() {
                 return CampaignObjectiveId::ResolveBreakwaterReview;
+            }
+            if self.act_two_public_notice_operation.is_some() {
+                return CampaignObjectiveId::RelayPublicNoticeComplete;
             }
             if self.act_two_civic_docket_operation.is_some() {
                 return CampaignObjectiveId::RelayCivicDocketComplete;
@@ -2083,7 +2307,10 @@ impl CampaignState {
             CampaignObjectiveId::RelayPublicResourceComplete => {
                 " | next=talk npc.mira-voss at 40,4 then docket admit|record as available"
             }
-            CampaignObjectiveId::RelayCivicDocketComplete => "",
+            CampaignObjectiveId::RelayCivicDocketComplete => {
+                " | next=talk npc.jun-park at 36,16 then notice review|index as available"
+            }
+            CampaignObjectiveId::RelayPublicNoticeComplete => "",
             _ => "",
         };
         let phase_three = self
@@ -2237,8 +2464,23 @@ impl CampaignState {
             ),
             _ => String::new(),
         };
+        let phase_sixteen = match (
+            self.act_two_public_notice_operation,
+            self.act_two_public_notice_artifact,
+        ) {
+            (Some(operation), Some(artifact)) => format!(
+                " public-notice-case={} public-notice-operation={} public-notice-artifact={} public-review-notice-published={} public-accountability-index-published={} public-visibility-recorded={}",
+                ACT_TWO_PUBLIC_NOTICE_CASE_ID,
+                operation.key(),
+                artifact.key(),
+                self.act_two_public_review_notice_published,
+                self.act_two_public_accountability_index_published,
+                self.act_two_public_visibility_recorded,
+            ),
+            _ => String::new(),
+        };
         format!(
-            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
+            "MAIN STORY: act={} Contract City objective={} events={} contract={} evidence={} civic-cell={} branch={} unlock={} tidegate-entered={} tidegate-resolution={} relief-capacity={} action-window={} exception-ticks={} breakwater-entered={} breakwater-review={} institutional-receipt={}{}{}{}{}{}{}{}{}{}{}{}{} | story sites|people|compacts",
             if self.post_act_one_entered { "II" } else { "I" },
             self.current_objective().key(),
             self.events.len(),
@@ -2265,6 +2507,7 @@ impl CampaignState {
             phase_thirteen,
             phase_fourteen,
             phase_fifteen,
+            phase_sixteen,
             next,
         )
     }
@@ -2313,6 +2556,67 @@ impl CampaignState {
             self.act_two_service_continuity?.key(),
             self.act_two_provider_exit_exercised,
             self.act_two_appeal_scope,
+            self.act_two_emergency_authority_ticks,
+        ))
+    }
+
+    pub fn public_notice_summary(&self) -> String {
+        let Some(docket_artifact) = self.act_two_civic_docket_artifact else {
+            return format!(
+                "PUBLIC KEY LAB CIVIC NOTICE LOCKED: {} requires act2.relay-civic-docket-complete",
+                ACT_TWO_PUBLIC_NOTICE_CASE_ID
+            );
+        };
+        let jun = actor_definition(NamedActorId::JunPark);
+        let options = ActTwoPublicNoticeOperationId::ALL
+            .iter()
+            .filter_map(|operation| {
+                act_two_public_notice_decision(docket_artifact, *operation).map(|decision| {
+                    format!(
+                        "{} -> {} // {}",
+                        operation.key(),
+                        decision.local_artifact.key(),
+                        decision.consequence,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!(
+            "RELAY-17 PUBLIC KEY LAB CIVIC NOTICE {} @ {} {},{}: {} // exact-phase15-input={} + {} + civic-review-admitted={} + civic-accountability-recorded={} // review-bench-capacity={} meshwright-capacity={} emergency-authority-ticks={} // available: {} // notice review|index",
+            ACT_TWO_PUBLIC_NOTICE_CASE_ID,
+            jun.name,
+            jun.location.coord().x,
+            jun.location.coord().y,
+            ACT_TWO_PUBLIC_NOTICE_CASE,
+            self.act_two_civic_docket_operation
+                .map(ActTwoCivicDocketOperationId::key)
+                .unwrap_or("none"),
+            docket_artifact.key(),
+            self.act_two_civic_docket_review_admitted,
+            self.act_two_civic_docket_accountability_recorded,
+            self.faction(FactionId::ReviewBench).capacity,
+            self.faction(FactionId::Meshwrights).capacity,
+            self.act_two_emergency_authority_ticks,
+            options,
+        )
+    }
+
+    pub fn public_notice_result_summary(&self) -> Option<String> {
+        Some(format!(
+            "PUBLIC KEY LAB CIVIC NOTICE RESULT: case={} operation={} phase15-operation={} phase15-artifact={} local-artifact={} review-bench-capacity-remaining={} meshwright-capacity-remaining={} civic-review-admitted={} civic-accountability-recorded={} review-notice-published={} accountability-index-published={} public-visibility-recorded={} emergency-authority-ticks={}",
+            ACT_TWO_PUBLIC_NOTICE_CASE_ID,
+            self.act_two_public_notice_operation?.key(),
+            self.act_two_civic_docket_operation?.key(),
+            self.act_two_civic_docket_artifact?.key(),
+            self.act_two_public_notice_artifact?.key(),
+            self.faction(FactionId::ReviewBench).capacity,
+            self.faction(FactionId::Meshwrights).capacity,
+            self.act_two_civic_docket_review_admitted,
+            self.act_two_civic_docket_accountability_recorded,
+            self.act_two_public_review_notice_published,
+            self.act_two_public_accountability_index_published,
+            self.act_two_public_visibility_recorded,
             self.act_two_emergency_authority_ticks,
         ))
     }
@@ -3476,6 +3780,55 @@ impl CampaignState {
             actor: actor.to_string(),
             actor_coord: coord,
             kind: CampaignEventKind::ActTwoInstitutionalDecisionCommitted { choice, receipt },
+        };
+        self.apply_event_with_learning(&event, learning_events)
+    }
+
+    pub fn complete_act_two_public_notice_consequence(
+        &mut self,
+        actor: &str,
+        coord: Coord,
+        operation: ActTwoPublicNoticeOperationId,
+        learning_events: &[LearningEvent],
+    ) -> Result<(), CampaignError> {
+        let input = self.phase15_authority_input()?;
+        let phase13 = input.phase14.phase13;
+        let event = CampaignEvent {
+            event_sequence: self.last_event_sequence.saturating_add(1),
+            actor: actor.to_string(),
+            actor_coord: coord,
+            kind: CampaignEventKind::ActTwoPublicNoticeConsequenceCompleted {
+                institutional_choice: phase13.institutional_choice,
+                handoff_disposition: phase13.handoff_disposition,
+                handoff_mechanism: phase13.handoff_mechanism,
+                historical_service_state: phase13.historical_service_state,
+                hearing_remedy: phase13.hearing_remedy,
+                aftermath_service_state: phase13.aftermath_service_state,
+                recovery_state: phase13.recovery_state,
+                implementation_operation: phase13.implementation_operation,
+                implementation_artifact: phase13.implementation_artifact,
+                counterparty_response: phase13.counterparty_response,
+                counterparty_artifact: phase13.counterparty_artifact,
+                downstream_operation: phase13.downstream_operation,
+                downstream_artifact: phase13.downstream_artifact,
+                civic_operation: phase13.civic_operation,
+                civic_artifact: phase13.civic_artifact,
+                labor_operation: phase13.labor_operation,
+                labor_artifact: phase13.labor_artifact,
+                labor_duty_completed: phase13.labor_duty_completed,
+                unresolved_load_observed: phase13.unresolved_load_observed,
+                public_operation: input.phase14.public_operation,
+                public_artifact: input.phase14.public_artifact,
+                public_allocation_completed: input.phase14.public_allocation_completed,
+                public_accountability_observed: input.phase14.public_accountability_observed,
+                docket_operation: input.docket_operation,
+                docket_artifact: input.docket_artifact,
+                docket_review_admitted: input.docket_review_admitted,
+                docket_accountability_recorded: input.docket_accountability_recorded,
+                public_actor: NamedActorId::JunPark,
+                operation,
+                receipt: phase13.receipt,
+            },
         };
         self.apply_event_with_learning(&event, learning_events)
     }
@@ -6098,6 +6451,128 @@ impl CampaignState {
                 next.act_two_civic_docket_accountability_recorded =
                     decision.accountability_recorded;
             }
+            CampaignEventKind::ActTwoPublicNoticeConsequenceCompleted {
+                institutional_choice,
+                handoff_disposition,
+                handoff_mechanism,
+                historical_service_state,
+                hearing_remedy,
+                aftermath_service_state,
+                recovery_state,
+                implementation_operation,
+                implementation_artifact,
+                counterparty_response,
+                counterparty_artifact,
+                downstream_operation,
+                downstream_artifact,
+                civic_operation,
+                civic_artifact,
+                labor_operation,
+                labor_artifact,
+                labor_duty_completed,
+                unresolved_load_observed,
+                public_operation,
+                public_artifact,
+                public_allocation_completed,
+                public_accountability_observed,
+                docket_operation,
+                docket_artifact,
+                docket_review_admitted,
+                docket_accountability_recorded,
+                public_actor,
+                operation,
+                receipt,
+            } => {
+                if next.current_objective() != CampaignObjectiveId::RelayCivicDocketComplete
+                    || next.events.len() != 27
+                    || next.last_event_sequence != 27
+                {
+                    return Err(CampaignError::State(
+                        "Public Key Lab publication is unreachable before exactly the 27-event act2.relay-civic-docket-complete boundary and may complete only once",
+                    ));
+                }
+                if next.act_two_public_notice_operation.is_some()
+                    || next.act_two_public_notice_artifact.is_some()
+                {
+                    return Err(CampaignError::State(
+                        "Public Key Lab publication already has one final operation",
+                    ));
+                }
+                if public_actor != NamedActorId::JunPark {
+                    return Err(CampaignError::State(
+                        "Public Key Lab publication requires Jun Park as the existing civic publication actor",
+                    ));
+                }
+                let learning_events = learning_events.ok_or(CampaignError::LearningReceipt(
+                    "Public Key Lab publication replay requires canonical learning authority",
+                ))?;
+                let input = ActTwoPhase15AuthorityInput {
+                    phase14: ActTwoPhase14AuthorityInput {
+                        phase13: ActTwoPhase13AuthorityInput {
+                            institutional_choice,
+                            handoff_disposition,
+                            handoff_mechanism,
+                            historical_service_state,
+                            hearing_remedy,
+                            aftermath_service_state,
+                            recovery_state,
+                            implementation_operation,
+                            implementation_artifact,
+                            counterparty_response,
+                            counterparty_artifact,
+                            downstream_operation,
+                            downstream_artifact,
+                            civic_operation,
+                            civic_artifact,
+                            labor_operation,
+                            labor_artifact,
+                            labor_duty_completed,
+                            unresolved_load_observed,
+                            receipt,
+                        },
+                        public_operation,
+                        public_artifact,
+                        public_allocation_completed,
+                        public_accountability_observed,
+                    },
+                    docket_operation,
+                    docket_artifact,
+                    docket_review_admitted,
+                    docket_accountability_recorded,
+                };
+                validate_act_two_phase15_authority(&next, input, learning_events)?;
+                let jun = actor_definition(NamedActorId::JunPark);
+                ensure_content_location(event.actor_coord, jun.location, jun.name)?;
+                let decision = act_two_public_notice_decision(docket_artifact, operation).ok_or(
+                    CampaignError::State(
+                        "selected Public Key Lab publication operation is unavailable for the authoritative Phase-15 civic-docket artifact",
+                    ),
+                )?;
+                validate_act_two_public_notice_resources(
+                    institutional_choice,
+                    aftermath_service_state,
+                    docket_artifact,
+                    docket_review_admitted,
+                    docket_accountability_recorded,
+                    decision,
+                    next.act_two_emergency_authority_ticks,
+                )?;
+                let meshwrights = next
+                    .factions
+                    .get_mut(&FactionId::Meshwrights)
+                    .expect("stable Meshwright civic-publication faction");
+                meshwrights.trust_basis_points = apply_signed_u16(
+                    meshwrights.trust_basis_points,
+                    decision.meshwright_trust_delta,
+                    10_000,
+                );
+                next.act_two_public_notice_operation = Some(operation);
+                next.act_two_public_notice_artifact = Some(decision.local_artifact);
+                next.act_two_public_review_notice_published = decision.review_notice_published;
+                next.act_two_public_accountability_index_published =
+                    decision.accountability_index_published;
+                next.act_two_public_visibility_recorded = decision.public_visibility_recorded;
+            }
         }
         next.last_event_sequence = event.event_sequence;
         next.events.push(event.clone());
@@ -6305,6 +6780,116 @@ impl fmt::Display for CampaignError {
 }
 
 impl std::error::Error for CampaignError {}
+
+#[cfg(test)]
+mod phase16_resource_tests {
+    use super::*;
+
+    #[test]
+    fn public_notice_guards_reject_emergency_review_synthesis_and_hidden_authority() {
+        let closure = act_two_public_notice_decision(
+            ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket,
+            ActTwoPublicNoticeOperationId::PublishAccountabilityIndex,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_public_notice_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket,
+                false,
+                true,
+                closure,
+                1,
+            ),
+            Err(CampaignError::State(
+                "reciprocal-provider public notice cannot manufacture emergency entitlement"
+            ))
+        ));
+
+        let emergency = ActTwoPublicNoticeDecisionDef {
+            creates_emergency_authority: true,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_public_notice_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket,
+                false,
+                true,
+                &emergency,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Phase-16 Public Key Lab publication requires emergency authority to remain zero"
+            ))
+        ));
+
+        let synthetic_review = ActTwoPublicNoticeDecisionDef {
+            review_notice_published: true,
+            accountability_index_published: false,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_public_notice_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket,
+                false,
+                true,
+                &synthetic_review,
+                0,
+            ),
+            Err(CampaignError::State(
+                "an accountability-only Phase-15 docket may publish only an accountability index entry and cannot synthesize review admission"
+            ))
+        ));
+
+        let hidden_authority = ActTwoPublicNoticeDecisionDef {
+            creates_review_admission: true,
+            adds_service_fulfillment: true,
+            creates_labor_duty: true,
+            creates_provider_entitlement: true,
+            reactivates_service: true,
+            ..*closure
+        };
+        assert!(matches!(
+            validate_act_two_public_notice_resources(
+                ActTwoInstitutionalChoiceId::ReciprocalCredentialExit,
+                ActTwoAftermathServiceId::DurableClosure,
+                ActTwoCivicDocketArtifactId::DurableClosureAccountabilityDocket,
+                false,
+                true,
+                &hidden_authority,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Public Key Lab publication cannot create review admission, service fulfillment, labor duty, provider entitlement, or service reactivation"
+            ))
+        ));
+
+        let review = act_two_public_notice_decision(
+            ActTwoCivicDocketArtifactId::ServiceReviewDocketAdmission,
+            ActTwoPublicNoticeOperationId::PublishReviewNotice,
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_act_two_public_notice_resources(
+                ActTwoInstitutionalChoiceId::ReviewableEligibilityFirewall,
+                ActTwoAftermathServiceId::ReviewedContinuity,
+                ActTwoCivicDocketArtifactId::ServiceReviewDocketAdmission,
+                false,
+                true,
+                review,
+                0,
+            ),
+            Err(CampaignError::State(
+                "Phase-15 review-admitted flag does not match its authoritative civic-docket artifact"
+            ))
+        ));
+    }
+}
 
 #[cfg(test)]
 mod phase14_resource_tests {

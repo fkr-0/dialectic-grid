@@ -5,9 +5,9 @@ use crate::campaign_content::{
     ActOneBranchId, ActOneContractId, ActTwoActorId, ActTwoCivicConsequenceOperationId,
     ActTwoCivicDocketOperationId, ActTwoCounterpartyResponseId, ActTwoDownstreamOperationId,
     ActTwoHandoffDispositionId, ActTwoHearingRemedyId, ActTwoImplementationOperationId,
-    ActTwoInstitutionalChoiceId, ActTwoLaborSettlementOperationId, ActTwoPublicResourceOperationId,
-    ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId, PhaseThreeBargainChoiceId,
-    PhaseThreeScopeChoiceId, PostActOneActorId,
+    ActTwoInstitutionalChoiceId, ActTwoLaborSettlementOperationId, ActTwoPublicNoticeOperationId,
+    ActTwoPublicResourceOperationId, ActTwoReviewChoiceId, DialogueChoiceId, NamedActorId,
+    PhaseThreeBargainChoiceId, PhaseThreeScopeChoiceId, PostActOneActorId,
 };
 use crate::governance::{ProposalId, RuleChange, VoteChoice};
 use crate::knowledge::{KnowledgeTopic, QuestId};
@@ -68,6 +68,7 @@ pub enum Command {
     CampaignActTwoLaborSettlement(ActTwoLaborSettlementOperationId),
     CampaignActTwoPublicResource(ActTwoPublicResourceOperationId),
     CampaignActTwoCivicDocket(ActTwoCivicDocketOperationId),
+    CampaignActTwoPublicNotice(ActTwoPublicNoticeOperationId),
     VoluntaryContractInspect(ActOneContractId),
     VoluntaryContractDecide(ActOneContractId, VoluntaryContractDecision),
     CampaignBranch(ActOneBranchId),
@@ -358,6 +359,14 @@ pub fn parse(input: &str) -> Result<Command, String> {
             ActTwoCivicDocketOperationId::from_key(key)
                 .map(Command::CampaignActTwoCivicDocket)
                 .ok_or_else(|| format!("unknown Registry civic-docket operation '{key}'"))
+        }
+        "notice" | "public-notice" | "audit-index" => {
+            let key = parts
+                .get(1)
+                .ok_or_else(|| "usage: notice <review|index>".to_string())?;
+            ActTwoPublicNoticeOperationId::from_key(key)
+                .map(Command::CampaignActTwoPublicNotice)
+                .ok_or_else(|| format!("unknown Public Key Lab publication operation '{key}'"))
         }
         "compact" | "counter-contract" => {
             let Some(action_or_id) = parts.get(1) else {
