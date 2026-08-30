@@ -9,7 +9,7 @@
 - Atomic edit validation, protected/claimed zone seam, revisioned semantic deltas.
 - Strict replica delta replay and focused tests for collision, validity, determinism, revisions, and replay.
 
-## Federation transport — semantic replay + trusted snapshot catch-up implemented
+## Federation transport — semantic replay + trusted snapshot catch-up + authenticated local socket implemented
 
 Goal: replicate semantic world/learning/governance/interaction events instead of terminal frames.
 
@@ -27,15 +27,16 @@ Implemented now:
 10. `AuthenticatedLoopbackAuthority` enrolls realm members and mints capability-bound peer/node endpoints around the byte contract. Claimed event/snapshot origins are checked against the authenticated endpoint before delivery; FNV remains corruption detection only.
 11. Snapshot production and install both reject semantic state mutated outside accepted transport replay. Install also rejects halted divergence, semantic rewind, wrong realm/node/binding, base cursor/lineage mismatch, and ambiguous multi-origin whole-state replacement without partial mutation.
 12. Deterministic qualification covers two/three-peer cold snapshots, stale-gap recovery, reordered/duplicated/lost chunks plus reconnect, post-snapshot deltas, malformed/wrong-origin/wrong-lineage rejection, and snapshot/delta bandwidth with rendered-frame bytes fixed at zero.
-13. Cross-domain federation keeps DGF1 tags `world=1`, `learning=2`, `governance=3`, `interaction=4`; schema-2 snapshot state carries authoritative projected mastery/entity state plus separate learning/interaction cursors and bounded audit tails. The qualified 4-learning + 3-interaction path remains 617 semantic bytes, a 2703-byte cold snapshot in 3 / 2859 chunk-wire bytes, a 99-byte post-snapshot delta, and zero rendered-frame transport bytes.
+13. Cross-domain federation keeps DGF1 tags `world=1`, `learning=2`, `governance=3`, `interaction=4`; schema-2 snapshot state carries authoritative projected mastery/entity state plus separate learning/interaction cursors and bounded audit tails. The qualified 4-learning + 3-interaction DGF1 path remains 617 semantic bytes, the post-snapshot delta remains 99 bytes, and rendered-frame transport stays zero. The Phase-22 pre-institutional-receipt snapshot baseline was 2703 bytes in 3 / 2859 chunk-wire bytes; the current shared checkout after campaign commit `09f8813` measures 2716 bytes in 3 / 2872 chunk-wire bytes because the canonical mastery graph additively grew from 7/5 to 8/7.
+14. Realm authorization is explicit above transport identity: at most 64 enrolled nodes, fixed-size independent `world`/`learning`/`governance`/`interaction`/`snapshot` capabilities, a default-deny restricted constructor, bounded grants/revocation, and send+receive enforcement so revocation applies even to already-open channels and queued frames without changing semantic wire formats.
+15. Linux has a real AF_UNIX adapter around that same byte/capability boundary. It requires an exact configured `NodeIdentity -> {pid,uid,gid}` policy to match kernel `SO_PEERCRED` before minting an authenticated binding, uses bounded 10-byte `DGT1` length framing with <=4096-byte payloads and <=30-second I/O timeouts, rechecks live capabilities before write and before semantic/assembler mutation, rejects malformed/truncated/oversized or wrong identity/realm traffic fail-closed, and safely tears down/rebinds its socket path. Pathnames, reachability, self-asserted fields, and FNV are never peer authentication.
 
 Next federation stages:
 
-1. Add a real Unix/TCP/Tor transport adapter that mints the existing authenticated binding only after a cryptographically or OS-authenticated channel binds realm/peer/node identity; do not reinterpret FNV as authentication.
-2. Define explicit realm authority/capability grants and revocation above the authenticated transport, including scoped rights for world, learning, governance, and snapshot service.
-3. Add presence summaries without making presence or terminal presentation consensus authority.
-4. Record the governance-rule revision that authorized each later world edit so replay can explain historical validity across rule changes.
-5. Define an explicit operator-governed reconciliation/reset ceremony for already-halted divergent replicas; ordinary snapshot catch-up must remain unable to erase divergence silently.
+1. Add a cryptographically authenticated non-local TCP/Tor adapter (or an explicitly portable local-authentication seam) without weakening the qualified Linux `SO_PEERCRED`, semantic-receiver, snapshot-lineage, or capability boundaries.
+2. Add presence summaries without making presence or terminal presentation consensus authority.
+3. Record the governance-rule revision that authorized each later world edit so replay can explain historical validity across rule changes.
+4. Define an explicit operator-governed reconciliation/reset ceremony for already-halted divergent replicas; ordinary snapshot catch-up must remain unable to erase divergence silently.
 
 ## Knowledge progression — public-key playable slice implemented
 

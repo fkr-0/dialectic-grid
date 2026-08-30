@@ -1,6 +1,6 @@
 # Semantic federation transport
 
-Dialectic Grid federation replicates **semantic state transitions**, never rendered terminal frames. The transport remains dependency-free: `DGF1` carries bounded semantic deltas, `DGS1`/`DGC1` provide bounded snapshot catch-up, and an authenticated in-process loopback authority binds enrolled peer/node identities before bytes reach a replica. A future network socket adapter must establish an equivalent authenticated binding before it may reuse the same byte boundary.
+Dialectic Grid federation replicates **semantic state transitions**, never rendered terminal frames. The semantic wire remains dependency-free: `DGF1` carries bounded semantic deltas and `DGS1`/`DGC1` provide bounded snapshot catch-up. `AuthenticatedLoopbackAuthority` still supplies the deterministic in-process seam, while Linux now has a real AF_UNIX adapter that uses kernel `SO_PEERCRED` credentials to satisfy an explicit node-identity policy before it may mint the same private authenticated binding. Non-local transports still require a cryptographic peer-authentication seam before they may reuse this byte boundary.
 
 ## Authority boundary
 
@@ -13,7 +13,7 @@ local Game / World / Knowledge / Governance
           |
           | DGF1 event / DGS1 snapshot -> DGC1 chunks
           v
- deterministic fault link / authenticated loopback / future authenticated socket
+ deterministic fault link / authenticated loopback / Linux SO_PEERCRED Unix socket
           |
           v
   SnapshotReceiver -> ReplicaReceiver
@@ -62,10 +62,13 @@ Identity is explicit at two levels:
 | Item | Limit |
 |---|---:|
 | complete `DGF1` envelope | 4096 bytes |
+| Linux `DGT1` socket-frame payload | 4096 bytes maximum |
+| Linux `DGT1` socket-frame header | 10 bytes |
+| Linux Unix-socket I/O timeout | caller-selected, >0 and <=30 seconds |
 | actor ID | 64 UTF-8 bytes |
 | learning/interaction subject | 64 UTF-8 bytes |
 | interaction actor ID | 64 UTF-8 bytes |
-| mastery graph nodes / edges | 16 / 32 maximum; canonical graph is 7 / 5 |
+| mastery graph nodes / edges | 16 / 32 maximum; current canonical graph is 8 / 7 |
 | semantic entities | 4 maximum; canonical world defines exactly 2 |
 | retained interaction audit events per learner | 64 |
 | cell deltas per world event | 256 |
@@ -86,7 +89,7 @@ World edit replay also rechecks current edit policy (`protected_margin`, protect
 
 ## Cross-domain mastery and semantic-entity authority
 
-The canonical mastery graph is deliberately small and stable: exactly **7 nodes / 5 prerequisite edges**. The five evidence-bearing nodes are `pkc.identity-trust`, `pkc.authenticated-exchange`, `coding.reproducible-builds`, `urban.provenance-mark`, and `rap.context-and-citation`. They feed the two synthesis nodes `synth.verifiable-publication` and `synth.contextual-trust`. Learning events deterministically project the two Public-Key Synthesis evidence nodes while the three starter-domain nodes begin with their qualified deterministic evidence floor.
+The canonical mastery graph remains bounded and additive: the current shared checkout has exactly **8 nodes / 7 prerequisite edges**. Its evidence-bearing nodes are `pkc.identity-trust`, `pkc.authenticated-exchange`, `coding.reproducible-builds`, `urban.provenance-mark`, `rap.context-and-citation`, and the later campaign-owned `institutional.reasoned-authority`; the two synthesis nodes remain `synth.verifiable-publication` and `synth.contextual-trust`. The institutional node was added after the Phase-22 federation checkpoint without changing the federation transport bounds or any pre-existing node identity.
 
 Exactly two semantic entities exist in the canonical world:
 
@@ -146,11 +149,19 @@ Snapshot install is atomic. Before replacing semantic state, `SnapshotReceiver` 
 
 `SnapshotReceiver::install` repeats the complete bounded snapshot wire/state validation even when handed a directly constructed public `SnapshotImage`, so bypassing `SnapshotAssembler::finish` cannot bypass image invariants. Only after those checks do state, source cursor, source lineage hash, and source pending buffer change together. A halted divergent receiver is deliberately **not** repaired implicitly by ordinary snapshot install; reconciliation requires an explicit higher-level authority action.
 
-## Authenticated loopback boundary
+## Authenticated transport boundary and realm capabilities
 
-`AuthenticatedLoopbackAuthority` is the minimal adapter around the existing semantic byte contract. It enrolls a fixed set of `NodeIdentity` members in one `RealmId`, mints private-field `AuthenticatedPeerBinding`s for connected endpoint pairs, bounds each in-process queue, and rejects event or snapshot bytes whose claimed origin differs from the authenticated local endpoint. The receiving endpoint verifies the remote sender and realm again before delivering bytes to `SnapshotReceiver` or `SnapshotAssembler`.
+`AuthenticatedLoopbackAuthority` remains the deterministic adapter around the existing semantic byte contract. It enrolls a fixed set of `NodeIdentity` members in one `RealmId`, mints private-field `AuthenticatedPeerBinding`s for connected endpoint pairs, bounds each in-process queue, and rejects event or snapshot bytes whose claimed origin differs from the authenticated local endpoint. The receiving endpoint verifies the remote sender and realm again before delivering bytes to `SnapshotReceiver` or `SnapshotAssembler`.
 
-This is **capability authentication inside one trusted process**, not cryptographic network authentication. It is intentionally impossible to reinterpret FNV as a credential. A TCP/Unix/Tor adapter may mint the equivalent binding only after a real authenticated channel/handshake (for example mutually authenticated TLS, Noise, or an OS-authenticated local socket policy) has bound the remote peer/node/realm. Transport remains a byte mover; semantic state and rendering stay authoritative elsewhere.
+On Linux, `federation::transport::unix` adds a real AF_UNIX transport without changing DGF1/DGS1/DGC1. Each endpoint is configured with a trusted policy that maps the expected remote `NodeIdentity` to an exact `UnixPeerCredentials { pid, uid, gid }` tuple. The adapter obtains the connected process credentials directly from Linux `SO_PEERCRED` and requires an exact match **before** constructing the private `AuthenticatedPeerBinding`. There is no self-asserted node/realm handshake field. Socket reachability, the filesystem pathname, source address, and FNV checksums are never accepted as peer proof. Deterministic same-process tests deliberately map multiple logical nodes to one OS process principal through endpoint-local trusted policy; an actual multi-process deployment must supply the corresponding explicit credential policy for each process, and a PID change requires that policy to be refreshed.
+
+The Linux adapter wraps each already-bounded DGF1 or DGC1 payload in a transport-only `DGT1` frame: 4-byte magic, 1-byte version, 1-byte kind, and a 4-byte little-endian payload length. Payloads are limited to 4096 bytes and I/O uses a caller-selected nonzero timeout capped at 30 seconds. `TransportCounters.bytes_sent/bytes_received` count complete DGT1 wire bytes including that 10-byte header, while `semantic_event_bytes_sent` and `snapshot_chunk_bytes_sent` remain payload-only diagnostics and rendered-frame bytes remain zero. Malformed, truncated, unknown-kind, unsupported-version, and oversized framing is rejected before semantic mutation and poisons the connection closed. A listener refuses to replace an existing pathname, applies mode `0600` as defense in depth, and removes its pathname on teardown only when the inode/device still identify the socket it created. Those pathname controls reduce local accidents; they are not authentication.
+
+Realm authorization remains explicit and bounded above transport identity. A realm has at most **64 members**, and each enrolled node has a fixed-size capability set for `world`, `learning`, `governance`, `interaction`, and `snapshot` service. `new_restricted` is default-deny; grants can be added or revoked by the realm authority. Existing `new` remains the compatibility constructor for the already-qualified fully trusted realm and starts enrolled members with all five capabilities.
+
+Capability checks happen twice on both adapters: before a local endpoint queues/writes a semantic event or snapshot chunk and again after the remote endpoint has a complete bounded frame but before `SnapshotReceiver` or `SnapshotAssembler` mutation. Revocation therefore applies to already-open Unix connections and to frames already queued in-process or in-flight in the kernel. Capabilities never widen identity—a node with `world` authority still cannot send a packet claiming another node—and snapshot service is independent from ordinary semantic-event rights.
+
+Linux `SO_PEERCRED` is an OS-authenticated **local process-principal** binding, not cryptographic remote-host authentication. Non-Linux builds expose no pseudo-authenticated fallback for this module, and a future TCP/Tor transport must use a cryptographic peer channel such as mutually authenticated TLS or Noise before it can mint the equivalent binding. Transport remains a bounded byte mover; semantic state, snapshot lineage, capability policy, and rendering authority stay elsewhere.
 
 ## Divergence policy
 
@@ -189,6 +200,10 @@ After divergence, later packets are rejected as `Halted`; ordinary snapshot catc
 - adapter rejection when a payload claims a different node from the authenticated endpoint;
 - bandwidth accounting with snapshot and post-snapshot event bytes while rendered-frame bytes remain zero.
 
-`tests/federation_mastery.rs`, `tests/federation_mastery_snapshot.rs`, and `tests/terminal_e2e.rs` bind the cross-domain layer to the same transport contract. The Phase 20/21 qualified path produces DGF1 packet sizes `[86, 86, 86, 86, 91, 91, 91]` bytes (**617 total**), all below the **960-byte** raw-cell frame floor. Its cold schema-2 snapshot is **2703 bytes**, transported as **3 DGC1 chunks / 2859 chunk-wire bytes**; the qualified post-snapshot semantic delta is **99 bytes**; rendered-frame transport bytes are exactly **0**. The terminal E2E reaches the Key Exchange Lab using public movement commands, completes the supported Public-Key Synthesis path, visits both semantic entities, performs all three interactions, verifies semantic terminal status, federates the resulting learning+interaction events to a clean receiver, installs the cold snapshot through authenticated loopback, and applies the post-snapshot delta without depending on ANSI/color output.
+`tests/federation_mastery.rs`, `tests/federation_mastery_snapshot.rs`, and `tests/terminal_e2e.rs` bind the cross-domain layer to the same transport contract. The Phase 20/21 qualified seven-event path still produces DGF1 packet sizes `[86, 86, 86, 86, 91, 91, 91]` bytes (**617 total**), all below the **960-byte** raw-cell frame floor, and the qualified post-snapshot semantic delta remains **99 bytes** with rendered-frame transport bytes exactly **0**. The Phase-22 pre-institutional-receipt snapshot baseline was **2703 bytes / 3 DGC1 chunks / 2859 chunk-wire bytes**. On the current shared checkout, campaign commit `09f8813` additively introduced the institutional mastery receipt and current qualification measures the same schema-2 cold snapshot at **2716 bytes / 3 chunks / 2872 chunk-wire bytes**. The terminal E2E reaches the Key Exchange Lab using public movement commands, completes the supported Public-Key Synthesis path, visits both semantic entities, performs all three interactions, verifies semantic terminal status, federates the resulting learning+interaction events to a clean receiver, installs the cold snapshot through authenticated loopback, and applies the post-snapshot delta without depending on ANSI/color output.
 
-The reusable delta contract remains `SemanticJournal -> Vec<u8> -> ReplicaReceiver`; snapshot recovery adds `SnapshotRequest -> DGS1 -> DGC1 -> SnapshotAssembler -> atomic install`. The current loopback proves the adapter/trust seam without adding a dependency or network stack. No networking expansion is implied by Phase 21; a real socket/Tor adapter remains a later transport implementation and must preserve the same authority boundaries.
+`tests/federation_capabilities.rs` adds the authorization layer: restricted realms are default-deny, semantic kinds are independently scoped, revocation is live across already-open endpoints and queued frames, snapshot service has its own right, unknown members cannot be granted authority, and realm membership is capped at 64 without changing any DGF1/DGS1/DGC1 wire bytes.
+
+`tests/federation_unix_transport.rs` qualifies the real Linux adapter with two/three-peer semantic delta delivery, stale `HistoryGap` recovery through DGS1/DGC1 and a torn-down/reconnected Unix connection, exact `SO_PEERCRED` policy mismatch rejection, wrong peer/node/realm rejection, semantic and snapshot capability revocation after a frame is already in flight, malformed/truncated/oversized-frame rejection without partial semantic or assembler mutation, pathname teardown/rebind cleanup, and transport counters whose aggregate byte totals include DGT1 framing while rendered-frame bytes remain zero. `DGT1` contributes a fixed 10-byte socket framing header per transmitted DGF1/DGC1 payload; it does not alter the qualified semantic wire bytes or snapshot contents.
+
+The reusable delta contract remains `SemanticJournal -> Vec<u8> -> ReplicaReceiver`; snapshot recovery adds `SnapshotRequest -> DGS1 -> DGC1 -> SnapshotAssembler -> atomic install`. The loopback and Linux AF_UNIX adapters now prove the same binding/capability seam through deterministic and real kernel transport respectively. A non-local TCP/Tor adapter remains a later transport implementation and must add cryptographic peer authentication without weakening these semantic, snapshot, or capability boundaries.

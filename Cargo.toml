@@ -1,6 +1,6 @@
 [package]
 name = "dialectic-grid"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Federated terminal-native 2D knowledge MMORPG and governance playground in Rust."
 license = "MIT"
@@ -10,3 +10,9 @@ crossterm = "0.29"
 
 [target.'cfg(unix)'.dev-dependencies]
 nix = { version = "0.30", features = ["fs", "term"] }
+# Keep debug and test builds from accumulating large incremental compiler caches.
+[profile.dev]
+incremental = false
+
+[profile.test]
+incremental = false
