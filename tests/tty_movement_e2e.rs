@@ -24,10 +24,18 @@ struct PtyApp {
 
 impl PtyApp {
     fn spawn(extra_args: &[&str]) -> Self {
+        Self::spawn_with_size(80, 24, extra_args)
+    }
+
+    fn output_text(&self) -> String {
+        String::from_utf8_lossy(&self.output.lock().expect("PTY output lock")).into_owned()
+    }
+
+    fn spawn_with_size(columns: u16, rows: u16, extra_args: &[&str]) -> Self {
         let pty = openpty(
             Some(&Winsize {
-                ws_row: 24,
-                ws_col: 80,
+                ws_row: rows,
+                ws_col: columns,
                 ws_xpixel: 0,
                 ws_ypixel: 0,
             }),
@@ -40,8 +48,9 @@ impl PtyApp {
         let stdout_fd = dup(&pty.slave).expect("duplicate PTY slave for stdout");
         let stderr_fd = dup(&pty.slave).expect("duplicate PTY slave for stderr");
         let mut command = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"));
+        let size = format!("{columns}x{rows}");
         command
-            .args(["--size", "80x24"])
+            .args(["--size", size.as_str()])
             .args(extra_args)
             .env("NO_COLOR", "1")
             .stdin(Stdio::from(stdin_fd))
@@ -73,7 +82,7 @@ impl PtyApp {
             before,
             output,
         };
-        app.wait_for_since(0, "PLAY [");
+        app.wait_for_since(0, "PLAY");
         let raw = tcgetattr(&app.slave).expect("read active raw termios");
         assert!(
             !raw.local_flags.contains(LocalFlags::ECHO),
@@ -125,8 +134,12 @@ impl PtyApp {
         }
     }
 
-    fn quit_and_assert_restored(mut self, key: &[u8]) {
-        let evidence = self.send_and_wait(key, "SIGN-OFF: local node closed cleanly.");
+    fn quit_and_assert_restored(self, key: &[u8]) {
+        self.quit_and_assert_restored_waiting_for(key, "SIGN-OFF: local node closed cleanly.");
+    }
+
+    fn quit_and_assert_restored_waiting_for(mut self, key: &[u8], needle: &str) {
+        let evidence = self.send_and_wait(key, needle);
         assert!(evidence.contains("SIGN-OFF"));
         let deadline = Instant::now() + WAIT;
         loop {
@@ -224,6 +237,80 @@ fn handled_ctrl_c_path_also_restores_terminal_flags() {
 }
 
 #[test]
+fn ctrl_c_inside_command_entry_is_still_a_global_quit_and_restores_terminal_flags() {
+    let mut app = PtyApp::spawn(&[]);
+    app.send_and_wait(b":", "COMMAND ENTRY:");
+    app.quit_and_assert_restored(b"\x03");
+}
+
+#[test]
+fn command_language_quit_path_restores_terminal_flags() {
+    let app = PtyApp::spawn(&[]);
+    app.quit_and_assert_restored(b":q\r");
+}
+
+#[test]
+fn modified_control_key_does_not_alias_a_movement_binding() {
+    let mut app = PtyApp::spawn(&[]);
+    let rejected = app.send_and_wait(b"\x04", "MODIFIED KEY:");
+    assert!(rejected.contains("POS 04,04 @"));
+    app.quit_and_assert_restored(b"q");
+}
+
+#[test]
+fn one_row_tty_keeps_renderer_and_prompt_on_the_only_available_row() {
+    let app = PtyApp::spawn_with_size(10, 1, &[]);
+    let output = app.output_text();
+    assert!(
+        output.contains("PLAY [both"),
+        "unexpected tiny-TTY output: {output:?}"
+    );
+    assert!(
+        !output.contains("\x1b[2;1H"),
+        "tiny TTY attempted to address a nonexistent second row: {output:?}"
+    );
+    app.quit_and_assert_restored_waiting_for(b"q", "SIGN-OFF:");
+}
+
+#[test]
+fn line_mode_discards_overlong_command_before_processing_the_next_line() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+        .args(["--line", "--size", "80x4"])
+        .env("NO_COLOR", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn bounded line-mode process");
+    let mut script = vec![b'q'];
+    script.extend(std::iter::repeat_n(b' ', 255));
+    script.push(b'x');
+    script.extend_from_slice(b"\nstory\nq\n");
+    child
+        .stdin
+        .as_mut()
+        .expect("line-mode stdin")
+        .write_all(&script)
+        .expect("write bounded line-mode script");
+    drop(child.stdin.take());
+    let output = child.wait_with_output().expect("collect line-mode output");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("COMMAND LIMIT:"),
+        "unexpected stdout: {stdout}"
+    );
+    assert!(
+        stdout.contains("MAIN STORY:"),
+        "next command was not processed: {stdout}"
+    );
+    assert!(
+        stdout.contains("SIGN-OFF:"),
+        "quit after recovery did not run: {stdout}"
+    );
+}
+
+#[test]
 fn non_raw_modes_still_validate_cli_and_environment_input_configuration() {
     for args in [
         vec!["--demo", "--keys", "not-a-profile"],
@@ -236,7 +323,10 @@ fn non_raw_modes_still_validate_cli_and_environment_input_configuration() {
             .expect("run non-raw validation case");
         assert!(!output.status.success());
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("input config:"), "unexpected stderr: {stderr}");
+        assert!(
+            stderr.contains("input config:"),
+            "unexpected stderr: {stderr}"
+        );
     }
 
     for args in [vec!["--demo"], vec!["--line"]] {
@@ -248,7 +338,10 @@ fn non_raw_modes_still_validate_cli_and_environment_input_configuration() {
             .expect("run environment validation case");
         assert!(!output.status.success());
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("empty entry"), "unexpected stderr: {stderr}");
+        assert!(
+            stderr.contains("empty entry"),
+            "unexpected stderr: {stderr}"
+        );
     }
 }
 
@@ -260,8 +353,23 @@ fn mutually_exclusive_demo_and_line_modes_fail_closed() {
         .output()
         .expect("run conflicting mode selection");
     assert!(!output.status.success());
-    assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("--demo and --line select incompatible execution modes")
-    );
+    assert!(String::from_utf8_lossy(&output.stderr)
+        .contains("--demo and --line select incompatible execution modes"));
+}
+
+#[test]
+fn help_does_not_hide_unknown_arguments_or_missing_option_values() {
+    for (args, needle) in [
+        (vec!["--help", "--typo"], "unknown argument '--typo'"),
+        (vec!["--keys", "--demo"], "--keys requires a value"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+            .args(args)
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run fail-closed CLI validation case");
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(needle), "unexpected stderr: {stderr}");
+    }
 }

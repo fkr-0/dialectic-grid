@@ -1,4 +1,4 @@
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 
 use crossterm::cursor::MoveTo;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
@@ -22,6 +22,7 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    validate_cli_args(&args)?;
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
         println!("dialectic-grid {VERSION}");
         return Ok(());
@@ -43,7 +44,6 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
 
-    validate_cli_args(&args)?;
     let (columns, rows) = requested_size(&args).map_err(|error| format!("render size: {error}"))?;
     let input =
         InputConfig::from_process(&args).map_err(|error| format!("input config: {error}"))?;
@@ -53,12 +53,9 @@ fn run() -> Result<(), String> {
     let ansi = stdout_is_terminal && std::env::var_os("NO_COLOR").is_none();
     let demo = args.iter().any(|arg| arg == "--demo");
     let force_line = args.iter().any(|arg| arg == "--line");
-    if demo && force_line {
-        return Err("--demo and --line select incompatible execution modes".into());
-    }
     let interactive_raw = stdin_is_terminal && stdout_is_terminal && !force_line && !demo;
     let frame_rows = if stdout_is_terminal && !demo {
-        rows.saturating_sub(1).max(1)
+        rows.saturating_sub(1)
     } else {
         rows
     };
@@ -95,10 +92,11 @@ fn run_line_mode(
     stdout_is_terminal: bool,
 ) -> io::Result<()> {
     print!("{}", render_with_options(game, options));
-    if stdout_is_terminal {
+    if stdout_is_terminal && options.rows > 0 {
         println!();
     }
     let stdin = io::stdin();
+    let mut stdin = stdin.lock();
     let mut stdout = io::stdout();
     loop {
         if stdout_is_terminal {
@@ -106,24 +104,28 @@ fn run_line_mode(
             stdout.flush()?;
         }
 
-        let mut line = String::new();
-        match stdin.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-
-        match parse(&line) {
-            Ok(command) => {
-                if game.execute(command) {
-                    println!("SIGN-OFF: local node closed cleanly.");
-                    break;
-                }
+        match read_bounded_command_line(&mut stdin)? {
+            CommandLineRead::Eof => break,
+            CommandLineRead::TooLong => {
+                game.status = format!(
+                    "COMMAND LIMIT: maximum {COMMAND_BUFFER_LIMIT} bytes; overlong line discarded."
+                );
             }
-            Err(error) => game.status = format!("BAD CUT: {error}"),
+            CommandLineRead::InvalidUtf8 => {
+                game.status = "BAD CUT: command input must be valid UTF-8.".into();
+            }
+            CommandLineRead::Line(line) => match parse(&line) {
+                Ok(command) => {
+                    if game.execute(command) {
+                        println!("SIGN-OFF: local node closed cleanly.");
+                        break;
+                    }
+                }
+                Err(error) => game.status = format!("BAD CUT: {error}"),
+            },
         }
         print!("{}", render_with_options(game, options));
-        if stdout_is_terminal {
+        if stdout_is_terminal && options.rows > 0 {
             println!();
         }
     }
@@ -131,6 +133,56 @@ fn run_line_mode(
 }
 
 const COMMAND_BUFFER_LIMIT: usize = 256;
+
+#[derive(Debug, PartialEq, Eq)]
+enum CommandLineRead {
+    Eof,
+    Line(String),
+    TooLong,
+    InvalidUtf8,
+}
+
+fn read_bounded_command_line<R: BufRead>(reader: &mut R) -> io::Result<CommandLineRead> {
+    let mut captured = Vec::with_capacity(COMMAND_BUFFER_LIMIT + 1);
+    let mut discarded = false;
+    let mut read_any = false;
+
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            if !read_any {
+                return Ok(CommandLineRead::Eof);
+            }
+            break;
+        }
+        read_any = true;
+
+        let newline = available.iter().position(|byte| *byte == b'\n');
+        let content_end = newline.unwrap_or(available.len());
+        let content = &available[..content_end];
+        let remaining = (COMMAND_BUFFER_LIMIT + 1).saturating_sub(captured.len());
+        let keep = remaining.min(content.len());
+        captured.extend_from_slice(&content[..keep]);
+        discarded |= keep < content.len();
+
+        let consumed = newline.map_or(available.len(), |index| index + 1);
+        reader.consume(consumed);
+        if newline.is_some() {
+            break;
+        }
+    }
+
+    if captured.last() == Some(&b'\r') {
+        captured.pop();
+    }
+    if discarded || captured.len() > COMMAND_BUFFER_LIMIT {
+        return Ok(CommandLineRead::TooLong);
+    }
+    match String::from_utf8(captured) {
+        Ok(line) => Ok(CommandLineRead::Line(line)),
+        Err(_) => Ok(CommandLineRead::InvalidUtf8),
+    }
+}
 
 struct RawModeGuard;
 
@@ -151,6 +203,7 @@ impl Drop for RawModeGuard {
 struct CommandEntry {
     active: bool,
     buffer: String,
+    overflowed: bool,
 }
 
 fn run_raw_mode(game: &mut Game, options: RenderOptions, input: &InputConfig) -> io::Result<()> {
@@ -165,7 +218,11 @@ fn run_raw_mode(game: &mut Game, options: RenderOptions, input: &InputConfig) ->
         };
         if handle_raw_key(game, input, &mut command_entry, key) {
             execute!(stdout, MoveTo(0, options.rows as u16))?;
-            write!(stdout, "SIGN-OFF: local node closed cleanly.")?;
+            write!(
+                stdout,
+                "{}",
+                fit_terminal_line("SIGN-OFF: local node closed cleanly.", options.columns)
+            )?;
             stdout.flush()?;
             break;
         }
@@ -180,19 +237,26 @@ fn handle_raw_key(
     command_entry: &mut CommandEntry,
     key: KeyEvent,
 ) -> bool {
+    if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c' | 'C'))
+    {
+        return true;
+    }
+
     if command_entry.active {
         return handle_command_entry_key(game, command_entry, key);
     }
 
-    if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c' | 'C'))
-    {
-        return true;
+    if key.modifiers.contains(KeyModifiers::CONTROL) || key.modifiers.contains(KeyModifiers::ALT) {
+        game.status =
+            "MODIFIED KEY: Ctrl/Alt combinations are reserved; press ? for movement help.".into();
+        return false;
     }
 
     match key.code {
         KeyCode::Char(':') => {
             command_entry.active = true;
             command_entry.buffer.clear();
+            command_entry.overflowed = false;
             game.status =
                 "COMMAND ENTRY: type an existing command; Enter runs it, Esc cancels.".into();
         }
@@ -227,31 +291,45 @@ fn handle_command_entry_key(
     command_entry: &mut CommandEntry,
     key: KeyEvent,
 ) -> bool {
+    if key.modifiers.contains(KeyModifiers::CONTROL) || key.modifiers.contains(KeyModifiers::ALT) {
+        game.status = "COMMAND ENTRY: modified keys are not accepted; Esc cancels.".into();
+        return false;
+    }
+
     match key.code {
         KeyCode::Esc => {
             command_entry.active = false;
             command_entry.buffer.clear();
+            command_entry.overflowed = false;
             game.status = "COMMAND CANCELLED: immediate movement restored.".into();
         }
         KeyCode::Enter => {
             command_entry.active = false;
             let line = std::mem::take(&mut command_entry.buffer);
+            if command_entry.overflowed {
+                command_entry.overflowed = false;
+                game.status = format!(
+                    "COMMAND LIMIT: maximum {COMMAND_BUFFER_LIMIT} bytes; overlong command discarded."
+                );
+                return false;
+            }
             match parse(&line) {
                 Ok(command) => return game.execute(command),
                 Err(error) => game.status = format!("BAD CUT: {error}"),
             }
         }
         KeyCode::Backspace => {
-            command_entry.buffer.pop();
+            if !command_entry.overflowed {
+                command_entry.buffer.pop();
+            }
         }
-        KeyCode::Char(character)
-            if !key.modifiers.contains(KeyModifiers::CONTROL)
-                && character.is_ascii()
-                && !character.is_ascii_control() =>
-        {
-            if command_entry.buffer.len() < COMMAND_BUFFER_LIMIT {
+        KeyCode::Char(character) if character.is_ascii() && !character.is_ascii_control() => {
+            if command_entry.overflowed {
+                game.status = format!("COMMAND LIMIT: maximum {COMMAND_BUFFER_LIMIT} bytes.");
+            } else if command_entry.buffer.len() < COMMAND_BUFFER_LIMIT {
                 command_entry.buffer.push(character);
             } else {
+                command_entry.overflowed = true;
                 game.status = format!("COMMAND LIMIT: maximum {COMMAND_BUFFER_LIMIT} bytes.");
             }
         }
@@ -279,16 +357,27 @@ fn redraw_raw(
             input.binding_summary()
         )
     };
-    write!(stdout, "{:<width$}", bottom, width = options.columns)?;
+    write!(stdout, "{}", fit_terminal_line(&bottom, options.columns))?;
     stdout.flush()
+}
+
+fn fit_terminal_line(value: &str, width: usize) -> String {
+    let mut line = value.chars().take(width).collect::<String>();
+    let visible = line.chars().count();
+    if visible < width {
+        line.push_str(&" ".repeat(width - visible));
+    }
+    line
 }
 
 fn validate_cli_args(args: &[String]) -> Result<(), String> {
     let mut index = 0;
     while index < args.len() {
         let arg = &args[index];
-        if matches!(arg.as_str(), "--demo" | "--line")
-            || arg.starts_with("--size=")
+        if matches!(
+            arg.as_str(),
+            "--demo" | "--line" | "--help" | "-h" | "--version" | "-V"
+        ) || arg.starts_with("--size=")
             || arg.starts_with("--keys=")
             || arg.starts_with("--bind=")
         {
@@ -296,13 +385,21 @@ fn validate_cli_args(args: &[String]) -> Result<(), String> {
             continue;
         }
         if matches!(arg.as_str(), "--size" | "--keys" | "--bind") {
-            if args.get(index + 1).is_none() {
+            if args
+                .get(index + 1)
+                .is_none_or(|value| value.starts_with('-'))
+            {
                 return Err(format!("{arg} requires a value"));
             }
             index += 2;
             continue;
         }
-        return Err(format!("unknown argument '{arg}'; use --help for supported options"));
+        return Err(format!(
+            "unknown argument '{arg}'; use --help for supported options"
+        ));
+    }
+    if args.iter().any(|arg| arg == "--demo") && args.iter().any(|arg| arg == "--line") {
+        return Err("--demo and --line select incompatible execution modes".into());
     }
     Ok(())
 }
@@ -371,17 +468,42 @@ mod tests {
     fn cli_rejects_unknown_flags_and_positional_arguments() {
         for values in [["--szie=80x24"], ["mystery"]] {
             let args = values.into_iter().map(str::to_string).collect::<Vec<_>>();
-            assert!(validate_cli_args(&args).unwrap_err().contains("unknown argument"));
+            assert!(validate_cli_args(&args)
+                .unwrap_err()
+                .contains("unknown argument"));
         }
 
-        let missing_value = ["--bind"].into_iter().map(str::to_string).collect::<Vec<_>>();
-        assert_eq!(validate_cli_args(&missing_value).unwrap_err(), "--bind requires a value");
+        let missing_value = ["--bind"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            validate_cli_args(&missing_value).unwrap_err(),
+            "--bind requires a value"
+        );
 
         let valid = ["--demo", "--size", "80x24", "--keys=wasd", "--bind", "up=w"]
             .into_iter()
             .map(str::to_string)
             .collect::<Vec<_>>();
         assert_eq!(validate_cli_args(&valid), Ok(()));
+
+        let hidden_unknown = ["--help", "--typo"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert!(validate_cli_args(&hidden_unknown)
+            .unwrap_err()
+            .contains("unknown argument"));
+
+        let flag_as_value = ["--keys", "--demo"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            validate_cli_args(&flag_as_value).unwrap_err(),
+            "--keys requires a value"
+        );
     }
 
     #[test]
@@ -402,10 +524,62 @@ mod tests {
             .into_iter()
             .map(str::to_string)
             .collect::<Vec<_>>();
-        assert_eq!(validate_cli_args(&args), Ok(()));
+        assert_eq!(
+            validate_cli_args(&args).unwrap_err(),
+            "--demo and --line select incompatible execution modes"
+        );
+    }
 
-        let demo = args.iter().any(|arg| arg == "--demo");
-        let force_line = args.iter().any(|arg| arg == "--line");
-        assert!(demo && force_line);
+    #[test]
+    fn bounded_line_reader_discards_the_whole_overlong_command() {
+        let mut bytes = vec![b'x'; COMMAND_BUFFER_LIMIT + 40];
+        bytes.extend_from_slice(b"\nstory\r\n");
+        let mut input = io::Cursor::new(bytes);
+
+        assert_eq!(
+            read_bounded_command_line(&mut input).unwrap(),
+            CommandLineRead::TooLong
+        );
+        assert_eq!(
+            read_bounded_command_line(&mut input).unwrap(),
+            CommandLineRead::Line("story".into())
+        );
+        assert_eq!(
+            read_bounded_command_line(&mut input).unwrap(),
+            CommandLineRead::Eof
+        );
+    }
+
+    #[test]
+    fn raw_command_overflow_never_executes_the_truncated_prefix() {
+        let mut game = Game::starter();
+        let mut entry = CommandEntry {
+            active: true,
+            ..CommandEntry::default()
+        };
+        for character in std::iter::once('q')
+            .chain(std::iter::repeat_n(' ', COMMAND_BUFFER_LIMIT - 1))
+            .chain(std::iter::once('x'))
+        {
+            assert!(!handle_command_entry_key(
+                &mut game,
+                &mut entry,
+                KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
+            ));
+        }
+        assert!(entry.overflowed);
+        assert!(!handle_command_entry_key(
+            &mut game,
+            &mut entry,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        ));
+        assert!(game.status.contains("overlong command discarded"));
+    }
+
+    #[test]
+    fn terminal_prompt_line_is_clipped_and_padded_to_exact_width() {
+        assert_eq!(fit_terminal_line("PLAY [both]", 10), "PLAY [both");
+        assert_eq!(fit_terminal_line("q", 4), "q   ");
+        assert_eq!(fit_terminal_line("anything", 0), "");
     }
 }
