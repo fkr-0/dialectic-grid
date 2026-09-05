@@ -11,6 +11,8 @@ use dialectic_grid::render::{
     material_catalog, render_with_options, RenderOptions, DEFAULT_COLUMNS, DEFAULT_ROWS,
 };
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 fn main() {
     if let Err(error) = run() {
         eprintln!("dialectic-grid: {error}");
@@ -20,8 +22,12 @@ fn main() {
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
+        println!("dialectic-grid {VERSION}");
+        return Ok(());
+    }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        println!("Dialectic Grid 0.1.0 - terminal-native 2D knowledge world");
+        println!("Dialectic Grid {VERSION} - terminal-native 2D knowledge world");
         println!(
             "cargo run -- [--demo] [--line] [--size COLSxROWS] [--keys wasd|hjkl|both] [--bind DIRECTION=KEYS]"
         );

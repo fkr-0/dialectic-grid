@@ -2,7 +2,7 @@
 
 Federated terminal-native 2D knowledge MMORPG and governance playground in Rust.
 
-The current 0.1.0 vertical slice is deliberately small; gameplay/world semantics remain dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle. It is already a real 48x20 world model rendered in a terminal, not a text-menu mock. Players move through the map, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas suitable for a later federation layer.
+The current 0.2.0 release keeps gameplay/world semantics dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle. It is already a real 48x20 world model rendered in a terminal, not a text-menu mock. Players move through the map, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas suitable for a later federation layer.
 
 The visual language is original: Cypher Yard, neon grid floors, ink walls, archive booths, breakbeat/cypher status language, and a limited ANSI palette evoke a 1990s boom-bap/graffiti atmosphere without copying lyrics, logos, album art, or artist-specific visual work.
 
@@ -10,6 +10,7 @@ The visual language is original: Cypher Yard, neon grid floors, ink walls, archi
 
 ```bash
 cargo run
+cargo run -- --version
 ```
 
 When both stdin and stdout are real TTYs, `cargo run` starts directly in immediate-play mode. Movement is single-key and needs no Enter: the default `both` profile accepts both `W/A/S/D` and Vim-style `H/J/K/L` aliases. Every accepted direction becomes the existing `Command::Move(dx,dy)` and the frame is redrawn from authoritative `Game` state; the renderer is never movement authority.
