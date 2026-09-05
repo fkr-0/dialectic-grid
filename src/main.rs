@@ -281,14 +281,23 @@ fn redraw_raw(
 
 fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
     let mut requested = std::env::var("DIALECTIC_GRID_SIZE").ok();
+    let mut cli_size_seen = false;
     let mut index = 0;
     while index < args.len() {
         if let Some(value) = args[index].strip_prefix("--size=") {
+            if cli_size_seen {
+                return Err("--size may be specified only once".into());
+            }
+            cli_size_seen = true;
             requested = Some(value.to_string());
         } else if args[index] == "--size" {
+            if cli_size_seen {
+                return Err("--size may be specified only once".into());
+            }
             let value = args
                 .get(index + 1)
                 .ok_or_else(|| "--size requires COLSxROWS".to_string())?;
+            cli_size_seen = true;
             requested = Some(value.clone());
             index += 1;
         }
@@ -328,5 +337,17 @@ mod tests {
         assert!(parse_dimensions("80").is_err());
         assert!(parse_dimensions("0x24").is_err());
         assert!(parse_dimensions("999x24").is_err());
+    }
+
+    #[test]
+    fn repeated_cli_size_is_rejected_instead_of_silently_using_the_last_value() {
+        let args = ["--size=80x24", "--size", "120x30"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            requested_size(&args).unwrap_err(),
+            "--size may be specified only once"
+        );
     }
 }
