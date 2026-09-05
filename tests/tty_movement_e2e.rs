@@ -1,8 +1,10 @@
 #![cfg(unix)]
 
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStringExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -52,6 +54,9 @@ impl PtyApp {
         command
             .args(["--size", size.as_str()])
             .args(extra_args)
+            .env_remove("DIALECTIC_GRID_SIZE")
+            .env_remove("DIALECTIC_GRID_KEYS")
+            .env_remove("DIALECTIC_GRID_BINDINGS")
             .env("NO_COLOR", "1")
             .stdin(Stdio::from(stdin_fd))
             .stdout(Stdio::from(stdout_fd))
@@ -164,6 +169,50 @@ impl PtyApp {
             );
         }
     }
+}
+
+#[test]
+fn non_utf8_environment_overrides_fail_closed_with_named_diagnostics() {
+    for name in [
+        "DIALECTIC_GRID_SIZE",
+        "DIALECTIC_GRID_KEYS",
+        "DIALECTIC_GRID_BINDINGS",
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+            .arg("--demo")
+            .env_remove("DIALECTIC_GRID_SIZE")
+            .env_remove("DIALECTIC_GRID_KEYS")
+            .env_remove("DIALECTIC_GRID_BINDINGS")
+            .env(name, OsString::from_vec(vec![0xff]))
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run non-UTF-8 environment validation case");
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(name),
+            "unexpected stderr for {name}: {stderr}"
+        );
+        assert!(
+            stderr.contains("UTF-8"),
+            "unexpected stderr for {name}: {stderr}"
+        );
+    }
+
+    let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+        .args(["--demo", "--size", "80x24"])
+        .env("DIALECTIC_GRID_SIZE", "not-a-size")
+        .env_remove("DIALECTIC_GRID_KEYS")
+        .env_remove("DIALECTIC_GRID_BINDINGS")
+        .env("NO_COLOR", "1")
+        .output()
+        .expect("run overridden invalid size environment case");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("DIALECTIC_GRID_SIZE"),
+        "CLI size silently hid malformed environment size: {stderr}"
+    );
 }
 
 impl Drop for PtyApp {

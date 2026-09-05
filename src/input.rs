@@ -14,6 +14,16 @@ pub enum Direction {
     Right,
 }
 
+fn read_process_env(name: &str) -> Result<Option<String>, String> {
+    match std::env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => {
+            Err(format!("{name} must contain valid UTF-8 text"))
+        }
+    }
+}
+
 impl Direction {
     pub const ALL: [Self; 4] = [Self::Up, Self::Left, Self::Down, Self::Right];
 
@@ -218,8 +228,8 @@ impl InputConfig {
     }
 
     pub fn from_process(args: &[String]) -> Result<Self, String> {
-        let env_profile = std::env::var(ENV_KEY_PROFILE).ok();
-        let env_bindings = std::env::var(ENV_KEY_BINDINGS).ok();
+        let env_profile = read_process_env(ENV_KEY_PROFILE)?;
+        let env_bindings = read_process_env(ENV_KEY_BINDINGS)?;
         Self::resolve(args, env_profile.as_deref(), env_bindings.as_deref())
     }
 

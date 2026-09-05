@@ -405,7 +405,7 @@ fn validate_cli_args(args: &[String]) -> Result<(), String> {
 }
 
 fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
-    let mut requested = std::env::var("DIALECTIC_GRID_SIZE").ok();
+    let mut cli_requested = None;
     let mut cli_size_seen = false;
     let mut index = 0;
     while index < args.len() {
@@ -414,7 +414,7 @@ fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
                 return Err("--size may be specified only once".into());
             }
             cli_size_seen = true;
-            requested = Some(value.to_string());
+            cli_requested = Some(value.to_string());
         } else if args[index] == "--size" {
             if cli_size_seen {
                 return Err("--size may be specified only once".into());
@@ -423,16 +423,25 @@ fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
                 .get(index + 1)
                 .ok_or_else(|| "--size requires COLSxROWS".to_string())?;
             cli_size_seen = true;
-            requested = Some(value.clone());
+            cli_requested = Some(value.clone());
             index += 1;
         }
         index += 1;
     }
 
-    match requested {
-        Some(value) => parse_dimensions(&value),
-        None => Ok((DEFAULT_COLUMNS, DEFAULT_ROWS)),
-    }
+    let cli_size = cli_requested.as_deref().map(parse_dimensions).transpose()?;
+    let env_size = match std::env::var("DIALECTIC_GRID_SIZE") {
+        Ok(value) => Some(
+            parse_dimensions(&value).map_err(|error| format!("DIALECTIC_GRID_SIZE: {error}"))?,
+        ),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            return Err("DIALECTIC_GRID_SIZE must contain valid UTF-8 text".into());
+        }
+    };
+    Ok(cli_size
+        .or(env_size)
+        .unwrap_or((DEFAULT_COLUMNS, DEFAULT_ROWS)))
 }
 
 fn parse_dimensions(value: &str) -> Result<(usize, usize), String> {
