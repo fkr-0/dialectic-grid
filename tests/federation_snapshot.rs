@@ -35,13 +35,14 @@ fn publish_world(
 ) -> Vec<u8> {
     let mut candidate = source.receiver().state.world.clone();
     let event = candidate
-        .apply_edit(
+        .apply_edit_authorized(
             "builder-7",
             EditOperation::Set {
                 coord: Coord::new(x, 6),
                 material,
             },
             &[],
+            source.receiver().state.governance.revision(),
         )
         .unwrap();
     let packet = journal.publish(SemanticEvent::World(event)).unwrap();

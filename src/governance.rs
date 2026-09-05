@@ -199,6 +199,8 @@ pub struct GovernanceEvent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GovernanceState {
     revision: u64,
+    history_base_revision: u64,
+    history_base_rules: WorldRules,
     next_proposal: u64,
     next_event: u64,
     electorate: BTreeSet<String>,
@@ -209,6 +211,8 @@ pub struct GovernanceState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FederationGovernanceSnapshot {
     pub revision: u64,
+    pub history_base_revision: u64,
+    pub history_base_rules: WorldRules,
     pub next_proposal: u64,
     pub next_event: u64,
     pub electorate: BTreeSet<String>,
@@ -224,6 +228,8 @@ impl GovernanceState {
     {
         Self {
             revision: 0,
+            history_base_revision: 0,
+            history_base_rules: WorldRules::default(),
             next_proposal: 1,
             next_event: 1,
             electorate: voters.into_iter().map(Into::into).collect(),
@@ -256,10 +262,62 @@ impl GovernanceState {
         &self.events
     }
 
+    /// Reconstruct the exact rule deck authorized by accepted governance
+    /// history at `revision` rather than trusting the world's current rules.
+    pub fn rules_at_revision(&self, revision: u64) -> Result<WorldRules, GovernanceError> {
+        if revision < self.history_base_revision || revision > self.revision {
+            return Err(GovernanceError::HistoricalRevisionUnavailable {
+                requested: revision,
+                earliest: self.history_base_revision,
+                current: self.revision,
+            });
+        }
+
+        let mut current_revision = self.history_base_revision;
+        let mut rules = self.history_base_rules;
+        if revision == current_revision {
+            return Ok(rules);
+        }
+        for event in &self.events {
+            if event.base_revision != current_revision
+                || event.revision != current_revision.saturating_add(1)
+            {
+                return Err(GovernanceError::InvalidSnapshot(
+                    "governance history is not a contiguous rule-revision chain",
+                ));
+            }
+            if event.accepted {
+                event.change.apply(&mut rules);
+            }
+            current_revision = event.revision;
+            if current_revision == revision {
+                return Ok(rules);
+            }
+        }
+
+        Err(GovernanceError::HistoricalRevisionUnavailable {
+            requested: revision,
+            earliest: self.history_base_revision,
+            current: self.revision,
+        })
+    }
+
     pub(crate) fn federation_snapshot(&self, event_limit: usize) -> FederationGovernanceSnapshot {
         let start = self.events.len().saturating_sub(event_limit);
+        let mut history_base_revision = self.history_base_revision;
+        let mut history_base_rules = self.history_base_rules;
+        for event in &self.events[..start] {
+            debug_assert_eq!(event.base_revision, history_base_revision);
+            debug_assert_eq!(event.revision, history_base_revision.saturating_add(1));
+            if event.accepted {
+                event.change.apply(&mut history_base_rules);
+            }
+            history_base_revision = event.revision;
+        }
         FederationGovernanceSnapshot {
             revision: self.revision,
+            history_base_revision,
+            history_base_rules,
             next_proposal: self.next_proposal,
             next_event: self.next_event,
             electorate: self.electorate.clone(),
@@ -275,6 +333,16 @@ impl GovernanceState {
         {
             return Err(GovernanceError::InvalidSnapshot(
                 "governance counters/electorate are invalid",
+            ));
+        }
+        if snapshot.history_base_revision > snapshot.revision {
+            return Err(GovernanceError::InvalidSnapshot(
+                "governance history base is ahead of current revision",
+            ));
+        }
+        if !valid_rule_deck(snapshot.history_base_rules) {
+            return Err(GovernanceError::InvalidSnapshot(
+                "governance history base rules are outside supported bounds",
             ));
         }
         let max_proposal = snapshot.proposals.keys().map(|id| id.0).max().unwrap_or(0);
@@ -306,26 +374,34 @@ impl GovernanceState {
             }
         }
 
-        let mut previous_event = None;
+        let mut expected_revision = snapshot.history_base_revision;
+        let mut previous_event_sequence = None;
         for event in &snapshot.events {
             event.change.validate()?;
             if event.event_sequence == 0
                 || event.proposal_id.0 == 0
-                || event.revision != event.base_revision.saturating_add(1)
+                || event.base_revision != expected_revision
+                || event.revision != expected_revision.saturating_add(1)
                 || event.revision > snapshot.revision
             {
                 return Err(GovernanceError::InvalidSnapshot(
                     "governance audit event is malformed",
                 ));
             }
-            if let Some((sequence, revision)) = previous_event {
-                if event.event_sequence <= sequence || event.revision <= revision {
+            if let Some(previous) = previous_event_sequence {
+                if event.event_sequence <= previous {
                     return Err(GovernanceError::InvalidSnapshot(
                         "governance audit tail is not monotonic",
                     ));
                 }
             }
-            previous_event = Some((event.event_sequence, event.revision));
+            previous_event_sequence = Some(event.event_sequence);
+            expected_revision = event.revision;
+        }
+        if expected_revision != snapshot.revision {
+            return Err(GovernanceError::InvalidSnapshot(
+                "governance audit tail does not reach current revision",
+            ));
         }
         if snapshot
             .events
@@ -339,6 +415,8 @@ impl GovernanceState {
 
         Ok(Self {
             revision: snapshot.revision,
+            history_base_revision: snapshot.history_base_revision,
+            history_base_rules: snapshot.history_base_rules,
             next_proposal: snapshot.next_proposal,
             next_event: snapshot.next_event,
             electorate: snapshot.electorate,
@@ -492,6 +570,11 @@ pub enum GovernanceError {
         base: u64,
         incoming: u64,
     },
+    HistoricalRevisionUnavailable {
+        requested: u64,
+        earliest: u64,
+        current: u64,
+    },
     InvalidSnapshot(&'static str),
 }
 
@@ -516,9 +599,23 @@ impl fmt::Display for GovernanceError {
                 f,
                 "governance revision mismatch: local={local} base={base} incoming={incoming}"
             ),
+            Self::HistoricalRevisionUnavailable {
+                requested,
+                earliest,
+                current,
+            } => write!(
+                f,
+                "governance revision {requested} is outside retained history {earliest}..={current}"
+            ),
             Self::InvalidSnapshot(message) => write!(f, "invalid governance snapshot: {message}"),
         }
     }
 }
 
 impl std::error::Error for GovernanceError {}
+
+fn valid_rule_deck(rules: WorldRules) -> bool {
+    (1..=4096).contains(&rules.max_edit_cells)
+        && (1..=4096).contains(&rules.max_fill_cells)
+        && (0..=8).contains(&rules.protected_margin)
+}

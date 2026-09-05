@@ -23,7 +23,8 @@ pub mod snapshot;
 pub mod transport;
 
 pub const PROTOCOL_MAGIC: [u8; 4] = *b"DGF1";
-pub const PROTOCOL_VERSION: u8 = 1;
+pub const LEGACY_PROTOCOL_VERSION: u8 = 1;
+pub const PROTOCOL_VERSION: u8 = 2;
 pub const MAX_ENVELOPE_BYTES: usize = 4096;
 pub const MAX_ACTOR_BYTES: usize = 64;
 pub const MAX_SUBJECT_BYTES: usize = 64;
@@ -130,7 +131,7 @@ impl EventEnvelope {
 
     pub fn encode(&self) -> Result<Vec<u8>, ProtocolError> {
         self.validate()?;
-        let payload = encode_semantic_event(&self.event)?;
+        let payload = encode_semantic_event(self.version, &self.event)?;
         let total = HEADER_BYTES
             .checked_add(payload.len())
             .ok_or(ProtocolError::IntegerOverflow("envelope size"))?;
@@ -172,7 +173,7 @@ impl EventEnvelope {
             return Err(ProtocolError::BadMagic);
         }
         let version = bytes[4];
-        if version != PROTOCOL_VERSION {
+        if !matches!(version, LEGACY_PROTOCOL_VERSION | PROTOCOL_VERSION) {
             return Err(ProtocolError::UnsupportedVersion(version));
         }
         let kind = bytes[5];
@@ -210,7 +211,7 @@ impl EventEnvelope {
             origin: NodeIdentity::new(peer, node),
             sequence,
         };
-        let event = decode_semantic_event(kind, payload)?;
+        let event = decode_semantic_event(version, kind, payload)?;
         let envelope = Self {
             version,
             event_id,
@@ -221,7 +222,7 @@ impl EventEnvelope {
     }
 
     fn validate(&self) -> Result<(), ProtocolError> {
-        if self.version != PROTOCOL_VERSION {
+        if !matches!(self.version, LEGACY_PROTOCOL_VERSION | PROTOCOL_VERSION) {
             return Err(ProtocolError::UnsupportedVersion(self.version));
         }
         if self.event_id.sequence == 0 {
@@ -229,7 +230,7 @@ impl EventEnvelope {
                 "transport sequence must start at one",
             ));
         }
-        validate_semantic_event(self.event_id.origin, &self.event)
+        validate_semantic_event(self.version, self.event_id.origin, &self.event)
     }
 }
 
@@ -605,14 +606,39 @@ impl ReplicaState {
     fn apply(&mut self, event: &SemanticEvent) -> Result<(), Divergence> {
         match event {
             SemanticEvent::World(event) => {
-                if event.changes.len() > self.world.rules.max_edit_cells {
-                    return Err(Divergence::WorldPolicyLimit {
-                        requested: event.changes.len(),
-                        limit: self.world.rules.max_edit_cells,
+                self.validate_governance_rule_projection()?;
+                let governance_revision = event
+                    .governance_revision
+                    .ok_or(Divergence::MissingWorldGovernanceProvenance)?;
+                let current_governance_revision = self.governance.revision();
+                if governance_revision != current_governance_revision {
+                    return Err(Divergence::WorldGovernanceRevisionMismatch {
+                        claimed: governance_revision,
+                        current: current_governance_revision,
                     });
                 }
+                let historical_rules = self
+                    .governance
+                    .rules_at_revision(governance_revision)
+                    .map_err(Divergence::WorldGovernanceProvenance)?;
+                if event.changes.len() > historical_rules.max_edit_cells {
+                    return Err(Divergence::WorldPolicyLimit {
+                        requested: event.changes.len(),
+                        limit: historical_rules.max_edit_cells,
+                    });
+                }
+                if matches!(event.operation, EditOperation::FloodFill { .. })
+                    && event.changes.len() > historical_rules.max_fill_cells
+                {
+                    return Err(Divergence::WorldPolicyLimit {
+                        requested: event.changes.len(),
+                        limit: historical_rules.max_fill_cells,
+                    });
+                }
+                let mut authorization_world = self.world.clone();
+                authorization_world.rules = historical_rules;
                 for delta in &event.changes {
-                    if !self.world.can_actor_edit(&event.actor, delta.coord) {
+                    if !authorization_world.can_actor_edit(&event.actor, delta.coord) {
                         return Err(Divergence::WorldPolicy {
                             actor: event.actor.clone(),
                             coord: delta.coord,
@@ -633,10 +659,13 @@ impl ReplicaState {
                 self.learning.insert(subject.clone(), learner);
                 Ok(())
             }
-            SemanticEvent::Governance(event) => self
-                .governance
-                .apply_event(event, &mut self.world.rules)
-                .map_err(Divergence::Governance),
+            SemanticEvent::Governance(event) => {
+                self.validate_governance_rule_projection().and_then(|()| {
+                    self.governance
+                        .apply_event(event, &mut self.world.rules)
+                        .map_err(Divergence::Governance)
+                })
+            }
             SemanticEvent::Interaction { subject, event } => {
                 if !self.learning.contains_key(subject) && self.learning.len() >= MAX_LEARNERS {
                     return Err(Divergence::LearnerCapacity(MAX_LEARNERS));
@@ -648,11 +677,27 @@ impl ReplicaState {
             }
         }
     }
+
+    fn validate_governance_rule_projection(&self) -> Result<(), Divergence> {
+        let revision = self.governance.revision();
+        let authorized = self
+            .governance
+            .rules_at_revision(revision)
+            .map_err(Divergence::WorldGovernanceProvenance)?;
+        if self.world.rules != authorized {
+            return Err(Divergence::GovernanceRuleProjection { revision });
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Divergence {
     World(DeltaError),
+    MissingWorldGovernanceProvenance,
+    WorldGovernanceProvenance(GovernanceError),
+    WorldGovernanceRevisionMismatch { claimed: u64, current: u64 },
+    GovernanceRuleProjection { revision: u64 },
     WorldPolicy { actor: String, coord: Coord },
     WorldPolicyLimit { requested: usize, limit: usize },
     WorldMaterial(MaterialId),
@@ -671,8 +716,24 @@ impl fmt::Display for Divergence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::World(error) => write!(f, "world divergence: {error}"),
+            Self::MissingWorldGovernanceProvenance => write!(
+                f,
+                "world divergence: edit has no governance authorization revision"
+            ),
+            Self::WorldGovernanceProvenance(error) => write!(
+                f,
+                "world divergence: governance authorization provenance is invalid: {error}"
+            ),
+            Self::WorldGovernanceRevisionMismatch { claimed, current } => write!(
+                f,
+                "world divergence: edit claims governance revision {claimed} but accepted history is at revision {current}"
+            ),
+            Self::GovernanceRuleProjection { revision } => write!(
+                f,
+                "governance divergence: projected world rules contradict governance revision {revision}"
+            ),
             Self::WorldPolicy { actor, coord } => write!(f, "world divergence: actor '{actor}' is not authorized at {},{}", coord.x, coord.y),
-            Self::WorldPolicyLimit { requested, limit } => write!(f, "world divergence: event touches {requested} cells but current rule limit is {limit}"),
+            Self::WorldPolicyLimit { requested, limit } => write!(f, "world divergence: event touches {requested} cells but authorized rule limit is {limit}"),
             Self::WorldMaterial(material) => write!(f, "world divergence: {} is not remotely buildable", material.def().key),
             Self::LearningSequence { expected, incoming } => write!(f, "learning divergence: expected event {expected}, got {incoming}"),
             Self::LearningMastery { local, incoming_before } => write!(f, "learning divergence: local mastery {local} does not match incoming precondition {incoming_before}"),
@@ -932,6 +993,7 @@ impl DeterministicLink {
 }
 
 fn validate_semantic_event(
+    version: u8,
     origin: NodeIdentity,
     event: &SemanticEvent,
 ) -> Result<(), ProtocolError> {
@@ -960,6 +1022,20 @@ fn validate_semantic_event(
                 return Err(ProtocolError::Malformed(
                     "world revisions are not consecutive",
                 ));
+            }
+            match (version, event.governance_revision) {
+                (PROTOCOL_VERSION, Some(_)) | (LEGACY_PROTOCOL_VERSION, None) => {}
+                (PROTOCOL_VERSION, None) => {
+                    return Err(ProtocolError::Malformed(
+                        "world event is missing governance authorization provenance",
+                    ));
+                }
+                (LEGACY_PROTOCOL_VERSION, Some(_)) => {
+                    return Err(ProtocolError::Malformed(
+                        "legacy world event unexpectedly carries governance provenance",
+                    ));
+                }
+                _ => return Err(ProtocolError::UnsupportedVersion(version)),
             }
             let mut seen = BTreeSet::new();
             for delta in &event.changes {
@@ -1069,10 +1145,10 @@ fn validate_tally(tally: Tally) -> Result<(), ProtocolError> {
     Ok(())
 }
 
-fn encode_semantic_event(event: &SemanticEvent) -> Result<Vec<u8>, ProtocolError> {
+fn encode_semantic_event(version: u8, event: &SemanticEvent) -> Result<Vec<u8>, ProtocolError> {
     let mut out = Vec::new();
     match event {
-        SemanticEvent::World(event) => encode_world_event(&mut out, event)?,
+        SemanticEvent::World(event) => encode_world_event(&mut out, version, event)?,
         SemanticEvent::Learning { subject, event } => {
             put_short_string(&mut out, "learning subject", subject, MAX_SUBJECT_BYTES)?;
             encode_learning_event(&mut out, event);
@@ -1086,10 +1162,14 @@ fn encode_semantic_event(event: &SemanticEvent) -> Result<Vec<u8>, ProtocolError
     Ok(out)
 }
 
-fn decode_semantic_event(kind: u8, payload: &[u8]) -> Result<SemanticEvent, ProtocolError> {
+fn decode_semantic_event(
+    version: u8,
+    kind: u8,
+    payload: &[u8],
+) -> Result<SemanticEvent, ProtocolError> {
     let mut reader = Reader::new(payload);
     let event = match kind {
-        1 => SemanticEvent::World(decode_world_event(&mut reader)?),
+        1 => SemanticEvent::World(decode_world_event(&mut reader, version)?),
         2 => {
             let subject = reader.short_string("learning subject", MAX_SUBJECT_BYTES)?;
             let event = decode_learning_event(&mut reader)?;
@@ -1114,7 +1194,11 @@ fn decode_semantic_event(kind: u8, payload: &[u8]) -> Result<SemanticEvent, Prot
     Ok(event)
 }
 
-fn encode_world_event(out: &mut Vec<u8>, event: &EditEvent) -> Result<(), ProtocolError> {
+fn encode_world_event(
+    out: &mut Vec<u8>,
+    version: u8,
+    event: &EditEvent,
+) -> Result<(), ProtocolError> {
     out.extend_from_slice(&event.event_id.node.to_le_bytes());
     out.extend_from_slice(&event.event_id.sequence.to_le_bytes());
     put_short_string(out, "actor", &event.actor, MAX_ACTOR_BYTES)?;
@@ -1129,10 +1213,27 @@ fn encode_world_event(out: &mut Vec<u8>, event: &EditEvent) -> Result<(), Protoc
         out.extend_from_slice(&material_tag(delta.before).to_le_bytes());
         out.extend_from_slice(&material_tag(delta.after).to_le_bytes());
     }
+    match version {
+        PROTOCOL_VERSION => out.extend_from_slice(
+            &event
+                .governance_revision
+                .ok_or(ProtocolError::Malformed(
+                    "world event is missing governance authorization provenance",
+                ))?
+                .to_le_bytes(),
+        ),
+        LEGACY_PROTOCOL_VERSION if event.governance_revision.is_none() => {}
+        LEGACY_PROTOCOL_VERSION => {
+            return Err(ProtocolError::Malformed(
+                "legacy world event unexpectedly carries governance provenance",
+            ));
+        }
+        _ => return Err(ProtocolError::UnsupportedVersion(version)),
+    }
     Ok(())
 }
 
-fn decode_world_event(reader: &mut Reader<'_>) -> Result<EditEvent, ProtocolError> {
+fn decode_world_event(reader: &mut Reader<'_>, version: u8) -> Result<EditEvent, ProtocolError> {
     let event_id = EventId {
         node: reader.u32()?,
         sequence: reader.u64()?,
@@ -1156,11 +1257,17 @@ fn decode_world_event(reader: &mut Reader<'_>) -> Result<EditEvent, ProtocolErro
             after: decode_material(reader.u16()?)?,
         });
     }
+    let governance_revision = match version {
+        PROTOCOL_VERSION => Some(reader.u64()?),
+        LEGACY_PROTOCOL_VERSION => None,
+        _ => return Err(ProtocolError::UnsupportedVersion(version)),
+    };
     Ok(EditEvent {
         event_id,
         actor,
         base_revision,
         revision,
+        governance_revision,
         operation,
         changes,
     })

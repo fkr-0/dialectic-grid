@@ -2006,21 +2006,26 @@ impl Game {
             self.status = "BUILDER OFF: use 'build on' first.".into();
             return false;
         }
-        match self
-            .world
-            .apply_edit(&self.player.id, operation, &[self.player.pos])
-        {
+        match self.world.apply_edit_authorized(
+            &self.player.id,
+            operation,
+            &[self.player.pos],
+            self.governance.revision(),
+        ) {
             Ok(event) => {
                 let count = event.changes.len();
                 let event_id = event.event_id;
                 let revision = event.revision;
+                let governance_revision = event
+                    .governance_revision
+                    .expect("new local edits always carry governance provenance");
                 self.events.push(event);
                 if self.events.len() > EVENT_LOG_LIMIT {
                     self.events.remove(0);
                 }
                 self.status = format!(
-                    "WORLD DELTA: node {} event {} -> rev {} ({} cells)",
-                    event_id.node, event_id.sequence, revision, count
+                    "WORLD DELTA: node {} event {} -> world-rev {} under gov-rev {} ({} cells)",
+                    event_id.node, event_id.sequence, revision, governance_revision, count
                 );
                 true
             }
@@ -2526,11 +2531,14 @@ impl Game {
     fn event_summary(&self) -> String {
         match self.events.last() {
             Some(event) => format!(
-                "DELTA LOG: {} kept; latest {}:{} rev {} changed {} cells",
+                "DELTA LOG: {} kept; latest {}:{} world-rev {} auth-gov-rev={} changed {} cells",
                 self.events.len(),
                 event.event_id.node,
                 event.event_id.sequence,
                 event.revision,
+                event
+                    .governance_revision
+                    .map_or_else(|| "legacy-missing".into(), |revision| revision.to_string()),
                 event.changes.len()
             ),
             None => "DELTA LOG: no player edits yet.".into(),

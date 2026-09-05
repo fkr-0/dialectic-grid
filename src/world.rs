@@ -250,6 +250,12 @@ pub struct EditEvent {
     pub actor: String,
     pub base_revision: u64,
     pub revision: u64,
+    /// Governance/rule-deck revision used when this edit was validated.
+    ///
+    /// `None` is reserved for decoding legacy federation events that predate
+    /// explicit authorization provenance. New local edits always carry a
+    /// concrete revision.
+    pub governance_revision: Option<u64>,
     pub operation: EditOperation,
     pub changes: Vec<CellDelta>,
 }
@@ -553,6 +559,16 @@ impl World {
         operation: EditOperation,
         occupied: &[Coord],
     ) -> Result<EditEvent, EditError> {
+        self.apply_edit_authorized(actor, operation, occupied, 0)
+    }
+
+    pub fn apply_edit_authorized(
+        &mut self,
+        actor: &str,
+        operation: EditOperation,
+        occupied: &[Coord],
+        governance_revision: u64,
+    ) -> Result<EditEvent, EditError> {
         let proposals = self.expand_operation(&operation)?;
         if proposals.len() > self.rules.max_edit_cells {
             return Err(EditError::TooLarge {
@@ -603,6 +619,7 @@ impl World {
             actor: actor.to_string(),
             base_revision,
             revision: self.revision,
+            governance_revision: Some(governance_revision),
             operation,
             changes,
         })

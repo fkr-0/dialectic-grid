@@ -1,7 +1,7 @@
 use dialectic_grid::federation::{
     DeterministicLink, Divergence, EventEnvelope, LinkAction, NodeIdentity, ProtocolError,
     ReceiveDisposition, ReceiveError, ReplicaReceiver, ReplicaState, SemanticEvent,
-    SemanticJournal,
+    SemanticJournal, TransportEventId, LEGACY_PROTOCOL_VERSION,
 };
 use dialectic_grid::governance::{GovernanceState, RuleChange, VoteChoice, VotingRule};
 use dialectic_grid::knowledge::{LearningEvent, QuestId};
@@ -255,6 +255,7 @@ fn protected_cells_are_revalidated_on_receive_and_cannot_be_overwritten_remotely
         actor: "guest".into(),
         base_revision: 0,
         revision: 1,
+        governance_revision: Some(0),
         operation: EditOperation::Set {
             coord,
             material: MaterialId::Brick,
@@ -274,6 +275,211 @@ fn protected_cells_are_revalidated_on_receive_and_cannot_be_overwritten_remotely
         Err(ReceiveError::Divergence(Divergence::WorldPolicy { coord: got, .. })) if got == coord
     ));
     assert_eq!(receiver.state.world.tile(coord), Some(before));
+}
+
+#[test]
+fn historical_governance_provenance_survives_later_rule_changes_and_forgery_is_atomic() {
+    let origin = NodeIdentity::new(0xA17, 1);
+    let mut governance = GovernanceState::starter();
+    let mut source_world = World::starter();
+
+    let permissive = governance
+        .propose(
+            "local-player",
+            RuleChange::MaxEditCells(8),
+            VotingRule::default_local(),
+        )
+        .unwrap();
+    governance
+        .vote(permissive, "local-player", VoteChoice::Yes)
+        .unwrap();
+    let permissive_event = governance
+        .resolve(permissive, &mut source_world.rules)
+        .unwrap();
+    assert_eq!(permissive_event.revision, 1);
+
+    let authorized_edit = source_world
+        .apply_edit_authorized(
+            "local-player",
+            EditOperation::Line {
+                start: Coord::new(3, 6),
+                end: Coord::new(8, 6),
+                material: MaterialId::Brick,
+            },
+            &[],
+            governance.revision(),
+        )
+        .unwrap();
+    assert_eq!(authorized_edit.governance_revision, Some(1));
+    assert_eq!(authorized_edit.changes.len(), 6);
+
+    let restrictive = governance
+        .propose(
+            "local-player",
+            RuleChange::MaxEditCells(4),
+            VotingRule::default_local(),
+        )
+        .unwrap();
+    governance
+        .vote(restrictive, "local-player", VoteChoice::Yes)
+        .unwrap();
+    let restrictive_event = governance
+        .resolve(restrictive, &mut source_world.rules)
+        .unwrap();
+    assert_eq!(restrictive_event.revision, 2);
+    assert_eq!(source_world.rules.max_edit_cells, 4);
+    assert_eq!(governance.rules_at_revision(1).unwrap().max_edit_cells, 8);
+
+    // Replay in accepted semantic-history order. After the later restriction,
+    // the edit remains explainable by its retained revision-1 rule deck.
+    let mut journal = SemanticJournal::new(origin, 8).unwrap();
+    let packets = [
+        journal
+            .publish(SemanticEvent::Governance(permissive_event.clone()))
+            .unwrap(),
+        journal
+            .publish(SemanticEvent::World(authorized_edit.clone()))
+            .unwrap(),
+        journal
+            .publish(SemanticEvent::Governance(restrictive_event.clone()))
+            .unwrap(),
+    ];
+    let mut receiver = ReplicaReceiver::new(ReplicaState::starter(), [origin]);
+    for packet in packets {
+        receiver.receive(&packet).unwrap();
+    }
+    assert_eq!(receiver.state.governance.revision(), 2);
+    assert_eq!(receiver.state.world.rules.max_edit_cells, 4);
+    assert_eq!(receiver.state.world.revision(), 1);
+    assert_eq!(
+        receiver
+            .state
+            .governance
+            .rules_at_revision(1)
+            .unwrap()
+            .max_edit_cells,
+        8
+    );
+    assert_eq!(
+        receiver.state.world.tile(Coord::new(8, 6)),
+        Some(MaterialId::Brick)
+    );
+
+    // Re-publishing that old edit after governance advanced is stale even
+    // though revision 1 remains reconstructible.
+    let mut stale_journal = SemanticJournal::new(origin, 8).unwrap();
+    let stale_packets = [
+        stale_journal
+            .publish(SemanticEvent::Governance(permissive_event.clone()))
+            .unwrap(),
+        stale_journal
+            .publish(SemanticEvent::Governance(restrictive_event.clone()))
+            .unwrap(),
+        stale_journal
+            .publish(SemanticEvent::World(authorized_edit.clone()))
+            .unwrap(),
+    ];
+    let mut stale_receiver = ReplicaReceiver::new(ReplicaState::starter(), [origin]);
+    stale_receiver.receive(&stale_packets[0]).unwrap();
+    stale_receiver.receive(&stale_packets[1]).unwrap();
+    let before_stale = stale_receiver.state.clone();
+    assert_eq!(
+        stale_receiver.receive(&stale_packets[2]),
+        Err(ReceiveError::Divergence(
+            Divergence::WorldGovernanceRevisionMismatch {
+                claimed: 1,
+                current: 2,
+            }
+        ))
+    );
+    assert_eq!(stale_receiver.state, before_stale);
+
+    // Claiming the current revision instead cannot launder the old edit: the
+    // revision-2 deck itself rejects the six-cell mutation.
+    let mut forged = authorized_edit;
+    forged.governance_revision = Some(2);
+    let mut forged_journal = SemanticJournal::new(origin, 8).unwrap();
+    let forged_packets = [
+        forged_journal
+            .publish(SemanticEvent::Governance(permissive_event))
+            .unwrap(),
+        forged_journal
+            .publish(SemanticEvent::Governance(restrictive_event))
+            .unwrap(),
+        forged_journal
+            .publish(SemanticEvent::World(forged))
+            .unwrap(),
+    ];
+    let mut forged_receiver = ReplicaReceiver::new(ReplicaState::starter(), [origin]);
+    forged_receiver.receive(&forged_packets[0]).unwrap();
+    forged_receiver.receive(&forged_packets[1]).unwrap();
+    let before_forged = forged_receiver.state.clone();
+    assert!(matches!(
+        forged_receiver.receive(&forged_packets[2]),
+        Err(ReceiveError::Divergence(Divergence::WorldPolicyLimit {
+            requested: 6,
+            limit: 4,
+        }))
+    ));
+    assert_eq!(forged_receiver.state, before_forged);
+}
+
+#[test]
+fn legacy_world_events_decode_but_missing_authorization_provenance_fails_closed() {
+    let origin = NodeIdentity::new(0x1E6A, 1);
+    let mut world = World::starter();
+    let mut legacy_event = world
+        .apply_edit(
+            "builder-7",
+            EditOperation::Set {
+                coord: Coord::new(3, 6),
+                material: MaterialId::Brick,
+            },
+            &[],
+        )
+        .unwrap();
+    legacy_event.governance_revision = None;
+    let legacy = EventEnvelope {
+        version: LEGACY_PROTOCOL_VERSION,
+        event_id: TransportEventId {
+            origin,
+            sequence: 1,
+        },
+        event: SemanticEvent::World(legacy_event),
+    };
+    let encoded = legacy.encode().unwrap();
+    assert_eq!(EventEnvelope::decode(&encoded).unwrap(), legacy);
+
+    let mut receiver = ReplicaReceiver::new(ReplicaState::starter(), [origin]);
+    let before = receiver.state.clone();
+    assert_eq!(
+        receiver.receive(&encoded),
+        Err(ReceiveError::Divergence(
+            Divergence::MissingWorldGovernanceProvenance
+        ))
+    );
+    assert_eq!(receiver.state, before);
+}
+
+#[test]
+fn contradictory_current_rule_projection_rejects_replay_without_partial_mutation() {
+    let origin = NodeIdentity::new(0xC017, 1);
+    let mut source_world = World::starter();
+    let event = world_set(&mut source_world, 3, MaterialId::Brick);
+    let mut journal = SemanticJournal::new(origin, 8).unwrap();
+    let packet = journal.publish(SemanticEvent::World(event)).unwrap();
+
+    let mut state = ReplicaState::starter();
+    state.world.rules.max_edit_cells = 4;
+    let before = state.clone();
+    let mut receiver = ReplicaReceiver::new(state, [origin]);
+    assert_eq!(
+        receiver.receive(&packet),
+        Err(ReceiveError::Divergence(
+            Divergence::GovernanceRuleProjection { revision: 0 }
+        ))
+    );
+    assert_eq!(receiver.state, before);
 }
 
 #[test]

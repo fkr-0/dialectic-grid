@@ -36,7 +36,60 @@ fn player_votes_change_a_real_world_constant_and_subsequent_2d_build_behavior() 
     assert_eq!(game.world.rules.max_edit_cells, 8);
     assert_eq!(game.governance.revision(), 2);
     assert_eq!(game.world.revision(), 1);
+    assert_eq!(game.events[0].governance_revision, Some(2));
     assert!(game.status.contains("WORLD DELTA"));
+}
+
+#[test]
+fn historical_rule_decks_are_reconstructed_from_accepted_and_rejected_events() {
+    let mut governance = GovernanceState::starter();
+    let mut rules = World::starter().rules;
+
+    let first = governance
+        .propose(
+            "local-player",
+            RuleChange::MaxEditCells(12),
+            VotingRule::default_local(),
+        )
+        .unwrap();
+    governance
+        .vote(first, "local-player", VoteChoice::Yes)
+        .unwrap();
+    governance.resolve(first, &mut rules).unwrap();
+
+    let second = governance
+        .propose(
+            "local-player",
+            RuleChange::PublicBuild(false),
+            VotingRule::default_local(),
+        )
+        .unwrap();
+    governance
+        .vote(second, "local-player", VoteChoice::No)
+        .unwrap();
+    governance.resolve(second, &mut rules).unwrap();
+
+    let third = governance
+        .propose(
+            "local-player",
+            RuleChange::MaxEditCells(4),
+            VotingRule::default_local(),
+        )
+        .unwrap();
+    governance
+        .vote(third, "local-player", VoteChoice::Yes)
+        .unwrap();
+    governance.resolve(third, &mut rules).unwrap();
+
+    assert_eq!(governance.rules_at_revision(0).unwrap().max_edit_cells, 256);
+    assert_eq!(governance.rules_at_revision(1).unwrap().max_edit_cells, 12);
+    assert!(governance.rules_at_revision(2).unwrap().public_build);
+    assert_eq!(governance.rules_at_revision(3).unwrap().max_edit_cells, 4);
+    assert_eq!(governance.rules_at_revision(3).unwrap(), rules);
+    assert!(matches!(
+        governance.rules_at_revision(4),
+        Err(GovernanceError::HistoricalRevisionUnavailable { .. })
+    ));
 }
 
 #[test]

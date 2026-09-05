@@ -39,7 +39,8 @@ pub const MAX_GOVERNANCE_PROPOSALS: usize = 64;
 pub const MAX_GOVERNANCE_EVENTS: usize = 64;
 pub const MAX_SNAPSHOT_STRING_BYTES: usize = 128;
 pub const MAX_LEARNING_EVENTS_PER_SUBJECT: usize = 64;
-pub const WORLD_SCHEMA_VERSION: u16 = 2;
+pub const LEGACY_WORLD_SCHEMA_VERSION: u16 = 2;
+pub const WORLD_SCHEMA_VERSION: u16 = 3;
 
 const SNAPSHOT_HEADER_BYTES: usize = 96;
 const CHUNK_HEADER_BYTES: usize = 52;
@@ -861,6 +862,7 @@ pub fn state_fingerprint(state: &ReplicaState) -> Result<u64, SnapshotError> {
 }
 
 fn encode_replica_state(state: &ReplicaState) -> Result<Vec<u8>, SnapshotError> {
+    validate_world_governance_authority(&state.world, &state.governance)?;
     let mut out = Vec::new();
     out.extend_from_slice(&WORLD_SCHEMA_VERSION.to_le_bytes());
     encode_world(&mut out, &state.world)?;
@@ -877,13 +879,22 @@ fn encode_replica_state(state: &ReplicaState) -> Result<Vec<u8>, SnapshotError> 
 
 fn decode_replica_state(bytes: &[u8]) -> Result<ReplicaState, SnapshotError> {
     let mut reader = Reader::new(bytes);
-    if reader.u16()? != WORLD_SCHEMA_VERSION {
+    let schema_version = reader.u16()?;
+    if !matches!(
+        schema_version,
+        LEGACY_WORLD_SCHEMA_VERSION | WORLD_SCHEMA_VERSION
+    ) {
         return Err(SnapshotError::Malformed(
             "unsupported world snapshot schema",
         ));
     }
     let world = decode_world(&mut reader)?;
-    let governance = decode_governance(&mut reader)?;
+    let governance = if schema_version == WORLD_SCHEMA_VERSION {
+        decode_governance(&mut reader)?
+    } else {
+        decode_legacy_governance(&mut reader)?
+    };
+    validate_world_governance_authority(&world, &governance)?;
     let learning = decode_learning(&mut reader)?;
     if !reader.is_empty() {
         return Err(SnapshotError::TrailingBytes);
@@ -1029,6 +1040,8 @@ fn encode_governance(out: &mut Vec<u8>, governance: &GovernanceState) -> Result<
             MAX_GOVERNANCE_PROPOSALS,
         ));
     }
+    out.extend_from_slice(&snapshot.history_base_revision.to_le_bytes());
+    encode_rules(out, snapshot.history_base_rules)?;
     out.extend_from_slice(&snapshot.revision.to_le_bytes());
     out.extend_from_slice(&snapshot.next_proposal.to_le_bytes());
     out.extend_from_slice(&snapshot.next_event.to_le_bytes());
@@ -1048,6 +1061,23 @@ fn encode_governance(out: &mut Vec<u8>, governance: &GovernanceState) -> Result<
 }
 
 fn decode_governance(reader: &mut Reader<'_>) -> Result<GovernanceState, SnapshotError> {
+    let history_base_revision = reader.u64()?;
+    let history_base_rules = decode_rules(reader)?;
+    decode_governance_body(reader, history_base_revision, history_base_rules)
+}
+
+fn decode_legacy_governance(reader: &mut Reader<'_>) -> Result<GovernanceState, SnapshotError> {
+    // Schema 2 did not carry a retained-history rule baseline. It is safe to
+    // recover only when the audit is complete from deterministic genesis;
+    // truncated legacy histories fail closed in GovernanceState validation.
+    decode_governance_body(reader, 0, WorldRules::default())
+}
+
+fn decode_governance_body(
+    reader: &mut Reader<'_>,
+    history_base_revision: u64,
+    history_base_rules: WorldRules,
+) -> Result<GovernanceState, SnapshotError> {
     let revision = reader.u64()?;
     let next_proposal = reader.u64()?;
     let next_event = reader.u64()?;
@@ -1094,6 +1124,8 @@ fn decode_governance(reader: &mut Reader<'_>) -> Result<GovernanceState, Snapsho
     }
     GovernanceState::from_federation_snapshot(FederationGovernanceSnapshot {
         revision,
+        history_base_revision,
+        history_base_rules,
         next_proposal,
         next_event,
         electorate,
@@ -1101,6 +1133,21 @@ fn decode_governance(reader: &mut Reader<'_>) -> Result<GovernanceState, Snapsho
         events,
     })
     .map_err(|_| SnapshotError::Malformed("governance snapshot validation failed"))
+}
+
+fn validate_world_governance_authority(
+    world: &World,
+    governance: &GovernanceState,
+) -> Result<(), SnapshotError> {
+    let authorized = governance
+        .rules_at_revision(governance.revision())
+        .map_err(|_| SnapshotError::Malformed("governance rule history is incomplete"))?;
+    if world.rules != authorized {
+        return Err(SnapshotError::Malformed(
+            "world rule deck contradicts accepted governance history",
+        ));
+    }
+    Ok(())
 }
 
 fn encode_proposal(out: &mut Vec<u8>, proposal: &Proposal) -> Result<(), SnapshotError> {
@@ -1789,4 +1836,183 @@ fn fnv1a64_parts(first: &[u8], second: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     hash
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::federation::{Divergence, SemanticEvent, MAX_ACTOR_BYTES};
+    use crate::governance::{GovernanceEvent, RuleChange, Tally};
+    use crate::world::EditOperation;
+
+    fn apply_governance_event(
+        governance: &mut GovernanceState,
+        rules: &mut WorldRules,
+        sequence: u64,
+        change: RuleChange,
+    ) {
+        governance
+            .apply_event(
+                &GovernanceEvent {
+                    event_sequence: sequence,
+                    proposal_id: ProposalId(sequence),
+                    base_revision: sequence - 1,
+                    revision: sequence,
+                    change,
+                    accepted: true,
+                    tally: Tally {
+                        yes: 1,
+                        no: 0,
+                        abstain: 0,
+                        eligible: 1,
+                        quorum: 1,
+                    },
+                },
+                rules,
+            )
+            .unwrap();
+    }
+
+    fn encode_legacy_governance_for_test(
+        out: &mut Vec<u8>,
+        governance: &GovernanceState,
+    ) -> Result<(), SnapshotError> {
+        let snapshot = governance.federation_snapshot(MAX_GOVERNANCE_EVENTS);
+        out.extend_from_slice(&snapshot.revision.to_le_bytes());
+        out.extend_from_slice(&snapshot.next_proposal.to_le_bytes());
+        out.extend_from_slice(&snapshot.next_event.to_le_bytes());
+        out.extend_from_slice(&(snapshot.electorate.len() as u16).to_le_bytes());
+        for voter in &snapshot.electorate {
+            put_snapshot_string(out, "voter", voter, MAX_ACTOR_BYTES)?;
+        }
+        out.extend_from_slice(&(snapshot.proposals.len() as u16).to_le_bytes());
+        for proposal in snapshot.proposals.values() {
+            encode_proposal(out, proposal)?;
+        }
+        out.extend_from_slice(&(snapshot.events.len() as u16).to_le_bytes());
+        for event in &snapshot.events {
+            encode_governance_event(out, event)?;
+        }
+        Ok(())
+    }
+
+    fn encode_legacy_replica_for_test(state: &ReplicaState) -> Result<Vec<u8>, SnapshotError> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&LEGACY_WORLD_SCHEMA_VERSION.to_le_bytes());
+        encode_world(&mut out, &state.world)?;
+        encode_legacy_governance_for_test(&mut out, &state.governance)?;
+        encode_learning(&mut out, &state.learning)?;
+        Ok(out)
+    }
+
+    #[test]
+    fn legacy_schema_two_accepts_complete_governance_history() {
+        let mut world = World::starter();
+        let mut governance = GovernanceState::starter();
+        apply_governance_event(
+            &mut governance,
+            &mut world.rules,
+            1,
+            RuleChange::MaxEditCells(32),
+        );
+        let state = ReplicaState::new(world, governance);
+
+        let bytes = encode_legacy_replica_for_test(&state).unwrap();
+        let decoded = decode_replica_state(&bytes).unwrap();
+        assert_eq!(decoded, state);
+        assert_eq!(
+            decoded.governance.rules_at_revision(0).unwrap(),
+            WorldRules::default()
+        );
+        assert_eq!(
+            decoded
+                .governance
+                .rules_at_revision(1)
+                .unwrap()
+                .max_edit_cells,
+            32
+        );
+    }
+
+    #[test]
+    fn legacy_truncated_history_fails_closed_while_schema_three_keeps_a_rule_baseline() {
+        let mut world = World::starter();
+        let mut governance = GovernanceState::starter();
+        for sequence in 1..=65 {
+            let limit = 32 + usize::try_from(sequence).unwrap();
+            apply_governance_event(
+                &mut governance,
+                &mut world.rules,
+                sequence,
+                RuleChange::MaxEditCells(limit),
+            );
+        }
+        let state = ReplicaState::new(world, governance);
+
+        let legacy = encode_legacy_replica_for_test(&state).unwrap();
+        assert_eq!(
+            decode_replica_state(&legacy),
+            Err(SnapshotError::Malformed(
+                "governance snapshot validation failed"
+            ))
+        );
+
+        let current = encode_replica_state(&state).unwrap();
+        let decoded = decode_replica_state(&current).unwrap();
+        assert_eq!(decoded.governance.revision(), 65);
+        assert!(matches!(
+            decoded.governance.rules_at_revision(0),
+            Err(
+                crate::governance::GovernanceError::HistoricalRevisionUnavailable {
+                    requested: 0,
+                    earliest: 1,
+                    current: 65,
+                }
+            )
+        ));
+        assert_eq!(
+            decoded
+                .governance
+                .rules_at_revision(1)
+                .unwrap()
+                .max_edit_cells,
+            33
+        );
+        assert_eq!(decoded.world.rules.max_edit_cells, 97);
+
+        let mut stale_state = decoded;
+        let mut candidate = stale_state.world.clone();
+        let stale = candidate
+            .apply_edit_authorized(
+                "local-player",
+                EditOperation::Set {
+                    coord: Coord::new(3, 6),
+                    material: crate::world::MaterialId::Brick,
+                },
+                &[],
+                0,
+            )
+            .unwrap();
+        let before = stale_state.clone();
+        assert_eq!(
+            stale_state.apply(&SemanticEvent::World(stale)),
+            Err(Divergence::WorldGovernanceRevisionMismatch {
+                claimed: 0,
+                current: 65,
+            })
+        );
+        assert_eq!(stale_state, before);
+    }
+
+    #[test]
+    fn snapshot_rule_projection_cannot_contradict_governance_history() {
+        let mut state = ReplicaState::starter();
+        state.world.rules.max_edit_cells = 4;
+        assert_eq!(
+            encode_replica_state(&state),
+            Err(SnapshotError::Malformed(
+                "world rule deck contradicts accepted governance history"
+            ))
+        );
+    }
 }
