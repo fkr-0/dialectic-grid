@@ -43,6 +43,7 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
 
+    validate_cli_args(&args)?;
     let (columns, rows) = requested_size(&args).map_err(|error| format!("render size: {error}"))?;
 
     let stdin_is_terminal = io::stdin().is_terminal();
@@ -279,6 +280,30 @@ fn redraw_raw(
     stdout.flush()
 }
 
+fn validate_cli_args(args: &[String]) -> Result<(), String> {
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        if matches!(arg.as_str(), "--demo" | "--line")
+            || arg.starts_with("--size=")
+            || arg.starts_with("--keys=")
+            || arg.starts_with("--bind=")
+        {
+            index += 1;
+            continue;
+        }
+        if matches!(arg.as_str(), "--size" | "--keys" | "--bind") {
+            if args.get(index + 1).is_none() {
+                return Err(format!("{arg} requires a value"));
+            }
+            index += 2;
+            continue;
+        }
+        return Err(format!("unknown argument '{arg}'; use --help for supported options"));
+    }
+    Ok(())
+}
+
 fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
     let mut requested = std::env::var("DIALECTIC_GRID_SIZE").ok();
     let mut cli_size_seen = false;
@@ -337,6 +362,23 @@ mod tests {
         assert!(parse_dimensions("80").is_err());
         assert!(parse_dimensions("0x24").is_err());
         assert!(parse_dimensions("999x24").is_err());
+    }
+
+    #[test]
+    fn cli_rejects_unknown_flags_and_positional_arguments() {
+        for values in [["--szie=80x24"], ["mystery"]] {
+            let args = values.into_iter().map(str::to_string).collect::<Vec<_>>();
+            assert!(validate_cli_args(&args).unwrap_err().contains("unknown argument"));
+        }
+
+        let missing_value = ["--bind"].into_iter().map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(validate_cli_args(&missing_value).unwrap_err(), "--bind requires a value");
+
+        let valid = ["--demo", "--size", "80x24", "--keys=wasd", "--bind", "up=w"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(validate_cli_args(&valid), Ok(()));
     }
 
     #[test]
