@@ -222,3 +222,46 @@ fn handled_ctrl_c_path_also_restores_terminal_flags() {
     // echo/canonical mode before process exit.
     app.quit_and_assert_restored(b"\x03");
 }
+
+#[test]
+fn non_raw_modes_still_validate_cli_and_environment_input_configuration() {
+    for args in [
+        vec!["--demo", "--keys", "not-a-profile"],
+        vec!["--line", "--bind", "up="],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+            .args(args)
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run non-raw validation case");
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("input config:"), "unexpected stderr: {stderr}");
+    }
+
+    for args in [vec!["--demo"], vec!["--line"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+            .args(args)
+            .env("NO_COLOR", "1")
+            .env("DIALECTIC_GRID_BINDINGS", "up=w,,left=a")
+            .output()
+            .expect("run environment validation case");
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("empty entry"), "unexpected stderr: {stderr}");
+    }
+}
+
+#[test]
+fn mutually_exclusive_demo_and_line_modes_fail_closed() {
+    let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+        .args(["--demo", "--line"])
+        .env("NO_COLOR", "1")
+        .output()
+        .expect("run conflicting mode selection");
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("--demo and --line select incompatible execution modes")
+    );
+}

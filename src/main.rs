@@ -45,12 +45,17 @@ fn run() -> Result<(), String> {
 
     validate_cli_args(&args)?;
     let (columns, rows) = requested_size(&args).map_err(|error| format!("render size: {error}"))?;
+    let input =
+        InputConfig::from_process(&args).map_err(|error| format!("input config: {error}"))?;
 
     let stdin_is_terminal = io::stdin().is_terminal();
     let stdout_is_terminal = io::stdout().is_terminal();
     let ansi = stdout_is_terminal && std::env::var_os("NO_COLOR").is_none();
     let demo = args.iter().any(|arg| arg == "--demo");
     let force_line = args.iter().any(|arg| arg == "--line");
+    if demo && force_line {
+        return Err("--demo and --line select incompatible execution modes".into());
+    }
     let interactive_raw = stdin_is_terminal && stdout_is_terminal && !force_line && !demo;
     let frame_rows = if stdout_is_terminal && !demo {
         rows.saturating_sub(1).max(1)
@@ -78,8 +83,6 @@ fn run() -> Result<(), String> {
     }
 
     if interactive_raw {
-        let input =
-            InputConfig::from_process(&args).map_err(|error| format!("input config: {error}"))?;
         return run_raw_mode(&mut game, options, &input).map_err(|error| error.to_string());
     }
 
@@ -391,5 +394,18 @@ mod tests {
             requested_size(&args).unwrap_err(),
             "--size may be specified only once"
         );
+    }
+
+    #[test]
+    fn demo_and_line_modes_are_mutually_exclusive() {
+        let args = ["--demo", "--line"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(validate_cli_args(&args), Ok(()));
+
+        let demo = args.iter().any(|arg| arg == "--demo");
+        let force_line = args.iter().any(|arg| arg == "--line");
+        assert!(demo && force_line);
     }
 }

@@ -277,15 +277,11 @@ fn apply_override_spec(
     spec: &str,
     separator: char,
 ) -> Result<(), String> {
-    let overrides = spec
-        .split(separator)
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .map(str::to_string)
-        .collect::<Vec<_>>();
-    if overrides.is_empty() {
-        return Err("movement binding override list is empty".into());
+    let entries = spec.split(separator).map(str::trim).collect::<Vec<_>>();
+    if entries.iter().any(|entry| entry.is_empty()) {
+        return Err("movement binding override list contains an empty entry".into());
     }
+    let overrides = entries.into_iter().map(str::to_string).collect::<Vec<_>>();
     apply_overrides(bindings, &overrides)
 }
 
@@ -430,5 +426,16 @@ mod tests {
         assert!(
             InputConfig::resolve(&args(&["--keys", "wasd", "--keys", "hjkl"]), None, None).is_err()
         );
+    }
+
+    #[test]
+    fn environment_binding_lists_reject_empty_segments_instead_of_skipping_them() {
+        for invalid in ["", ",up=i", "up=i,", "up=i,,left=a", "up=i,   ,left=a"] {
+            let error = InputConfig::resolve(&[], None, Some(invalid)).unwrap_err();
+            assert!(
+                error.contains("empty entry"),
+                "unexpected error for {invalid:?}: {error}"
+            );
+        }
     }
 }

@@ -31,6 +31,8 @@ DIALECTIC_GRID_BINDINGS=up=ik,left=ah,down=sj,right=dl
 
 Precedence is deterministic. Start with `both`; an environment profile selects the base, then environment direction overrides apply. If `--keys` is present it explicitly resets that environment key configuration to the chosen built-in profile; CLI `--bind` overrides then apply last. Without CLI `--keys`, CLI `--bind` overlays the environment result. A direction override replaces that direction's complete alias set. Custom keys are ASCII alphanumeric only; `q` and punctuation/control keys used by terminal UX are reserved, and duplicate, cross-direction, repeated-direction, empty, or otherwise ambiguous mappings are rejected instead of guessed.
 
+Input configuration is validated before execution-mode selection, so malformed `--keys` / `--bind` values and malformed `DIALECTIC_GRID_KEYS` / `DIALECTIC_GRID_BINDINGS` values fail with the same diagnostics in raw TTY, `--line`, piped line, and `--demo` runs rather than being silently ignored. Empty comma-separated environment binding entries are invalid. `--demo` and `--line` are mutually exclusive.
+
 Raw terminal lifecycle uses `crossterm` rather than hand-written termios manipulation. Raw mode is held by a scope guard and is disabled on normal quit, handled interrupt, EOF/input/output error propagation, and unwinding exits.
 
 Useful controls (type full commands after `:` in immediate TTY mode):
