@@ -1,4 +1,5 @@
 use std::io::{self, BufRead, IsTerminal, Write};
+use std::path::Path;
 
 use crossterm::cursor::MoveTo;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
@@ -10,6 +11,11 @@ use dialectic_grid::input::{InputConfig, ENV_KEY_BINDINGS, ENV_KEY_PROFILE};
 use dialectic_grid::render::{
     material_catalog, render_with_options, RenderOptions, DEFAULT_COLUMNS, DEFAULT_ROWS,
 };
+use dialectic_grid::SessionRole;
+
+mod persistence;
+
+use persistence::{SessionJournal, DEFAULT_SAVE_PATH};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -18,6 +24,176 @@ fn main() {
         eprintln!("dialectic-grid: {error}");
         std::process::exit(2);
     }
+}
+
+fn audible_event(status: &str) -> bool {
+    let upper = status.to_ascii_uppercase();
+    [
+        "ARCHIVE FIND",
+        "CYPHER SESSION",
+        "QUEST CLEAR",
+        "WORLD DELTA",
+        "GOV DELTA",
+        "STAGE PASS",
+    ]
+    .iter()
+    .any(|needle| upper.contains(needle))
+}
+
+fn requested_session(args: &[String]) -> Result<(String, SessionRole), String> {
+    let mut identity = None;
+    let mut index = 0;
+    while index < args.len() {
+        if let Some(value) = args[index].strip_prefix("--identity=") {
+            if identity.is_some() {
+                return Err("--identity may be specified only once".into());
+            }
+            if value.is_empty() {
+                return Err("--identity requires a value".into());
+            }
+            identity = Some(value.to_string());
+        } else if args[index] == "--identity" {
+            if identity.is_some() {
+                return Err("--identity may be specified only once".into());
+            }
+            let value = args
+                .get(index + 1)
+                .ok_or_else(|| "--identity requires a value".to_string())?;
+            identity = Some(value.clone());
+            index += 1;
+        }
+        index += 1;
+    }
+    Ok((
+        identity.unwrap_or_else(|| "local-player".into()),
+        if args.iter().any(|arg| arg == "--observe") {
+            SessionRole::Observer
+        } else {
+            SessionRole::Player
+        },
+    ))
+}
+
+fn immediate_replay_line(command: &Command) -> Option<&'static str> {
+    match command {
+        Command::Move(0, -1) => Some("north"),
+        Command::Move(0, 1) => Some("south"),
+        Command::Move(-1, 0) => Some("west"),
+        Command::Move(1, 0) => Some("east"),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HostCommand<'a> {
+    Save(&'a str),
+    Load(&'a str),
+    Journal,
+}
+
+fn parse_host_command(line: &str) -> Option<HostCommand<'_>> {
+    let trimmed = line.trim();
+    let (head, rest) = trimmed
+        .split_once(char::is_whitespace)
+        .map_or((trimmed, ""), |(head, rest)| (head, rest.trim()));
+    match head.to_ascii_lowercase().as_str() {
+        "save" => Some(HostCommand::Save(if rest.is_empty() {
+            DEFAULT_SAVE_PATH
+        } else {
+            rest
+        })),
+        "load" => Some(HostCommand::Load(if rest.is_empty() {
+            DEFAULT_SAVE_PATH
+        } else {
+            rest
+        })),
+        "journal" => Some(HostCommand::Journal),
+        _ => None,
+    }
+}
+
+fn dispatch_line(game: &mut Game, journal: &mut SessionJournal, line: &str) -> bool {
+    if let Some(host) = parse_host_command(line) {
+        match host {
+            HostCommand::Save(path) => match journal.save(Path::new(path)) {
+                Ok(()) => {
+                    game.status =
+                        format!("SESSION SAVED: {} replay commands -> {path}", journal.len());
+                }
+                Err(error) => game.status = format!("SAVE REJECTED: {error}"),
+            },
+            HostCommand::Load(path) => match SessionJournal::load(Path::new(path))
+                .and_then(|loaded| restore_journal(&loaded).map(|game| (loaded, game)))
+            {
+                Ok((loaded, mut restored)) => {
+                    restored.status = format!(
+                        "SESSION RESTORED: {} replay commands <- {path}",
+                        loaded.len()
+                    );
+                    *game = restored;
+                    *journal = loaded;
+                }
+                Err(error) => game.status = format!("LOAD REJECTED: {error}"),
+            },
+            HostCommand::Journal => {
+                game.status = format!(
+                    "SESSION JOURNAL: {} commands; save/load default={DEFAULT_SAVE_PATH}",
+                    journal.len()
+                );
+            }
+        }
+        return false;
+    }
+
+    match parse(line) {
+        Ok(command) => execute_recorded(game, journal, line, command),
+        Err(error) => {
+            game.status = format!("BAD CUT: {error}");
+            false
+        }
+    }
+}
+
+fn execute_recorded(
+    game: &mut Game,
+    journal: &mut SessionJournal,
+    replay_line: &str,
+    command: Command,
+) -> bool {
+    if matches!(command, Command::Quit) {
+        return game.execute(command);
+    }
+    if !replay_line.trim().is_empty() {
+        if let Err(error) = journal.record(replay_line.trim()) {
+            game.status = format!("SESSION JOURNAL FULL: {error}; command not executed");
+            return false;
+        }
+    }
+    game.execute(command)
+}
+
+fn restore_journal(journal: &SessionJournal) -> Result<Game, persistence::PersistenceError> {
+    let role = if journal.observer() {
+        SessionRole::Observer
+    } else {
+        SessionRole::Player
+    };
+    let mut game = Game::starter_session(journal.identity(), role).map_err(|_| {
+        persistence::PersistenceError::Malformed("saved session identity is invalid")
+    })?;
+    for line in journal.entries() {
+        let command = parse(line).map_err(|_| {
+            persistence::PersistenceError::Malformed(
+                "saved command is no longer accepted by this command protocol",
+            )
+        })?;
+        if matches!(command, Command::Quit) || game.execute(command) {
+            return Err(persistence::PersistenceError::Malformed(
+                "saved command unexpectedly terminates the session",
+            ));
+        }
+    }
+    Ok(game)
 }
 
 fn run() -> Result<(), String> {
@@ -30,7 +206,7 @@ fn run() -> Result<(), String> {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!("Dialectic Grid {VERSION} - terminal-native 2D knowledge world");
         println!(
-            "cargo run -- [--demo] [--line] [--size COLSxROWS] [--keys wasd|hjkl|both] [--bind DIRECTION=KEYS]"
+            "cargo run -- [--demo] [--line] [--observe] [--identity ID] [--size COLSxROWS] [--keys wasd|hjkl|both] [--bind DIRECTION=KEYS]"
         );
         println!("DIALECTIC_GRID_SIZE=120x24 also selects a deterministic render size.");
         println!(
@@ -38,6 +214,12 @@ fn run() -> Result<(), String> {
         );
         println!(
             "TTY default: immediate WASD + HJKL movement; ':' enters command mode; '?' shows key help; q quits. --line forces the legacy Enter-delimited protocol."
+        );
+        println!(
+            "SESSION: save [path] / load [path] persist the deterministic command journal; default path is {DEFAULT_SAVE_PATH}."
+        );
+        println!(
+            "IDENTITY: --identity ID selects the local governance/session identity; --observe starts a read-only spectator that may move its viewpoint."
         );
         println!("{}", help_text());
         println!("MATERIALS: {}", material_catalog());
@@ -47,6 +229,7 @@ fn run() -> Result<(), String> {
     let (columns, rows) = requested_size(&args).map_err(|error| format!("render size: {error}"))?;
     let input =
         InputConfig::from_process(&args).map_err(|error| format!("input config: {error}"))?;
+    let (identity, session_role) = requested_session(&args)?;
 
     let stdin_is_terminal = io::stdin().is_terminal();
     let stdout_is_terminal = io::stdout().is_terminal();
@@ -60,7 +243,10 @@ fn run() -> Result<(), String> {
         rows
     };
     let options = RenderOptions::new(columns, frame_rows, ansi);
-    let mut game = Game::starter();
+    let mut game = Game::starter_session(&identity, session_role)
+        .map_err(|error| format!("session identity: {error}"))?;
+    let mut journal = SessionJournal::new(&identity, session_role == SessionRole::Observer)
+        .map_err(|error| format!("session journal: {error}"))?;
 
     if demo {
         for command in [
@@ -80,14 +266,17 @@ fn run() -> Result<(), String> {
     }
 
     if interactive_raw {
-        return run_raw_mode(&mut game, options, &input).map_err(|error| error.to_string());
+        return run_raw_mode(&mut game, &mut journal, options, &input)
+            .map_err(|error| error.to_string());
     }
 
-    run_line_mode(&mut game, options, stdout_is_terminal).map_err(|error| error.to_string())
+    run_line_mode(&mut game, &mut journal, options, stdout_is_terminal)
+        .map_err(|error| error.to_string())
 }
 
 fn run_line_mode(
     game: &mut Game,
+    journal: &mut SessionJournal,
     options: RenderOptions,
     stdout_is_terminal: bool,
 ) -> io::Result<()> {
@@ -114,15 +303,12 @@ fn run_line_mode(
             CommandLineRead::InvalidUtf8 => {
                 game.status = "BAD CUT: command input must be valid UTF-8.".into();
             }
-            CommandLineRead::Line(line) => match parse(&line) {
-                Ok(command) => {
-                    if game.execute(command) {
-                        println!("SIGN-OFF: local node closed cleanly.");
-                        break;
-                    }
+            CommandLineRead::Line(line) => {
+                if dispatch_line(game, journal, &line) {
+                    println!("SIGN-OFF: local node closed cleanly.");
+                    break;
                 }
-                Err(error) => game.status = format!("BAD CUT: {error}"),
-            },
+            }
         }
         print!("{}", render_with_options(game, options));
         if stdout_is_terminal && options.rows > 0 {
@@ -206,7 +392,12 @@ struct CommandEntry {
     overflowed: bool,
 }
 
-fn run_raw_mode(game: &mut Game, options: RenderOptions, input: &InputConfig) -> io::Result<()> {
+fn run_raw_mode(
+    game: &mut Game,
+    journal: &mut SessionJournal,
+    options: RenderOptions,
+    input: &InputConfig,
+) -> io::Result<()> {
     let _raw = RawModeGuard::acquire()?;
     let mut stdout = io::stdout();
     let mut command_entry = CommandEntry::default();
@@ -216,7 +407,12 @@ fn run_raw_mode(game: &mut Game, options: RenderOptions, input: &InputConfig) ->
         let Event::Key(key) = event::read()? else {
             continue;
         };
-        if handle_raw_key(game, input, &mut command_entry, key) {
+        let prior_status = game.status.clone();
+        let quitting = handle_raw_key(game, journal, input, &mut command_entry, key);
+        if !quitting && game.status != prior_status && audible_event(&game.status) {
+            write!(stdout, "\x07")?;
+        }
+        if quitting {
             execute!(stdout, MoveTo(0, options.rows as u16))?;
             write!(
                 stdout,
@@ -233,6 +429,7 @@ fn run_raw_mode(game: &mut Game, options: RenderOptions, input: &InputConfig) ->
 
 fn handle_raw_key(
     game: &mut Game,
+    journal: &mut SessionJournal,
     input: &InputConfig,
     command_entry: &mut CommandEntry,
     key: KeyEvent,
@@ -243,7 +440,7 @@ fn handle_raw_key(
     }
 
     if command_entry.active {
-        return handle_command_entry_key(game, command_entry, key);
+        return handle_command_entry_key(game, journal, command_entry, key);
     }
 
     if key.modifiers.contains(KeyModifiers::CONTROL) || key.modifiers.contains(KeyModifiers::ALT) {
@@ -270,7 +467,12 @@ fn handle_raw_key(
         KeyCode::Char(key) if key.eq_ignore_ascii_case(&'q') => return true,
         KeyCode::Char(key) => {
             if let Some(command) = input.bindings.command_for(key) {
-                game.execute(command);
+                if let Some(replay_line) = immediate_replay_line(&command) {
+                    execute_recorded(game, journal, replay_line, command);
+                } else {
+                    game.status =
+                        "INPUT CONFIG ERROR: immediate command has no replay form.".into();
+                }
             } else {
                 game.status =
                     format!("UNBOUND KEY: '{key}'; press ? for movement help or : for commands.");
@@ -288,6 +490,7 @@ fn handle_raw_key(
 
 fn handle_command_entry_key(
     game: &mut Game,
+    journal: &mut SessionJournal,
     command_entry: &mut CommandEntry,
     key: KeyEvent,
 ) -> bool {
@@ -313,10 +516,7 @@ fn handle_command_entry_key(
                 );
                 return false;
             }
-            match parse(&line) {
-                Ok(command) => return game.execute(command),
-                Err(error) => game.status = format!("BAD CUT: {error}"),
-            }
+            return dispatch_line(game, journal, &line);
         }
         KeyCode::Backspace => {
             if !command_entry.overflowed {
@@ -376,15 +576,16 @@ fn validate_cli_args(args: &[String]) -> Result<(), String> {
         let arg = &args[index];
         if matches!(
             arg.as_str(),
-            "--demo" | "--line" | "--help" | "-h" | "--version" | "-V"
+            "--demo" | "--line" | "--observe" | "--help" | "-h" | "--version" | "-V"
         ) || arg.starts_with("--size=")
             || arg.starts_with("--keys=")
             || arg.starts_with("--bind=")
+            || arg.starts_with("--identity=")
         {
             index += 1;
             continue;
         }
-        if matches!(arg.as_str(), "--size" | "--keys" | "--bind") {
+        if matches!(arg.as_str(), "--size" | "--keys" | "--bind" | "--identity") {
             if args
                 .get(index + 1)
                 .is_none_or(|value| value.starts_with('-'))
@@ -491,10 +692,19 @@ mod tests {
             "--bind requires a value"
         );
 
-        let valid = ["--demo", "--size", "80x24", "--keys=wasd", "--bind", "up=w"]
-            .into_iter()
-            .map(str::to_string)
-            .collect::<Vec<_>>();
+        let valid = [
+            "--demo",
+            "--size",
+            "80x24",
+            "--keys=wasd",
+            "--bind",
+            "up=w",
+            "--identity=flo_01",
+            "--observe",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect::<Vec<_>>();
         assert_eq!(validate_cli_args(&valid), Ok(()));
 
         let hidden_unknown = ["--help", "--typo"]
@@ -562,6 +772,7 @@ mod tests {
     #[test]
     fn raw_command_overflow_never_executes_the_truncated_prefix() {
         let mut game = Game::starter();
+        let mut journal = SessionJournal::default();
         let mut entry = CommandEntry {
             active: true,
             ..CommandEntry::default()
@@ -572,6 +783,7 @@ mod tests {
         {
             assert!(!handle_command_entry_key(
                 &mut game,
+                &mut journal,
                 &mut entry,
                 KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE),
             ));
@@ -579,6 +791,7 @@ mod tests {
         assert!(entry.overflowed);
         assert!(!handle_command_entry_key(
             &mut game,
+            &mut journal,
             &mut entry,
             KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
         ));
@@ -586,9 +799,77 @@ mod tests {
     }
 
     #[test]
+    fn host_persistence_commands_are_kept_outside_the_game_command_protocol() {
+        assert_eq!(
+            parse_host_command("save"),
+            Some(HostCommand::Save(DEFAULT_SAVE_PATH))
+        );
+        assert_eq!(
+            parse_host_command("load /tmp/dialectic-grid.save"),
+            Some(HostCommand::Load("/tmp/dialectic-grid.save"))
+        );
+        assert_eq!(parse_host_command("journal"), Some(HostCommand::Journal));
+        assert_eq!(parse_host_command("session"), None);
+        assert_eq!(parse("session").unwrap(), Command::SessionInfo);
+        assert!(parse("save").is_err());
+        assert!(parse("load").is_err());
+    }
+
+    #[test]
+    fn cli_session_identity_and_observer_mode_are_explicit_and_bounded() {
+        let args = ["--identity", "spectator_7", "--observe"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            requested_session(&args).unwrap(),
+            ("spectator_7".into(), SessionRole::Observer)
+        );
+
+        let repeated = ["--identity=a", "--identity=b"]
+            .into_iter()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            requested_session(&repeated).unwrap_err(),
+            "--identity may be specified only once"
+        );
+    }
+
+    #[test]
+    fn deterministic_session_replay_restores_world_and_player_state() {
+        let mut journal = SessionJournal::new("flo_01", true).unwrap();
+        for line in ["east", "east", "build on", "put 7 4"] {
+            journal.record(line).unwrap();
+        }
+
+        let restored = restore_journal(&journal).unwrap();
+        assert_eq!(restored.player.pos, dialectic_grid::Coord::new(6, 4));
+        assert_eq!(restored.player.id, "flo_01");
+        assert_eq!(restored.session_role, SessionRole::Observer);
+        // Observer replay remains read-only, so build commands are rejected deterministically.
+        assert_eq!(restored.world.revision(), 0);
+    }
+
+    #[test]
     fn terminal_prompt_line_is_clipped_and_padded_to_exact_width() {
         assert_eq!(fit_terminal_line("PLAY [both]", 10), "PLAY [both");
         assert_eq!(fit_terminal_line("q", 4), "q   ");
         assert_eq!(fit_terminal_line("anything", 0), "");
+    }
+
+    #[test]
+    fn terminal_bell_is_reserved_for_meaningful_progress_events() {
+        for event in [
+            "ARCHIVE FIND: Absurdist Steps",
+            "CYPHER SESSION @ Breakbeat Commons",
+            "QUEST CLEAR: RSA",
+            "WORLD DELTA: rev 2",
+            "GOV DELTA: accepted",
+        ] {
+            assert!(audible_event(event), "missing cue for {event}");
+        }
+        assert!(!audible_event("MAP CHECK: world state is current."));
+        assert!(!audible_event("OBSERVER LOCK: read-only"));
     }
 }

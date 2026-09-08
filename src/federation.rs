@@ -19,6 +19,7 @@ use crate::world::{
     CellDelta, Coord, DeltaError, EditEvent, EditOperation, EventId, MaterialId, StampId, World,
 };
 
+pub mod delta;
 pub mod snapshot;
 pub mod transport;
 
