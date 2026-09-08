@@ -55,6 +55,11 @@ stamp cypher X Y              small two-material construction stamp
 stamp nook X Y                study-nook stamp (currently knowledge-locked)
 events                        inspect latest semantic delta metadata
 rules                         inspect build-rule + governance revisions
+pulse                         inspect the deterministic four-phase Grid Pulse
+objectives                    inspect the Archive Circuit exploration objective
+inventory                     inspect knowledge + local exploration resources
+whoami                        inspect session identity, role, position, and access
+visit                         inspect/use the nearby world landmark or cypher session
 topics                        list current knowledge-topic catalog
 focus pubkey                  focus general public-key cryptography
 focus rsa                     focus RSA
@@ -83,6 +88,14 @@ look                          redraw
 q                             quit
 ```
 
+### Grid Pulse, Archive Circuit, and observer sessions
+
+Exploration now has a deterministic local action clock rather than a wall-clock timer. Every successful player move or accepted build advances one Grid Pulse tick. Eight ticks make one phase and four phases make a 32-tick cycle: `blue-hour -> open-stacks -> prime-cypher -> after-hours`. `pulse` reports the current phase and its Cypher Yard atmosphere. Failed movement/edit attempts do not advance the clock, and observer movement is viewpoint-only and never advances semantic time.
+
+The existing nine knowledge landmarks form the **Archive Circuit**. Crossing a landmark for the first time records one bounded archive fragment; milestones at 3, 6, and 9 sites award local `street-cred`. `visit` exposes zone-specific archive-booth lore without changing the historical bare `interact` contract used by the Key Exchange Lab. At the Breakbeat Commons (`R`), `visit` during `prime-cypher` opens one repeatable cypher-session reward per cycle, yielding a local `cypher-token` plus street-cred. These exploration resources are intentionally separate from authoritative campaign XP, reputation, insight, cipher-parts, and trust-marks so ordinary campaign travel cannot farm or perturb established progression economics.
+
+`Game::starter_session(id, SessionRole::Player|Observer)` adds a bounded local identity/access seam. Session IDs are 1..=32 ASCII alphanumeric/`-`/`_` characters and become the local governance electorate identity. Observer sessions can roam the map as a spectator viewpoint, but builder, learning, campaign, interaction, and governance mutation commands fail closed with `OBSERVER LOCK`; observer motion does not discover fragments or advance Grid Pulse. The renderer surfaces role, identity, pulse phase, and fragment progress in the normal Cypher Yard status instrumentation.
+
 For a non-interactive smoke frame:
 
 ```bash
@@ -108,6 +121,8 @@ printf 'build on\nmat brick\nline 5 12 10 12\nevents\nq\n' | cargo run --quiet
 - Simple majority and supermajority tally mechanisms are separate from world-rule policy, leaving a clean experiment seam for approval/ranked/liquid/quadratic systems without changing the proposal/application boundary.
 - Materials can carry knowledge mastery requirements. The starter profile unlocks coding, graffiti, and 1990s-rap materials; the eight requested knowledge domains are represented by starter landmarks and stable domain IDs.
 - Public-key cryptography is a ninth first-class knowledge domain. The starter world adds the `K` / **Key Exchange Lab** landmark, and player state can focus `public-key-crypto`, `rsa`, or `elgamal` through `topics` / `focus` commands.
+- All nine knowledge landmarks now double as an exploration circuit with first-visit fragment discovery, 3/6/9-site milestones, deterministic local Grid Pulse ambience, and a phase-gated recurring Breakbeat Commons cypher session. This layer is bounded local gameplay state and does not silently become federation consensus or campaign-resource authority.
+- Local sessions have explicit `player` versus read-only `observer` roles plus validated session identity. Observer movement is presentation/viewpoint state only; mutation attempts fail closed before world, learning, campaign, interaction, or governance authority runs.
 - Challenge activation is spatial: `quest rsa`, `quest elgamal`, and `quest synthesis` fail closed unless the player is on or immediately adjacent to the Key Exchange Lab. `interact` reports the nearby node deck, so the learning loop is anchored to world coordinates rather than being globally callable menu state.
 - The Key Exchange Lab curriculum is playable rather than metadata-only. `quest rsa` and `quest elgamal` each drive four deterministic stages with safe toy-sized arithmetic plus conceptual failure analysis. The RSA route covers modular arithmetic, primes/inverses/exponentiation, public/private roles, encryption versus signatures, padding/OAEP as a critical real-world concept, and why textbook RSA is unsafe. The ElGamal route covers a tiny discrete-log group, probabilistic encryption, fresh ephemeral randomness, nonce-reuse hazards, authenticated exchange, hybrid encryption, and the distinction between ephemeral-session forward secrecy and long-term public-key encryption.
 - `quest synthesis` is a third four-stage general public-key node. It reinforces signatures versus fingerprints, key distribution and trust, authenticated exchange versus mere encryption, forward-secrecy boundaries, and hybrid asymmetric/symmetric system design without exposing attack tooling.
@@ -131,6 +146,7 @@ A world `EditEvent` retains its local `(node, sequence)` semantic ID, while fede
 - Edit expansion is hard-bounded (256 cells, flood fill 128 by default) before mutation.
 - Flood fill uses fixed neighbor ordering; line rasterization and stamp contents are deterministic.
 - The event log in the playable process keeps only the latest 64 local edit events.
+- Grid Pulse is integer action-sequence state (8 ticks/phase, 32 ticks/cycle), not wall-clock state. Archive discovery is a 9-bit bounded set plus two small local counters, so the loop remains deterministic and cheap to render.
 - Governance state has its own monotonic revision; world tile revisions are not spuriously incremented by votes. A passed vote changes later edit validation, which is demonstrated by both automated and scripted terminal E2E tests.
 - Federation keeps DGF1 semantic tags stable as `world=1`, `learning=2`, `governance=3`, `interaction=4`. Learning and interaction use separate per-subject cursors; interaction application atomically projects synthesis mastery, entity state, and trust-mark authority.
 - DGS1/DGC1 keep their outer framing while snapshot semantic/world schema is explicitly version 2. Projected mastery/entity/cursor state is authoritative at the trusted snapshot cursor; retained interaction tails are bounded audit suffixes, not a second state authority.

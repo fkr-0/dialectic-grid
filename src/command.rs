@@ -32,12 +32,17 @@ pub enum Command {
     Stamp(StampId, Coord),
     Events,
     Rules,
+    Pulse,
+    Objectives,
+    Inventory,
+    SessionInfo,
     Topics,
     Focus(KnowledgeTopic),
     Curriculum,
     Mastery,
     Nearby,
     Interact,
+    Visit,
     UseEntity(String),
     InteractionEvents,
     Quests,
@@ -87,6 +92,42 @@ pub enum Command {
     EvidenceVerify(EvidenceId),
     CivicPresent(EvidenceId),
     Factions,
+}
+
+impl Command {
+    pub const fn observer_safe(&self) -> bool {
+        matches!(
+            self,
+            Self::Help
+                | Self::Render
+                | Self::Quit
+                | Self::Move(_, _)
+                | Self::Events
+                | Self::Rules
+                | Self::Pulse
+                | Self::Objectives
+                | Self::Inventory
+                | Self::SessionInfo
+                | Self::Topics
+                | Self::Curriculum
+                | Self::Mastery
+                | Self::Nearby
+                | Self::InteractionEvents
+                | Self::Quests
+                | Self::Review
+                | Self::Progress
+                | Self::LearningEvents
+                | Self::Proposals
+                | Self::CampaignSummary
+                | Self::CampaignSites
+                | Self::CampaignPeople
+                | Self::CampaignCompacts
+                | Self::VoluntaryContractInspect(_)
+                | Self::ContractInspect(_)
+                | Self::EvidenceSummary
+                | Self::Factions
+        )
+    }
 }
 
 fn parse_answer(parts: &[&str]) -> Result<Command, String> {
@@ -162,10 +203,15 @@ pub fn parse(input: &str) -> Result<Command, String> {
         }
         "events" | "log" => Ok(Command::Events),
         "rules" => Ok(Command::Rules),
+        "pulse" | "ambient" | "time" => Ok(Command::Pulse),
+        "objectives" | "objective" | "route" => Ok(Command::Objectives),
+        "inventory" | "inv" | "resources" => Ok(Command::Inventory),
+        "whoami" | "session" => Ok(Command::SessionInfo),
         "topics" | "knowledge" => Ok(Command::Topics),
         "curriculum" | "syllabus" => Ok(Command::Curriculum),
         "mastery" | "mastery-graph" => Ok(Command::Mastery),
         "nearby" | "entities" => Ok(Command::Nearby),
+        "visit" | "inspect-site" => Ok(Command::Visit),
         "interact" | "use" => match parts.get(1) {
             Some(entity) => Ok(Command::UseEntity((*entity).to_string())),
             None => Ok(Command::Interact),

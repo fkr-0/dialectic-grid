@@ -64,6 +64,24 @@ Next knowledge stages:
 3. Add cooperative cross-domain quests so synthesis beats trivia memorization, including trust/identity debates that connect public-key cryptography with philosophy.
 4. Keep challenge presentation text separate from authoritative scoring/rules so federated hosts can exchange packs without making UI prose consensus-critical.
 
+## Exploration loop and local session roles — implemented
+
+Goal: make movement through Cypher Yard produce a reason to explore without corrupting the established campaign/knowledge economy.
+
+- `Grid Pulse` is deterministic action-sequence ambience: successful player movement and accepted builds advance a bounded four-phase cycle (`blue-hour`, `open-stacks`, `prime-cypher`, `after-hours`), while rejected actions and observer viewpoint movement do not.
+- The nine existing domain landmarks form an `Archive Circuit`. First visits record one fragment; 3/6/9-site milestones award exploration-local street-cred.
+- `visit` is additive world interaction for landmark lore and phase-aware events. Bare `interact` retains its established Key Exchange Lab meaning for protocol compatibility.
+- Breakbeat Commons runs one claimable cypher session per Grid Pulse cycle during `prime-cypher`, rewarding local cypher-tokens/street-cred rather than campaign XP/resources.
+- `Game::starter_session` validates a bounded local identity and binds it to the starter governance electorate. `SessionRole::Observer` can move a read-only viewpoint but mutation commands fail closed before semantic authority executes.
+- Renderer instrumentation exposes role, identity, pulse, and fragment progress without making the terminal frame authoritative state.
+
+Next exploration/world stages:
+
+1. Add explicit connected districts/maps with typed transitions and zone-owned interactive objects; keep a stable global coordinate/zone identity instead of faking transitions with renderer offsets.
+2. Decide which exploration state, if any, becomes federated semantic authority before putting fragments/tokens on the wire. Local-only state must remain explicitly local until that contract exists.
+3. Add deterministic semi-procedural encounter schedules seeded from stable world/realm inputs, with bounded content packs rather than wall-clock/random global state.
+4. Extend persistence so campaign, world, exploration, and player session state have one versioned recovery story with atomic writes and explicit migration/rejection behavior.
+
 ## Governance playground — first runnable slice implemented
 
 Players can already experiment with consensus on meaningful world rules:
@@ -86,4 +104,4 @@ Next governance experiments:
 
 ## Terminal UX follow-up
 
-The current line protocol is intentionally safe and dependency-free. A later phase can add a raw-key TUI behind a small terminal crate while preserving the same `Game`, `World`, command, and renderer boundaries. Raw-key input is a presentation concern; it must not become the world-state or networking model.
+Immediate raw-key play is implemented with `crossterm` while the line protocol remains intact. Next UX work should deepen the same boundaries rather than replace them: contextual tutorial hints, optional terminal-bell event cues, observer/presence overlays, and save/load affordances must remain presentation/session concerns and never become world-state or networking authority.

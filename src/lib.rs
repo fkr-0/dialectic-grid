@@ -1,6 +1,7 @@
 pub mod campaign;
 pub mod campaign_content;
 pub mod command;
+pub mod exploration;
 pub mod federation;
 pub mod game;
 pub mod governance;
@@ -21,6 +22,10 @@ pub use campaign::{
     BASIC_ACCESS_CONTRACT, CAMPAIGN_INTERACTION_RADIUS, CAMPAIGN_LOCATIONS, EXCEPTION_NOTICE_07,
     MAX_CAMPAIGN_ACTOR_BYTES, MAX_CAMPAIGN_EVENTS, PUBLIC_KEY_LAB_COORD,
     SIGNATURE_CONSENT_ARGUMENT,
+};
+pub use exploration::{
+    AmbientPhase, ExplorationState, SessionIdentityError, SessionRole, AMBIENT_CYCLE_TICKS,
+    AMBIENT_PHASE_TICKS, TOTAL_EXPLORATION_SITES,
 };
 pub use game::{Game, GameMode, KnowledgeProfile, KnowledgeResources, Player};
 pub use governance::{

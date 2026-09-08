@@ -228,10 +228,20 @@ fn sidebar_row(game: &Game, row: usize, width: usize) -> (Role, String) {
         GameMode::Builder => "BUILD",
     };
     let (role, text) = match row {
-        0 => (Role::Label, "SYS / LOCAL-01".into()),
+        0 => (
+            Role::Label,
+            format!(
+                "SYS / {} / {}",
+                game.session_role.key().to_ascii_uppercase(),
+                game.exploration.phase().key().to_ascii_uppercase()
+            ),
+        ),
         1 => (
             Role::Player,
-            format!("PLAYER @ {:02},{:02}", game.player.pos.x, game.player.pos.y),
+            format!(
+                "{} @ {:02},{:02}",
+                game.player.id, game.player.pos.x, game.player.pos.y
+            ),
         ),
         2 => (Role::Info, format!("MODE {mode}")),
         3 => (
@@ -315,9 +325,10 @@ fn sidebar_row(game: &Game, row: usize, width: usize) -> (Role, String) {
         18 => (
             Role::Info,
             format!(
-                "LEARN {:04} INSIGHT {}",
+                "LEARN {:04} FRAG {}/{}",
                 game.learning_events.len(),
-                game.player.resources.insight
+                game.exploration.discovered_sites(),
+                crate::exploration::TOTAL_EXPLORATION_SITES
             ),
         ),
         19 => (Role::Landmark, "K LAB | G WALL | R BEAT".into()),

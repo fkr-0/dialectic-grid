@@ -16,6 +16,10 @@ use crate::campaign_content::{
     PostActOneActorId, RewardDef, ACT_ONE_KNOWLEDGE_GATE, BREAKWATER_FORUM, TIDEGATE_SWITCHYARD,
 };
 use crate::command::Command;
+use crate::exploration::{
+    validate_session_identity, ExplorationState, SessionIdentityError, SessionRole,
+    TOTAL_EXPLORATION_SITES,
+};
 use crate::governance::{GovernanceState, ProposalStatus, VotingRule};
 use crate::interaction::{
     InteractionActor, InteractionError, InteractionEvent, InteractionState, SemanticEntityId,
@@ -151,20 +155,31 @@ pub struct Game {
     pub interaction_events: Vec<InteractionEvent>,
     pub governance: GovernanceState,
     pub campaign: CampaignState,
+    pub exploration: ExplorationState,
+    pub session_role: SessionRole,
     next_learning_event: u64,
     next_interaction_event: u64,
 }
 
 impl Game {
     pub fn starter() -> Self {
+        Self::starter_session("local-player", SessionRole::Player)
+            .expect("built-in local player identity is valid")
+    }
+
+    pub fn starter_session(
+        player_id: &str,
+        session_role: SessionRole,
+    ) -> Result<Self, SessionIdentityError> {
+        validate_session_identity(player_id)?;
         let knowledge = KnowledgeProfile::starter();
         let graph = MasteryGraph::canonical().expect("canonical mastery graph is valid");
         let mastery =
             MasteryState::genesis(&graph, |domain| knowledge.mastery_basis_points(domain));
-        Self {
+        Ok(Self {
             world: World::starter(),
             player: Player {
-                id: "local-player".into(),
+                id: player_id.into(),
                 pos: Coord::new(4, 4),
                 knowledge,
                 topic_focus: KnowledgeTopic::PublicKeyCryptography,
@@ -182,11 +197,13 @@ impl Game {
             mastery,
             interactions: InteractionState::starter(),
             interaction_events: Vec::new(),
-            governance: GovernanceState::starter(),
+            governance: GovernanceState::new([player_id]),
             campaign: CampaignState::starter(),
+            exploration: ExplorationState::new(),
+            session_role,
             next_learning_event: 1,
             next_interaction_event: 1,
-        }
+        })
     }
 
     fn campaign_act_two_talk(&mut self, actor: ActTwoActorId) {
@@ -282,6 +299,56 @@ impl Game {
         }
     }
 
+    fn visit_landmark(&mut self) {
+        let nearby = self
+            .world
+            .landmarks
+            .iter()
+            .find(|landmark| within_interaction_radius(self.player.pos, landmark.coord))
+            .map(|landmark| (landmark.coord, landmark.name, landmark.domain));
+        let Some((coord, name, domain)) = nearby else {
+            self.status = "INTERACTION: no learning node in reach; use story sites or explore landmark glyphs for archive booths.".into();
+            return;
+        };
+        let discovery = self.exploration.discover(domain);
+        if domain == KnowledgeDomain::PublicKeyCrypto {
+            self.status = format!(
+                "KEY EXCHANGE LAB @ {},{}: nodes rsa | elgamal | synthesis; use quest <node>. review shows deterministic spaced-repetition cards.",
+                coord.x, coord.y
+            );
+            if discovery.is_some() {
+                self.status.push_str(" // ARCHIVE FRAGMENT logged");
+            }
+        } else if domain == KnowledgeDomain::NinetiesRap {
+            match self.exploration.claim_cypher_session() {
+                Ok(reward) => {
+                    self.status = format!(
+                        "CYPHER SESSION @ {name}: cycle={} cypher-token+{} street-cred+{} // the Commons reward is now spent for this cycle",
+                        reward.cycle, reward.cypher_tokens, reward.street_cred
+                    );
+                }
+                Err(reason) => {
+                    self.status = format!(
+                        "BREAKBEAT COMMONS @ {},{}: {reason}; pulse={} prime-in={} ticks",
+                        coord.x,
+                        coord.y,
+                        self.exploration.phase().key(),
+                        self.exploration.ticks_until_prime_cypher()
+                    );
+                }
+            }
+        } else {
+            self.status = format!(
+                "ARCHIVE BOOTH @ {name} {},{}: {} // fragment={}/{}",
+                coord.x,
+                coord.y,
+                landmark_lore(domain),
+                self.exploration.discovered_sites(),
+                TOTAL_EXPLORATION_SITES
+            );
+        }
+    }
+
     fn key_exchange_lab(&self) -> Option<&crate::world::Landmark> {
         self.world
             .landmarks
@@ -290,6 +357,13 @@ impl Game {
     }
 
     pub fn execute(&mut self, command: Command) -> bool {
+        if self.session_role == SessionRole::Observer && !command.observer_safe() {
+            self.status = format!(
+                "OBSERVER LOCK: session '{}' is read-only; movement is viewpoint-only and semantic mutations are denied.",
+                self.player.id
+            );
+            return false;
+        }
         match command {
             Command::Help => self.status = help_text().into(),
             Command::Render => self.status = "MAP CHECK: world state is current.".into(),
@@ -354,6 +428,10 @@ impl Game {
                     rules.public_build
                 );
             }
+            Command::Pulse => self.status = self.pulse_summary(),
+            Command::Objectives => self.status = self.exploration.objective_summary(),
+            Command::Inventory => self.status = self.inventory_summary(),
+            Command::SessionInfo => self.status = self.session_summary(),
             Command::Topics => self.status = format!("TOPIC DECK: {}", topic_catalog()),
             Command::Focus(topic) => {
                 self.player.topic_focus = topic;
@@ -367,6 +445,7 @@ impl Game {
             Command::Mastery => self.status = self.mastery_summary(),
             Command::Nearby => self.status = self.nearby_summary(),
             Command::Interact => self.interact(),
+            Command::Visit => self.visit_landmark(),
             Command::UseEntity(key) => self.use_entity(&key),
             Command::InteractionEvents => self.status = self.interaction_event_summary(),
             Command::Quests => self.status = self.quest_summary(),
@@ -1944,7 +2023,23 @@ impl Game {
         let next = self.player.pos.offset(dx, dy);
         if self.world.is_passable(next) {
             self.player.pos = next;
+            if self.session_role == SessionRole::Observer {
+                self.status = format!(
+                    "OBSERVE STEP: {},{} // semantic clock unchanged",
+                    next.x, next.y
+                );
+                return;
+            }
+            let phase = self.exploration.advance();
             self.status = format!("STEP: {},{}", next.x, next.y);
+            if phase.changed() {
+                self.status.push_str(&format!(
+                    " // PULSE SHIFT: {} -> {}",
+                    phase.before.key(),
+                    phase.after.key()
+                ));
+            }
+            self.discover_current_landmark();
         } else {
             self.status = format!("BLOCKED: {},{} is solid.", next.x, next.y);
         }
@@ -2027,6 +2122,11 @@ impl Game {
                     "WORLD DELTA: node {} event {} -> world-rev {} under gov-rev {} ({} cells)",
                     event_id.node, event_id.sequence, revision, governance_revision, count
                 );
+                let phase = self.exploration.advance();
+                if phase.changed() {
+                    self.status
+                        .push_str(&format!(" // PULSE {}", phase.after.key()));
+                }
                 true
             }
             Err(error) => {
@@ -2426,12 +2526,15 @@ impl Game {
     fn progress_summary(&self) -> String {
         let domain = KnowledgeDomain::PublicKeyCrypto;
         format!(
-            "PLAYER DELTA STATE: xp={} rep={} insight={} cipher-parts={} trust-marks={} pkc-mastery={:.1}% confidence={:.1}% level={} review-cards={}",
+            "PLAYER DELTA STATE: xp={} rep={} insight={} cipher-parts={} trust-marks={} fragments={}/{} pulse={} pkc-mastery={:.1}% confidence={:.1}% level={} review-cards={}",
             self.player.xp,
             self.player.reputation,
             self.player.resources.insight,
             self.player.resources.cipher_parts,
             self.player.resources.trust_marks,
+            self.exploration.discovered_sites(),
+            TOTAL_EXPLORATION_SITES,
+            self.exploration.phase().key(),
             f32::from(self.player.knowledge.mastery_basis_points(domain)) / 100.0,
             f32::from(self.player.knowledge.confidence_basis_points(domain)) / 100.0,
             self.player.knowledge.level(domain),
@@ -2544,6 +2647,74 @@ impl Game {
             None => "DELTA LOG: no player edits yet.".into(),
         }
     }
+
+    fn discover_current_landmark(&mut self) {
+        let discovery = self
+            .world
+            .landmarks
+            .iter()
+            .find(|landmark| landmark.coord == self.player.pos)
+            .map(|landmark| (landmark.name, landmark.domain));
+        let Some((name, domain)) = discovery else {
+            return;
+        };
+        let Some(reward) = self.exploration.discover(domain) else {
+            return;
+        };
+        self.status = format!(
+            "ARCHIVE FIND: {name} // fragment={}/{}{} // interact for context",
+            reward.discovered_sites,
+            TOTAL_EXPLORATION_SITES,
+            reward
+                .milestone
+                .map(|milestone| format!(
+                    " milestone={milestone} street-cred+{}",
+                    reward.street_cred
+                ))
+                .unwrap_or_default()
+        );
+    }
+
+    fn pulse_summary(&self) -> String {
+        let phase = self.exploration.phase();
+        format!(
+            "GRID PULSE: tick={} cycle={} phase={} // {} // prime-cypher-in={} ticks",
+            self.exploration.tick(),
+            self.exploration.cycle(),
+            phase.key(),
+            phase.atmosphere(),
+            self.exploration.ticks_until_prime_cypher()
+        )
+    }
+
+    fn inventory_summary(&self) -> String {
+        format!(
+            "KIT BAG: insight={} cipher-parts={} trust-marks={} archive-fragments={}/{} street-cred={} cypher-tokens={} // exploration resources are local session state",
+            self.player.resources.insight,
+            self.player.resources.cipher_parts,
+            self.player.resources.trust_marks,
+            self.exploration.discovered_sites(),
+            TOTAL_EXPLORATION_SITES,
+            self.exploration.street_cred(),
+            self.exploration.cypher_tokens()
+        )
+    }
+
+    fn session_summary(&self) -> String {
+        format!(
+            "SESSION: id={} role={} pos={},{} pulse={} access={}",
+            self.player.id,
+            self.session_role.key(),
+            self.player.pos.x,
+            self.player.pos.y,
+            self.exploration.phase().key(),
+            if self.session_role.can_mutate() {
+                "play+build+learn+govern"
+            } else {
+                "observe-only"
+            }
+        )
+    }
 }
 
 fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
@@ -2555,7 +2726,21 @@ fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
 }
 
 pub const fn help_text() -> &'static str {
-    "DECK: w/a/s/d move | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | hearing <reviewed|recovery> | relay <fulfill|recover> | counterparty <rely|decline> | harbor <coordinate|reroute> | interop <route|record> | labor <staff|record> | public <allocate|record> | docket <admit|record> | notice <review|index> | watch <review|index> | annotate <review|index> | acknowledge <review|dissent> | answerability <review|dissent> | civic-memory | synthesize <review|dissent> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+    "DECK: w/a/s/d move | pulse | objectives | inventory | whoami | visit | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | hearing <reviewed|recovery> | relay <fulfill|recover> | counterparty <rely|decline> | harbor <coordinate|reroute> | interop <route|record> | labor <staff|record> | public <allocate|record> | docket <admit|record> | notice <review|index> | watch <review|index> | annotate <review|index> | acknowledge <review|dissent> | answerability <review|dissent> | civic-memory | synthesize <review|dissent> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+}
+
+fn landmark_lore(domain: KnowledgeDomain) -> &'static str {
+    match domain {
+        KnowledgeDomain::Absurdism => "ABSURDIST STEPS: contradiction cards ask what survives when the system refuses a clean answer",
+        KnowledgeDomain::Coding => "OPCODE ARCADE: build traces and reproducibility notes are pinned beside old cabinets",
+        KnowledgeDomain::UrbanArt => "CYPHER WALL: every mark carries location, hand, overwrite, and provenance",
+        KnowledgeDomain::Drawing => "LINEWEIGHT LAB: composition studies treat negative space as navigable structure",
+        KnowledgeDomain::NinetiesRap => "BREAKBEAT COMMONS: the circle opens on the prime-cypher pulse",
+        KnowledgeDomain::Blaxploitation => "REEL HOUSE: genre, production constraint, authorship, and critique share one index",
+        KnowledgeDomain::Hardboiled => "RAINCOAT OFFICE: testimony is catalogued by motive, omission, and point of view",
+        KnowledgeDomain::ClassicSf => "ORBIT ARCHIVE: speculative systems are filed by consequence rather than gadget",
+        KnowledgeDomain::PublicKeyCrypto => "KEY EXCHANGE LAB: identity, signatures, trust and authenticated exchange",
+    }
 }
 
 fn mastery_keys(graph: &MasteryGraph, ids: &[MasteryNodeId]) -> Vec<&'static str> {
