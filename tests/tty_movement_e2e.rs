@@ -24,6 +24,63 @@ struct PtyApp {
     output: Arc<Mutex<Vec<u8>>>,
 }
 
+#[test]
+fn help_and_version_do_not_hide_malformed_known_option_values() {
+    for (args, needle) in [
+        (vec!["--help", "--size", "nope"], "render size:"),
+        (vec!["--help", "--keys", "nope"], "input config:"),
+        (vec!["--version", "--bind", "up="], "input config:"),
+        (
+            vec!["--help", "--identity", "bad identity"],
+            "session identity:",
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+            .args(args)
+            .env_remove("DIALECTIC_GRID_SIZE")
+            .env_remove("DIALECTIC_GRID_KEYS")
+            .env_remove("DIALECTIC_GRID_BINDINGS")
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run immediate-exit semantic validation case");
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(needle), "unexpected stderr: {stderr}");
+    }
+}
+
+#[test]
+fn duplicate_switches_and_help_version_conflicts_fail_closed() {
+    for (args, needle) in [
+        (
+            vec!["--demo", "--demo"],
+            "--demo may be specified only once",
+        ),
+        (
+            vec!["--observe", "--observe", "--demo"],
+            "--observe may be specified only once",
+        ),
+        (vec!["--help", "-h"], "--help may be specified only once"),
+        (
+            vec!["--version", "-V"],
+            "--version may be specified only once",
+        ),
+        (
+            vec!["--help", "--version"],
+            "--help and --version are mutually exclusive",
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+            .args(args)
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("run duplicate CLI switch validation case");
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(needle), "unexpected stderr: {stderr}");
+    }
+}
+
 impl PtyApp {
     fn spawn(extra_args: &[&str]) -> Self {
         Self::spawn_with_size(80, 24, extra_args)

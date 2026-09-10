@@ -2,10 +2,11 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::Path;
 
 use crossterm::cursor::MoveTo;
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{self, Clear, ClearType};
 use dialectic_grid::command::{parse, Command};
+use dialectic_grid::exploration::validate_session_identity;
 use dialectic_grid::game::{help_text, Game};
 use dialectic_grid::input::{InputConfig, ENV_KEY_BINDINGS, ENV_KEY_PROFILE};
 use dialectic_grid::render::{
@@ -199,6 +200,12 @@ fn restore_journal(journal: &SessionJournal) -> Result<Game, persistence::Persis
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     validate_cli_args(&args)?;
+    if args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "--help" | "-h" | "--version" | "-V"))
+    {
+        validate_immediate_exit_values(&args)?;
+    }
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
         println!("dialectic-grid {VERSION}");
         return Ok(());
@@ -434,6 +441,9 @@ fn handle_raw_key(
     command_entry: &mut CommandEntry,
     key: KeyEvent,
 ) -> bool {
+    if key.kind == KeyEventKind::Release {
+        return false;
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c' | 'C'))
     {
         return true;
@@ -443,9 +453,9 @@ fn handle_raw_key(
         return handle_command_entry_key(game, journal, command_entry, key);
     }
 
-    if key.modifiers.contains(KeyModifiers::CONTROL) || key.modifiers.contains(KeyModifiers::ALT) {
+    if has_reserved_modifier(key.modifiers) {
         game.status =
-            "MODIFIED KEY: Ctrl/Alt combinations are reserved; press ? for movement help.".into();
+            "MODIFIED KEY: non-Shift modifiers are reserved; press ? for movement help.".into();
         return false;
     }
 
@@ -488,13 +498,23 @@ fn handle_raw_key(
     false
 }
 
+fn has_reserved_modifier(modifiers: KeyModifiers) -> bool {
+    modifiers.intersects(
+        KeyModifiers::CONTROL
+            | KeyModifiers::ALT
+            | KeyModifiers::SUPER
+            | KeyModifiers::HYPER
+            | KeyModifiers::META,
+    )
+}
+
 fn handle_command_entry_key(
     game: &mut Game,
     journal: &mut SessionJournal,
     command_entry: &mut CommandEntry,
     key: KeyEvent,
 ) -> bool {
-    if key.modifiers.contains(KeyModifiers::CONTROL) || key.modifiers.contains(KeyModifiers::ALT) {
+    if has_reserved_modifier(key.modifiers) {
         game.status = "COMMAND ENTRY: modified keys are not accepted; Esc cancels.".into();
         return false;
     }
@@ -602,10 +622,34 @@ fn validate_cli_args(args: &[String]) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--demo") && args.iter().any(|arg| arg == "--line") {
         return Err("--demo and --line select incompatible execution modes".into());
     }
+    for (canonical, aliases) in [
+        ("--demo", &["--demo"][..]),
+        ("--line", &["--line"][..]),
+        ("--observe", &["--observe"][..]),
+        ("--help", &["--help", "-h"][..]),
+        ("--version", &["--version", "-V"][..]),
+    ] {
+        let count = args
+            .iter()
+            .filter(|arg| aliases.contains(&arg.as_str()))
+            .count();
+        if count > 1 {
+            return Err(format!("{canonical} may be specified only once"));
+        }
+    }
+    let help_requested = args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "--help" | "-h"));
+    let version_requested = args
+        .iter()
+        .any(|arg| matches!(arg.as_str(), "--version" | "-V"));
+    if help_requested && version_requested {
+        return Err("--help and --version are mutually exclusive".into());
+    }
     Ok(())
 }
 
-fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
+fn requested_cli_size(args: &[String]) -> Result<Option<(usize, usize)>, String> {
     let mut cli_requested = None;
     let mut cli_size_seen = false;
     let mut index = 0;
@@ -630,7 +674,20 @@ fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
         index += 1;
     }
 
-    let cli_size = cli_requested.as_deref().map(parse_dimensions).transpose()?;
+    cli_requested.as_deref().map(parse_dimensions).transpose()
+}
+
+fn validate_immediate_exit_values(args: &[String]) -> Result<(), String> {
+    requested_cli_size(args).map_err(|error| format!("render size: {error}"))?;
+    InputConfig::resolve(args, None, None).map_err(|error| format!("input config: {error}"))?;
+    let (identity, _) = requested_session(args)?;
+    validate_session_identity(&identity).map_err(|error| format!("session identity: {error}"))?;
+    Ok(())
+}
+
+fn requested_size(args: &[String]) -> Result<(usize, usize), String> {
+    let cli_size = requested_cli_size(args)?;
+
     let env_size = match std::env::var("DIALECTIC_GRID_SIZE") {
         Ok(value) => Some(
             parse_dimensions(&value).map_err(|error| format!("DIALECTIC_GRID_SIZE: {error}"))?,
@@ -738,6 +795,45 @@ mod tests {
     }
 
     #[test]
+    fn immediate_exit_validation_rejects_malformed_known_cli_values() {
+        for values in [
+            vec!["--help", "--size", "not-a-size"],
+            vec!["--help", "--keys", "not-a-profile"],
+            vec!["--version", "--bind", "up="],
+            vec!["--help", "--identity", "bad identity"],
+        ] {
+            let args = values.into_iter().map(str::to_string).collect::<Vec<_>>();
+            assert!(validate_immediate_exit_values(&args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn duplicate_switches_and_conflicting_immediate_actions_are_rejected() {
+        for (values, expected) in [
+            (
+                vec!["--demo", "--demo"],
+                "--demo may be specified only once",
+            ),
+            (
+                vec!["--observe", "--observe"],
+                "--observe may be specified only once",
+            ),
+            (vec!["--help", "-h"], "--help may be specified only once"),
+            (
+                vec!["--version", "-V"],
+                "--version may be specified only once",
+            ),
+            (
+                vec!["--help", "--version"],
+                "--help and --version are mutually exclusive",
+            ),
+        ] {
+            let args = values.into_iter().map(str::to_string).collect::<Vec<_>>();
+            assert_eq!(validate_cli_args(&args).unwrap_err(), expected);
+        }
+    }
+
+    #[test]
     fn demo_and_line_modes_are_mutually_exclusive() {
         let args = ["--demo", "--line"]
             .into_iter()
@@ -796,6 +892,47 @@ mod tests {
             KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
         ));
         assert!(game.status.contains("overlong command discarded"));
+    }
+
+    #[test]
+    fn raw_input_ignores_release_events_and_rejects_extended_modifiers() {
+        let input = InputConfig::resolve(&[], None, None).unwrap();
+        let mut game = Game::starter();
+        let mut journal = SessionJournal::default();
+        let mut entry = CommandEntry::default();
+        let start = game.player.pos;
+
+        for code in [KeyCode::Char('d'), KeyCode::Char('q')] {
+            assert!(!handle_raw_key(
+                &mut game,
+                &mut journal,
+                &input,
+                &mut entry,
+                KeyEvent::new_with_kind(code, KeyModifiers::NONE, KeyEventKind::Release),
+            ));
+            assert_eq!(game.player.pos, start);
+        }
+
+        for modifier in [KeyModifiers::SUPER, KeyModifiers::HYPER, KeyModifiers::META] {
+            assert!(!handle_raw_key(
+                &mut game,
+                &mut journal,
+                &input,
+                &mut entry,
+                KeyEvent::new(KeyCode::Char('d'), modifier),
+            ));
+            assert_eq!(game.player.pos, start);
+            assert!(game.status.contains("MODIFIED KEY:"));
+        }
+
+        assert!(!handle_raw_key(
+            &mut game,
+            &mut journal,
+            &input,
+            &mut entry,
+            KeyEvent::new_with_kind(KeyCode::Char('d'), KeyModifiers::NONE, KeyEventKind::Repeat,),
+        ));
+        assert_ne!(game.player.pos, start);
     }
 
     #[test]
