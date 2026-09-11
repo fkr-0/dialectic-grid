@@ -1,6 +1,6 @@
 version: 1
 name: dialectic-grid
-description: Federated terminal-native 2D knowledge MMORPG and governance playground in Rust.
+description: Federated 2D knowledge/governance playground with Rust CLI and static browser targets.
 default_track: local
 shell: true
 sync_dir:
@@ -15,13 +15,31 @@ agent:
 
 commands:
   build:
-    description: Build the Rust crate
+    description: Build all Rust targets
     category: build
     cwd: .
-    run: ["cargo", "build"]
+    run: ["cargo", "build", "--all-targets"]
+
+  build-release:
+    description: Build the release CLI binary
+    category: build
+    cwd: .
+    run: ["cargo", "build", "--release"]
 
   test:
-    description: Run Rust tests
+    description: Run all Rust tests deterministically
     category: test
     cwd: .
-    run: ["cargo", "test"]
+    run: ["cargo", "test", "--all-targets", "--", "--test-threads=1"]
+
+  test-web:
+    description: Run dependency-free browser core tests
+    category: test
+    cwd: .
+    run: ["node", "--test", "tests/web_core.mjs"]
+
+  lint:
+    description: Verify Rust formatting and clippy warnings
+    category: lint
+    cwd: .
+    shellCommand: "cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings"

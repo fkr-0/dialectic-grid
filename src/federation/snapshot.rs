@@ -40,7 +40,8 @@ pub const MAX_GOVERNANCE_EVENTS: usize = 64;
 pub const MAX_SNAPSHOT_STRING_BYTES: usize = 128;
 pub const MAX_LEARNING_EVENTS_PER_SUBJECT: usize = 64;
 pub const LEGACY_WORLD_SCHEMA_VERSION: u16 = 2;
-pub const WORLD_SCHEMA_VERSION: u16 = 3;
+pub const RAW_TILE_WORLD_SCHEMA_VERSION: u16 = 3;
+pub const WORLD_SCHEMA_VERSION: u16 = 4;
 
 const SNAPSHOT_HEADER_BYTES: usize = 96;
 const CHUNK_HEADER_BYTES: usize = 52;
@@ -55,6 +56,134 @@ pub struct SnapshotRequest {
     pub cursor: ReconnectCursor,
     pub lineage_hash: u64,
     pub state_fingerprint: u64,
+}
+
+fn decode_world_compact(reader: &mut Reader<'_>) -> Result<World, SnapshotError> {
+    let width = reader.i32()?;
+    let height = reader.i32()?;
+    let revision = reader.u64()?;
+    let node_id = reader.u32()?;
+    let next_event_sequence = reader.u64()?;
+    let rules = decode_rules(reader)?;
+    let zone_count = usize::from(reader.u16()?);
+    if zone_count > MAX_ZONES {
+        return Err(capacity("zones", zone_count, MAX_ZONES));
+    }
+    let mut zones = Vec::with_capacity(zone_count);
+    for _ in 0..zone_count {
+        let min = decode_coord(reader)?;
+        let max = decode_coord(reader)?;
+        let policy = match reader.u8()? {
+            0 => ZonePolicy::Public,
+            1 => ZonePolicy::Protected,
+            2 => ZonePolicy::Claimed {
+                owner: reader.short_string("zone owner", super::MAX_ACTOR_BYTES)?,
+            },
+            _ => return Err(SnapshotError::Malformed("invalid zone policy tag")),
+        };
+        let label = reader.short_string("zone label", MAX_SNAPSHOT_STRING_BYTES)?;
+        zones.push(ZoneRule {
+            min,
+            max,
+            policy,
+            label,
+        });
+    }
+    let tile_count = reader.u32()? as usize;
+    if tile_count > MAX_WORLD_CELLS {
+        return Err(capacity("world tiles", tile_count, MAX_WORLD_CELLS));
+    }
+    let mut tiles = Vec::with_capacity(tile_count);
+    let packed_len = tile_count.div_ceil(2);
+    for index in 0..packed_len {
+        let packed = reader.u8()?;
+        tiles.push(decode_material(u16::from(packed & 0x0f))?);
+        if tiles.len() < tile_count {
+            tiles.push(decode_material(u16::from(packed >> 4))?);
+        } else if index + 1 == packed_len && packed >> 4 != 0 {
+            return Err(SnapshotError::Malformed(
+                "compact tile padding nibble is nonzero",
+            ));
+        }
+    }
+    World::from_federation_snapshot(FederationWorldSnapshot {
+        width,
+        height,
+        tiles,
+        revision,
+        node_id,
+        next_event_sequence,
+        rules,
+        zones,
+    })
+    .map_err(SnapshotError::Malformed)
+}
+
+fn encode_world_compact(out: &mut Vec<u8>, world: &World) -> Result<(), SnapshotError> {
+    let starter = World::starter();
+    if world.landmarks != starter.landmarks
+        || world.fixtures != starter.fixtures
+        || world.hazards != starter.hazards
+    {
+        return Err(SnapshotError::Malformed(
+            "world static schema differs from the local deterministic schema",
+        ));
+    }
+    let snapshot = world.federation_snapshot();
+    if snapshot.tiles.len() > MAX_WORLD_CELLS {
+        return Err(capacity(
+            "world tiles",
+            snapshot.tiles.len(),
+            MAX_WORLD_CELLS,
+        ));
+    }
+    if snapshot.zones.len() > MAX_ZONES {
+        return Err(capacity("zones", snapshot.zones.len(), MAX_ZONES));
+    }
+    out.extend_from_slice(&snapshot.width.to_le_bytes());
+    out.extend_from_slice(&snapshot.height.to_le_bytes());
+    out.extend_from_slice(&snapshot.revision.to_le_bytes());
+    out.extend_from_slice(&snapshot.node_id.to_le_bytes());
+    out.extend_from_slice(&snapshot.next_event_sequence.to_le_bytes());
+    encode_rules(out, snapshot.rules)?;
+    out.extend_from_slice(&(snapshot.zones.len() as u16).to_le_bytes());
+    for zone in snapshot.zones {
+        encode_coord(out, zone.min);
+        encode_coord(out, zone.max);
+        match zone.policy {
+            ZonePolicy::Public => out.push(0),
+            ZonePolicy::Protected => out.push(1),
+            ZonePolicy::Claimed { owner } => {
+                out.push(2);
+                put_snapshot_string(out, "zone owner", &owner, super::MAX_ACTOR_BYTES)?;
+            }
+        }
+        put_snapshot_string(out, "zone label", &zone.label, MAX_SNAPSHOT_STRING_BYTES)?;
+    }
+    out.extend_from_slice(&(snapshot.tiles.len() as u32).to_le_bytes());
+    for pair in snapshot.tiles.chunks(2) {
+        let low = u8::try_from(material_tag(pair[0]))
+            .map_err(|_| SnapshotError::Malformed("material tag exceeds compact nibble"))?;
+        if low > 0x0f {
+            return Err(SnapshotError::Malformed(
+                "material tag exceeds compact nibble",
+            ));
+        }
+        let high = if pair.len() == 2 {
+            let tag = u8::try_from(material_tag(pair[1]))
+                .map_err(|_| SnapshotError::Malformed("material tag exceeds compact nibble"))?;
+            if tag > 0x0f {
+                return Err(SnapshotError::Malformed(
+                    "material tag exceeds compact nibble",
+                ));
+            }
+            tag
+        } else {
+            0
+        };
+        out.push(low | (high << 4));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -865,7 +994,7 @@ fn encode_replica_state(state: &ReplicaState) -> Result<Vec<u8>, SnapshotError> 
     validate_world_governance_authority(&state.world, &state.governance)?;
     let mut out = Vec::new();
     out.extend_from_slice(&WORLD_SCHEMA_VERSION.to_le_bytes());
-    encode_world(&mut out, &state.world)?;
+    encode_world_compact(&mut out, &state.world)?;
     encode_governance(&mut out, &state.governance)?;
     encode_learning(&mut out, &state.learning)?;
     if out.len() > MAX_SNAPSHOT_BYTES - SNAPSHOT_HEADER_BYTES {
@@ -882,14 +1011,18 @@ fn decode_replica_state(bytes: &[u8]) -> Result<ReplicaState, SnapshotError> {
     let schema_version = reader.u16()?;
     if !matches!(
         schema_version,
-        LEGACY_WORLD_SCHEMA_VERSION | WORLD_SCHEMA_VERSION
+        LEGACY_WORLD_SCHEMA_VERSION | RAW_TILE_WORLD_SCHEMA_VERSION | WORLD_SCHEMA_VERSION
     ) {
         return Err(SnapshotError::Malformed(
             "unsupported world snapshot schema",
         ));
     }
-    let world = decode_world(&mut reader)?;
-    let governance = if schema_version == WORLD_SCHEMA_VERSION {
+    let world = if schema_version == WORLD_SCHEMA_VERSION {
+        decode_world_compact(&mut reader)?
+    } else {
+        decode_world(&mut reader)?
+    };
+    let governance = if schema_version >= RAW_TILE_WORLD_SCHEMA_VERSION {
         decode_governance(&mut reader)?
     } else {
         decode_legacy_governance(&mut reader)?
@@ -906,6 +1039,7 @@ fn decode_replica_state(bytes: &[u8]) -> Result<ReplicaState, SnapshotError> {
     })
 }
 
+#[cfg(test)]
 fn encode_world(out: &mut Vec<u8>, world: &World) -> Result<(), SnapshotError> {
     if world.landmarks != World::starter().landmarks {
         return Err(SnapshotError::Malformed(
@@ -2012,6 +2146,19 @@ mod tests {
             encode_replica_state(&state),
             Err(SnapshotError::Malformed(
                 "world rule deck contradicts accepted governance history"
+            ))
+        );
+    }
+
+    #[test]
+    fn compact_snapshot_rejects_static_hazard_schema_drift() {
+        let mut state = ReplicaState::starter();
+        state.world.hazards.pop();
+
+        assert_eq!(
+            encode_replica_state(&state),
+            Err(SnapshotError::Malformed(
+                "world static schema differs from the local deterministic schema"
             ))
         );
     }

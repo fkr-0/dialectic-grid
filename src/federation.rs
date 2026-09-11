@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 
+use crate::exploration::{validate_session_identity, AmbientPhase, SessionRole};
 use crate::governance::{
     GovernanceError, GovernanceEvent, GovernanceState, ProposalId, RuleChange, Tally,
 };
@@ -16,7 +17,8 @@ use crate::mastery::{
     SYNTH_VERIFIABLE_PUBLICATION,
 };
 use crate::world::{
-    CellDelta, Coord, DeltaError, EditEvent, EditOperation, EventId, MaterialId, StampId, World,
+    district_at, CellDelta, Coord, DeltaError, DistrictId, EditEvent, EditOperation, EventId,
+    MaterialId, StampId, World,
 };
 
 pub mod delta;
@@ -35,6 +37,9 @@ pub const MAX_HISTORY_EVENTS: usize = 256;
 pub const MAX_LINEAGE_CHECKPOINTS: usize = 1024;
 pub const MAX_LEARNERS: usize = 64;
 pub const LINEAGE_SEED: u64 = 0xcbf29ce484222325;
+pub const PRESENCE_MAGIC: [u8; 4] = *b"DGPX";
+pub const PRESENCE_VERSION: u8 = 1;
+pub const MAX_PRESENCE_BYTES: usize = 96;
 
 const HEADER_BYTES: usize = 36;
 const LEARNING_EVENT_LOG_LIMIT: usize = 64;
@@ -47,6 +52,188 @@ pub struct NodeIdentity {
     pub peer: PeerId,
     pub node: u32,
 }
+
+/// Bounded advisory presence for lobbies/spectators.
+///
+/// Presence is intentionally outside `SemanticEvent`: decoding it cannot mutate
+/// `ReplicaState`, advance semantic cursors, or grant capabilities. Transport
+/// authentication/authorization remains the authority for federation access.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresenceSummary {
+    pub node: NodeIdentity,
+    pub identity: String,
+    pub role: SessionRole,
+    pub coord: Coord,
+    pub district: DistrictId,
+    pub phase: AmbientPhase,
+}
+
+impl PresenceSummary {
+    pub fn new(
+        node: NodeIdentity,
+        identity: impl Into<String>,
+        role: SessionRole,
+        coord: Coord,
+        phase: AmbientPhase,
+    ) -> Result<Self, PresenceError> {
+        let identity = identity.into();
+        validate_session_identity(&identity).map_err(|_| PresenceError::InvalidIdentity)?;
+        let district = district_at(coord).ok_or(PresenceError::Malformed(
+            "presence coordinate is outside the district schema",
+        ))?;
+        Ok(Self {
+            node,
+            identity,
+            role,
+            coord,
+            district,
+            phase,
+        })
+    }
+
+    pub fn encode(&self) -> Result<Vec<u8>, PresenceError> {
+        validate_session_identity(&self.identity).map_err(|_| PresenceError::InvalidIdentity)?;
+        if district_at(self.coord) != Some(self.district) {
+            return Err(PresenceError::Malformed(
+                "presence district does not match global coordinate",
+            ));
+        }
+        let identity_len = u8::try_from(self.identity.len())
+            .map_err(|_| PresenceError::Malformed("presence identity length overflow"))?;
+        let mut out = Vec::with_capacity(33 + self.identity.len());
+        out.extend_from_slice(&PRESENCE_MAGIC);
+        out.push(PRESENCE_VERSION);
+        out.push(match self.role {
+            SessionRole::Player => 0,
+            SessionRole::Observer => 1,
+        });
+        out.push(self.district as u8);
+        out.push(self.phase.tag());
+        out.extend_from_slice(&self.node.peer.0.to_le_bytes());
+        out.extend_from_slice(&self.node.node.to_le_bytes());
+        out.extend_from_slice(&self.coord.x.to_le_bytes());
+        out.extend_from_slice(&self.coord.y.to_le_bytes());
+        out.push(identity_len);
+        out.extend_from_slice(self.identity.as_bytes());
+        let checksum = fnv1a32_parts(&out, &[]);
+        out.extend_from_slice(&checksum.to_le_bytes());
+        if out.len() > MAX_PRESENCE_BYTES {
+            return Err(PresenceError::TooLarge {
+                size: out.len(),
+                limit: MAX_PRESENCE_BYTES,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, PresenceError> {
+        const FIXED_PREFIX: usize = 29;
+        const CHECKSUM_BYTES: usize = 4;
+        if bytes.len() > MAX_PRESENCE_BYTES {
+            return Err(PresenceError::TooLarge {
+                size: bytes.len(),
+                limit: MAX_PRESENCE_BYTES,
+            });
+        }
+        if bytes.len() < FIXED_PREFIX + CHECKSUM_BYTES {
+            return Err(PresenceError::Truncated);
+        }
+        if bytes[..4] != PRESENCE_MAGIC {
+            return Err(PresenceError::BadMagic);
+        }
+        if bytes[4] != PRESENCE_VERSION {
+            return Err(PresenceError::UnsupportedVersion(bytes[4]));
+        }
+        let role = match bytes[5] {
+            0 => SessionRole::Player,
+            1 => SessionRole::Observer,
+            _ => return Err(PresenceError::Malformed("invalid presence role tag")),
+        };
+        let district = DistrictId::from_tag(bytes[6])
+            .ok_or(PresenceError::Malformed("invalid presence district tag"))?;
+        let phase = AmbientPhase::from_tag(bytes[7])
+            .ok_or(PresenceError::Malformed("invalid presence phase tag"))?;
+        let node = NodeIdentity::new(
+            u64::from_le_bytes(bytes[8..16].try_into().expect("presence peer slice")),
+            u32::from_le_bytes(bytes[16..20].try_into().expect("presence node slice")),
+        );
+        let coord = Coord::new(
+            i32::from_le_bytes(bytes[20..24].try_into().expect("presence x slice")),
+            i32::from_le_bytes(bytes[24..28].try_into().expect("presence y slice")),
+        );
+        let identity_len = usize::from(bytes[28]);
+        let expected = FIXED_PREFIX
+            .checked_add(identity_len)
+            .and_then(|length| length.checked_add(CHECKSUM_BYTES))
+            .ok_or(PresenceError::Malformed("presence length overflow"))?;
+        if expected != bytes.len() {
+            return Err(if expected > bytes.len() {
+                PresenceError::Truncated
+            } else {
+                PresenceError::TrailingBytes
+            });
+        }
+        let checksum_at = FIXED_PREFIX + identity_len;
+        let checksum = u32::from_le_bytes(
+            bytes[checksum_at..checksum_at + 4]
+                .try_into()
+                .expect("presence checksum slice"),
+        );
+        if fnv1a32_parts(&bytes[..checksum_at], &[]) != checksum {
+            return Err(PresenceError::ChecksumMismatch);
+        }
+        let identity = std::str::from_utf8(&bytes[FIXED_PREFIX..checksum_at])
+            .map_err(|_| PresenceError::InvalidIdentity)?
+            .to_owned();
+        validate_session_identity(&identity).map_err(|_| PresenceError::InvalidIdentity)?;
+        if district_at(coord) != Some(district) {
+            return Err(PresenceError::Malformed(
+                "presence district does not match global coordinate",
+            ));
+        }
+        Ok(Self {
+            node,
+            identity,
+            role,
+            coord,
+            district,
+            phase,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PresenceError {
+    TooLarge { size: usize, limit: usize },
+    Truncated,
+    TrailingBytes,
+    BadMagic,
+    UnsupportedVersion(u8),
+    InvalidIdentity,
+    ChecksumMismatch,
+    Malformed(&'static str),
+}
+
+impl fmt::Display for PresenceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooLarge { size, limit } => {
+                write!(f, "presence size {size} exceeds limit {limit}")
+            }
+            Self::Truncated => f.write_str("presence packet is truncated"),
+            Self::TrailingBytes => f.write_str("presence packet has trailing bytes"),
+            Self::BadMagic => f.write_str("presence magic does not match DGPX"),
+            Self::UnsupportedVersion(version) => {
+                write!(f, "unsupported presence version {version}")
+            }
+            Self::InvalidIdentity => f.write_str("presence session identity is invalid"),
+            Self::ChecksumMismatch => f.write_str("presence checksum mismatch"),
+            Self::Malformed(reason) => write!(f, "malformed presence: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for PresenceError {}
 
 pub(crate) fn lineage_step(previous: u64, bytes: &[u8]) -> u64 {
     let mut hash = previous;

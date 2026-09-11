@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { GridWorkspace, MAX_GRID_SIDE, WEB_SCHEMA } from "../web/core.mjs";
+
+const CREATED_AT = "2026-09-11T06:00:00.000Z";
+const EDITED_AT = "2026-09-11T06:01:00.000Z";
+
+async function sampleWorkspace() {
+  const workspace = await GridWorkspace.create({
+    title: "Deployment dialectic",
+    rows: 2,
+    columns: 2,
+    author: "release-agent",
+    timestamp: CREATED_AT,
+  });
+  await workspace.editCell(
+    0,
+    {
+      thesis: "Static hosting is enough for a local-first artifact.",
+      antithesis: "Deployment still needs reproducible integrity evidence.",
+      synthesis: "Ship static assets with replay-verifiable provenance and CI deployment gates.",
+    },
+    { author: "release-agent", timestamp: EDITED_AT },
+  );
+  return workspace;
+}
+
+test("grid create/edit/export/import round-trips with complete provenance replay", async () => {
+  const workspace = await sampleWorkspace();
+  assert.equal(await workspace.verify(), true);
+  assert.equal(workspace.snapshot().revision, 1);
+  assert.equal(workspace.provenance().length, 2);
+  assert.match(workspace.provenance()[1].description, /edit cell 1,1/);
+
+  const document = await workspace.exportDocument();
+  assert.equal(document.schema, WEB_SCHEMA);
+  assert.equal(document.chainTip.length, 64);
+
+  const restored = await GridWorkspace.importDocument(document);
+  assert.deepEqual(restored.snapshot(), workspace.snapshot());
+  assert.deepEqual(restored.provenance(), workspace.provenance());
+  assert.equal(await restored.verify(), true);
+});
+
+test("audit records are externally immutable copies and state tampering fails closed", async () => {
+  const workspace = await sampleWorkspace();
+  const exposed = workspace.provenance();
+  exposed[1].description = "forged";
+  assert.notEqual(workspace.provenance()[1].description, "forged");
+
+  const stateTamper = await workspace.exportDocument();
+  stateTamper.grid.cells[0].synthesis = "silently changed after audit";
+  await assert.rejects(() => GridWorkspace.importDocument(stateTamper), /state does not match immutable provenance replay/);
+
+  const auditTamper = await workspace.exportDocument();
+  auditTamper.provenance[1].description = "forged description";
+  await assert.rejects(() => GridWorkspace.importDocument(auditTamper), /hash mismatch/);
+});
+
+test("bounded inputs reject oversized grids and no-op edits do not manufacture provenance", async () => {
+  await assert.rejects(
+    () => GridWorkspace.create({ title: "too wide", rows: 1, columns: MAX_GRID_SIDE + 1, author: "tester", timestamp: CREATED_AT }),
+    /columns must be an integer/,
+  );
+  const workspace = await GridWorkspace.create({ title: "bounded", rows: 1, columns: 1, author: "tester", timestamp: CREATED_AT });
+  const changed = await workspace.editCell(0, { thesis: "", antithesis: "", synthesis: "" }, { author: "tester", timestamp: EDITED_AT });
+  assert.equal(changed, false);
+  assert.equal(workspace.provenance().length, 1);
+});
+
+test("audit JSONL contains one immutable record per accepted mutation", async () => {
+  const workspace = await sampleWorkspace();
+  const lines = (await workspace.exportAuditJsonl()).trim().split("\n").map(JSON.parse);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].change.kind, "create-grid");
+  assert.equal(lines[1].change.kind, "edit-cell");
+  assert.equal(lines[1].previousHash, lines[0].hash);
+  assert.equal(lines[1].hash, workspace.chainTip);
+});

@@ -17,7 +17,8 @@ use crate::campaign_content::{
 };
 use crate::command::Command;
 use crate::exploration::{
-    validate_session_identity, ExplorationState, SessionIdentityError, SessionRole,
+    hazard_pressure, roaming_encounter, validate_session_identity, ExplorationState,
+    RoamingEncounter, SessionIdentityError, SessionRole, MAX_FIELD_NOTES, MAX_SIGNAL_INTEGRITY,
     TOTAL_EXPLORATION_SITES,
 };
 use crate::governance::{GovernanceState, ProposalStatus, VotingRule};
@@ -34,7 +35,10 @@ use crate::mastery::{
     PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST, SYNTH_CONTEXTUAL_TRUST,
     SYNTH_VERIFIABLE_PUBLICATION,
 };
-use crate::world::{Coord, EditEvent, EditOperation, KnowledgeDomain, MaterialId, StampId, World};
+use crate::world::{
+    Coord, DistrictId, EditEvent, EditOperation, KnowledgeDomain, MaterialId, StampId, World,
+    WorldFixtureKind, DISTRICTS,
+};
 
 const EVENT_LOG_LIMIT: usize = 64;
 const KNOWLEDGE_INTERACTION_RADIUS: i32 = 1;
@@ -300,6 +304,12 @@ impl Game {
     }
 
     fn visit_landmark(&mut self) {
+        if self.visit_roaming_encounter() {
+            return;
+        }
+        if self.visit_world_fixture() {
+            return;
+        }
         let nearby = self
             .world
             .landmarks
@@ -432,6 +442,10 @@ impl Game {
             Command::Objectives => self.status = self.exploration.objective_summary(),
             Command::Inventory => self.status = self.inventory_summary(),
             Command::SessionInfo => self.status = self.session_summary(),
+            Command::Districts => self.status = self.district_summary(),
+            Command::Hazards => self.status = self.hazard_summary(),
+            Command::Encounters => self.status = self.encounter_summary(),
+            Command::Tutorial => self.status = self.tutorial_summary(),
             Command::Topics => self.status = format!("TOPIC DECK: {}", topic_catalog()),
             Command::Focus(topic) => {
                 self.player.topic_focus = topic;
@@ -2021,12 +2035,24 @@ impl Game {
 
     fn move_player(&mut self, dx: i32, dy: i32) {
         let next = self.player.pos.offset(dx, dy);
+        let before_district = self.world.district(self.player.pos);
+        let next_district = self.world.district(next);
+        if self.session_role == SessionRole::Player
+            && before_district == Some(DistrictId::ArchiveAnnex)
+            && next_district == Some(DistrictId::SignalVault)
+            && !self.exploration.signal_gate_unlocked()
+        {
+            self.status = "SIGNAL GATE LOCK: collect both ! signal caches in Archive Annex, then use visit beside = to spend two signal-shards.".into();
+            return;
+        }
         if self.world.is_passable(next) {
             self.player.pos = next;
             if self.session_role == SessionRole::Observer {
                 self.status = format!(
-                    "OBSERVE STEP: {},{} // semantic clock unchanged",
-                    next.x, next.y
+                    "OBSERVE STEP: {},{} district={} // semantic clock unchanged",
+                    next.x,
+                    next.y,
+                    next_district.map_or("outside", DistrictId::key)
                 );
                 return;
             }
@@ -2038,6 +2064,71 @@ impl Game {
                     phase.before.key(),
                     phase.after.key()
                 ));
+            }
+            if before_district != next_district {
+                if let Some(district) = next_district {
+                    if let Some(reward) = self.exploration.enter_district(district) {
+                        self.status = format!(
+                            "DISTRICT TRANSIT: {} // visited={}/{} street-cred+{} // {}",
+                            district.label(),
+                            reward.visited_districts,
+                            DistrictId::ALL.len(),
+                            reward.street_cred,
+                            district.atmosphere()
+                        );
+                    } else {
+                        self.status
+                            .push_str(&format!(" // DISTRICT {}", district.label()));
+                    }
+                }
+            }
+            if let Some(hazard) = self.world.hazard_at(next).copied() {
+                let outcome = self.exploration.apply_hazard(hazard.kind);
+                if outcome.pressure == 0 {
+                    self.status.push_str(&format!(
+                        " // HAZARD DORMANT: {} [{}] phase={}",
+                        hazard.name,
+                        hazard.kind.key(),
+                        outcome.phase.key()
+                    ));
+                } else if outcome.desynced {
+                    let district = next_district.unwrap_or(DistrictId::CypherYard);
+                    let recovery = desync_recovery_coord(district);
+                    self.player.pos = recovery;
+                    self.status = format!(
+                        "HAZARD DESYNC: {} [{}] pressure={} integrity {}->{} // pulse={} // rerouted to {},{}; seek ~ study mats or : neon grid for +1 integrity per safe step",
+                        hazard.name,
+                        hazard.kind.key(),
+                        outcome.pressure,
+                        outcome.integrity_before,
+                        outcome.integrity_after,
+                        outcome.phase.key(),
+                        recovery.x,
+                        recovery.y
+                    );
+                    return;
+                } else {
+                    self.status.push_str(&format!(
+                        " // HAZARD HIT: {} [{}] pressure={} integrity {}->{}",
+                        hazard.name,
+                        hazard.kind.key(),
+                        outcome.pressure,
+                        outcome.integrity_before,
+                        outcome.integrity_after
+                    ));
+                }
+            } else if matches!(
+                self.world.tile(next),
+                Some(MaterialId::StudyMat | MaterialId::NeonGrid)
+            ) {
+                let restored = self.exploration.recharge_signal_integrity(1);
+                if restored > 0 {
+                    self.status.push_str(&format!(
+                        " // SIGNAL GROUND +{restored} integrity={}/{}",
+                        self.exploration.signal_integrity(),
+                        MAX_SIGNAL_INTEGRITY
+                    ));
+                }
             }
             self.discover_current_landmark();
         } else {
@@ -2677,34 +2768,56 @@ impl Game {
 
     fn pulse_summary(&self) -> String {
         let phase = self.exploration.phase();
+        let active_hazards = self
+            .world
+            .hazards
+            .iter()
+            .filter(|hazard| hazard_pressure(hazard.kind, phase) > 0)
+            .count();
         format!(
-            "GRID PULSE: tick={} cycle={} phase={} // {} // prime-cypher-in={} ticks",
+            "GRID PULSE: tick={} cycle={} phase={} // {} // active-hazards={} integrity={}/{} // prime-cypher-in={} ticks",
             self.exploration.tick(),
             self.exploration.cycle(),
             phase.key(),
             phase.atmosphere(),
+            active_hazards,
+            self.exploration.signal_integrity(),
+            MAX_SIGNAL_INTEGRITY,
             self.exploration.ticks_until_prime_cypher()
         )
     }
 
     fn inventory_summary(&self) -> String {
         format!(
-            "KIT BAG: insight={} cipher-parts={} trust-marks={} archive-fragments={}/{} street-cred={} cypher-tokens={} // exploration resources are local session state",
+            "KIT BAG: integrity={}/{} hazard-contacts={} desyncs={} // signal-shards={} gate={} field-notes={}/{} // insight={} cipher-parts={} trust-marks={} archive-fragments={}/{} street-cred={} cypher-tokens={} // exploration resources are local session state",
+            self.exploration.signal_integrity(),
+            MAX_SIGNAL_INTEGRITY,
+            self.exploration.hazard_contacts(),
+            self.exploration.desyncs(),
+            self.exploration.signal_shards(),
+            if self.exploration.signal_gate_unlocked() { "open" } else { "locked" },
+            self.exploration.field_notes(),
+            MAX_FIELD_NOTES,
             self.player.resources.insight,
             self.player.resources.cipher_parts,
             self.player.resources.trust_marks,
             self.exploration.discovered_sites(),
             TOTAL_EXPLORATION_SITES,
             self.exploration.street_cred(),
-            self.exploration.cypher_tokens()
+            self.exploration.cypher_tokens(),
         )
     }
 
     fn session_summary(&self) -> String {
+        let district = self
+            .world
+            .district(self.player.pos)
+            .map_or("outside", DistrictId::key);
         format!(
-            "SESSION: id={} role={} pos={},{} pulse={} access={}",
+            "SESSION: id={} role={} district={} pos={},{} pulse={} access={}",
             self.player.id,
             self.session_role.key(),
+            district,
             self.player.pos.x,
             self.player.pos.y,
             self.exploration.phase().key(),
@@ -2714,6 +2827,237 @@ impl Game {
                 "observe-only"
             }
         )
+    }
+
+    fn district_summary(&self) -> String {
+        let current = self
+            .world
+            .district(self.player.pos)
+            .map_or("outside", DistrictId::key);
+        let deck = DISTRICTS
+            .iter()
+            .map(|district| {
+                format!(
+                    "{}={}..{}:{}",
+                    district.id.key(),
+                    district.min.x,
+                    district.max.x,
+                    if self.exploration.visited_district(district.id) {
+                        "visited"
+                    } else {
+                        "unseen"
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        format!("DISTRICT DECK: current={current} // {deck}")
+    }
+
+    fn hazard_summary(&self) -> String {
+        let phase = self.exploration.phase();
+        let current = self.world.district(self.player.pos);
+        let hazards = self
+            .world
+            .hazards
+            .iter()
+            .filter(|hazard| self.world.district(hazard.coord) == current)
+            .map(|hazard| {
+                let pressure = hazard_pressure(hazard.kind, phase);
+                format!(
+                    "{}@{},{}:{}:{}",
+                    hazard.kind.key(),
+                    hazard.coord.x,
+                    hazard.coord.y,
+                    if pressure > 0 { "active" } else { "dormant" },
+                    pressure
+                )
+            })
+            .collect::<Vec<_>>();
+        format!(
+            "HAZARD DECK: district={} phase={} integrity={}/{} contacts={} desyncs={} // {} // ~ study mats and : neon grid restore +1 on safe movement",
+            current.map_or("outside", DistrictId::key),
+            phase.key(),
+            self.exploration.signal_integrity(),
+            MAX_SIGNAL_INTEGRITY,
+            self.exploration.hazard_contacts(),
+            self.exploration.desyncs(),
+            if hazards.is_empty() {
+                "none in this district".into()
+            } else {
+                hazards.join(" | ")
+            }
+        )
+    }
+
+    fn tutorial_summary(&self) -> String {
+        if !self.exploration.visited_district(DistrictId::ArchiveAnnex) {
+            return "GUIDE: explore Cypher Yard with WASD; visit landmark glyphs for archive context. The connected-world route leaves east through the aperture at x=47/48,y=11 into Archive Annex. Try objectives for live progression; hazards shows pulse-gated danger.".into();
+        }
+        if !self.exploration.signal_gate_unlocked() {
+            if self.exploration.signal_shards() < 2 {
+                return "GUIDE: Archive Annex caches are marked !. Move into reach and use visit; each deterministic cache yields one local signal-shard once. ^ static shelves bite during blue-hour/after-hours; ~ and : ground signal integrity. Two shards open the east Signal Vault gate.".into();
+            }
+            return "GUIDE: both signal-shards are ready. Move beside the = gate at x=95,y=11 and use visit; unlocking spends two shards and is replay-deterministic.".into();
+        }
+        if !self.exploration.visited_district(DistrictId::SignalVault) {
+            return "GUIDE: Signal Vault gate is open. Cross east from x=95 to x=96 at y=11. Use encounters to track the current roaming & contact; visits yield bounded field-notes. Building elsewhere still records governance provenance.".into();
+        }
+        "GUIDE: connected-world route complete. Use encounters for deterministic roaming contacts; field-notes can ground damaged signal integrity at the ? Afterimage Terminal. Use pulse/objectives for recurring exploration, quests/mastery for knowledge progression, build for governed terrain edits, and story for the civic campaign.".into()
+    }
+
+    pub fn roaming_encounter_at(&self, coord: Coord) -> Option<RoamingEncounter> {
+        let district = self.world.district(coord)?;
+        if self.exploration.encounter_claimed(district) {
+            return None;
+        }
+        let encounter = roaming_encounter(district, self.exploration.cycle());
+        (encounter.coord == coord).then_some(encounter)
+    }
+
+    fn encounter_summary(&self) -> String {
+        let Some(district) = self.world.district(self.player.pos) else {
+            return "ROAMING DECK: viewpoint is outside a district.".into();
+        };
+        let encounter = roaming_encounter(district, self.exploration.cycle());
+        format!(
+            "ROAMING DECK: cycle={} phase={} district={} // & {} [{}] @ {},{} status={} // field-notes={}/{} // visit within one tile; contacts rotate deterministically each pulse cycle",
+            encounter.cycle,
+            self.exploration.phase().key(),
+            district.key(),
+            encounter.kind.label(),
+            encounter.kind.key(),
+            encounter.coord.x,
+            encounter.coord.y,
+            if self.exploration.encounter_claimed(district) {
+                "logged"
+            } else {
+                "live"
+            },
+            self.exploration.field_notes(),
+            MAX_FIELD_NOTES,
+        )
+    }
+
+    fn visit_roaming_encounter(&mut self) -> bool {
+        let Some(district) = self.world.district(self.player.pos) else {
+            return false;
+        };
+        let encounter = roaming_encounter(district, self.exploration.cycle());
+        if !within_interaction_radius(self.player.pos, encounter.coord) {
+            return false;
+        }
+        match self.exploration.claim_roaming_encounter(district) {
+            Ok(reward) => {
+                self.status = format!(
+                    "ROAMING FIND: {} [{}] @ {},{} // field-note+{} folio={}/{} cycle={} // {} // local replay state; no consensus authority",
+                    encounter.kind.label(),
+                    encounter.kind.key(),
+                    encounter.coord.x,
+                    encounter.coord.y,
+                    reward.field_notes,
+                    self.exploration.field_notes(),
+                    MAX_FIELD_NOTES,
+                    reward.cycle,
+                    encounter.kind.lore(),
+                );
+            }
+            Err(reason) => {
+                self.status = format!(
+                    "ROAMING ENCOUNTER: {} [{}] @ {},{} // {reason} // field-notes={}/{} cycle={}",
+                    encounter.kind.label(),
+                    encounter.kind.key(),
+                    encounter.coord.x,
+                    encounter.coord.y,
+                    self.exploration.field_notes(),
+                    MAX_FIELD_NOTES,
+                    encounter.cycle,
+                );
+            }
+        }
+        true
+    }
+
+    fn visit_world_fixture(&mut self) -> bool {
+        let Some(fixture) = self
+            .world
+            .fixture_near(self.player.pos, KNOWLEDGE_INTERACTION_RADIUS)
+            .copied()
+        else {
+            return false;
+        };
+        match fixture.kind {
+            WorldFixtureKind::SignalCache(index) => {
+                match self.exploration.claim_signal_cache(index) {
+                    Some(reward) => {
+                        let restored = self.exploration.recharge_signal_integrity(1);
+                        self.status = format!(
+                            "SIGNAL FIND: {} [{}] // signal-shard+{} caches={}/2 shards={} integrity+{}={}/{} // local exploration state; no consensus authority",
+                            fixture.name,
+                            fixture.id,
+                            reward.signal_shards,
+                            self.exploration.claimed_signal_caches(),
+                            self.exploration.signal_shards(),
+                            restored,
+                            self.exploration.signal_integrity(),
+                            MAX_SIGNAL_INTEGRITY
+                        );
+                    }
+                    None => {
+                        self.status = format!(
+                            "SIGNAL CACHE: {} [{}] already drained // shards={}",
+                            fixture.name,
+                            fixture.id,
+                            self.exploration.signal_shards()
+                        );
+                    }
+                }
+            }
+            WorldFixtureKind::SignalGate => match self.exploration.unlock_signal_gate() {
+                Ok(spent) => {
+                    let restored = self.exploration.restore_signal_integrity();
+                    self.status = format!(
+                        "GATE UNLOCK: {} [{}] // spent {} signal-shards; integrity+{}={}/{}; Signal Vault transit authorized for this local session",
+                        fixture.name,
+                        fixture.id,
+                        spent,
+                        restored,
+                        self.exploration.signal_integrity(),
+                        MAX_SIGNAL_INTEGRITY
+                    );
+                }
+                Err(reason) => {
+                    self.status = format!(
+                        "SIGNAL GATE: {} [{}] // {reason} // shards={}",
+                        fixture.name,
+                        fixture.id,
+                        self.exploration.signal_shards()
+                    );
+                }
+            },
+            WorldFixtureKind::LoreTerminal => match self.exploration.spend_field_note_grounding() {
+                Ok(restored) => {
+                    self.status = format!(
+                            "FIELD GROUND: {} [{}] // field-note-1; integrity+{}={}/{}; field-notes={} // the note is consumed as a provenance-bearing repair trace",
+                            fixture.name,
+                            fixture.id,
+                            restored,
+                            self.exploration.signal_integrity(),
+                            MAX_SIGNAL_INTEGRITY,
+                            self.exploration.field_notes(),
+                        );
+                }
+                Err(reason) => {
+                    self.status = format!(
+                            "VAULT TERMINAL: {} [{}] // fragments from the Annex are indexed here by source, transform, and dispute // grounding unavailable: {reason} // field-notes={}",
+                            fixture.name,
+                            fixture.id,
+                            self.exploration.field_notes(),
+                        );
+                }
+            },
+        }
+        true
     }
 }
 
@@ -2726,7 +3070,16 @@ fn stamp_required_materials(stamp: StampId) -> &'static [MaterialId] {
 }
 
 pub const fn help_text() -> &'static str {
-    "DECK: w/a/s/d move | pulse | objectives | inventory | whoami | visit | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | hearing <reviewed|recovery> | relay <fulfill|recover> | counterparty <rely|decline> | harbor <coordinate|reroute> | interop <route|record> | labor <staff|record> | public <allocate|record> | docket <admit|record> | notice <review|index> | watch <review|index> | annotate <review|index> | acknowledge <review|dissent> | answerability <review|dissent> | civic-memory | synthesize <review|dissent> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+    "DECK: w/a/s/d move | tutorial | districts | hazards | encounters | pulse | objectives | inventory | whoami | visit | story [sites|people|compacts] | talk <mira|imani|sable|jun|rafi|tamsin|nia|mara> | contract <access-01> | contract sign <access-01> | reason <signature-consent> <valid|invalid> | evidence [verify <exception-07>] | civic present <exception-07> | challenge registry <separate|deny-authenticity|reject-contracts> | challenge exception <bounded|forged|consent> | settle tidegate <reserve|waiver|permanent> | mandate breakwater <audit|exit> | institution registry <appeal|exit> | handoff <continuity|boundary> | hearing <reviewed|recovery> | relay <fulfill|recover> | counterparty <rely|decline> | harbor <coordinate|reroute> | interop <route|record> | labor <staff|record> | public <allocate|record> | docket <admit|record> | notice <review|index> | watch <review|index> | annotate <review|index> | acknowledge <review|dissent> | answerability <review|dissent> | civic-memory | synthesize <review|dissent> | compact <night-loop-pass|mutual-appeal-compact> | compact <accept|refuse> <id> | branch <harbor|charter> | factions | interact | mastery | nearby | use <entity-id> | interactlog | build [on|off] | mat <key> | put x y | rm x y | line x1 y1 x2 y2 | rect x1 y1 x2 y2 [fill] | fill x y | stamp <cypher|nook|trust> x y | topics | curriculum | focus <pubkey|rsa|elgamal|institutional> | quests | quest <rsa|elgamal|synthesis|institutional> | answer <response> [confidence=N] | review | progress | learnlog | events | rules | proposals | propose <max-edit|max-fill|margin|public-build> <value> | vote <id> <yes|no|abstain> | resolve <id> | q"
+}
+
+fn desync_recovery_coord(district: DistrictId) -> Coord {
+    match district {
+        DistrictId::CypherYard => Coord::new(4, 4),
+        DistrictId::ArchiveAnnex | DistrictId::SignalVault => {
+            Coord::new(district.min_x(), crate::world::DISTRICT_GATE_Y)
+        }
+    }
 }
 
 fn landmark_lore(domain: KnowledgeDomain) -> &'static str {

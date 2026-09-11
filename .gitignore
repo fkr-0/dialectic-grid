@@ -1,5 +1,5 @@
 target/
-Cargo.lock
+.ws-bridge/
 *.rs.bk
 .env
 .DS_Store

@@ -1,0 +1,232 @@
+export const WEB_SCHEMA = "dialectic-grid/web-v1";
+export const MAX_GRID_SIDE = 12;
+export const MAX_CELL_TEXT = 4000;
+const ZERO_HASH = "0".repeat(64);
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function assertText(value, label, { allowEmpty = false, max = MAX_CELL_TEXT } = {}) {
+  if (typeof value !== "string") throw new Error(`${label} must be text`);
+  if (!allowEmpty && value.trim() === "") throw new Error(`${label} is required`);
+  if (value.length > max) throw new Error(`${label} exceeds ${max} characters`);
+  if (/\0/.test(value)) throw new Error(`${label} contains a forbidden NUL character`);
+}
+
+function assertDimension(value, label) {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_GRID_SIDE) {
+    throw new Error(`${label} must be an integer 1..${MAX_GRID_SIDE}`);
+  }
+}
+
+function blankCell() {
+  return { thesis: "", antithesis: "", synthesis: "" };
+}
+
+function validateCell(cell) {
+  if (!cell || typeof cell !== "object" || Array.isArray(cell)) throw new Error("cell is invalid");
+  for (const field of ["thesis", "antithesis", "synthesis"]) {
+    assertText(cell[field], `cell ${field}`, { allowEmpty: true });
+  }
+  return { thesis: cell.thesis, antithesis: cell.antithesis, synthesis: cell.synthesis };
+}
+
+function canonicalAuditPayload(record) {
+  return JSON.stringify({
+    sequence: record.sequence,
+    timestamp: record.timestamp,
+    author: record.author,
+    description: record.description,
+    change: record.change,
+    previousHash: record.previousHash,
+  });
+}
+
+async function sha256(text) {
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto SHA-256 is unavailable");
+  const bytes = new TextEncoder().encode(text);
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function freezeRecord(record) {
+  Object.freeze(record.change);
+  return Object.freeze(record);
+}
+
+export class AuditTrail {
+  #records = [];
+
+  static async fromRecords(records) {
+    if (!Array.isArray(records)) throw new Error("provenance must be an array");
+    const trail = new AuditTrail();
+    trail.#records = records.map((record) => freezeRecord(clone(record)));
+    await trail.verify();
+    return trail;
+  }
+
+  get length() {
+    return this.#records.length;
+  }
+
+  get chainTip() {
+    return this.#records.at(-1)?.hash ?? ZERO_HASH;
+  }
+
+  records() {
+    return clone(this.#records);
+  }
+
+  async append({ timestamp = new Date().toISOString(), author, description, change }) {
+    assertText(timestamp, "audit timestamp", { max: 64 });
+    if (Number.isNaN(Date.parse(timestamp))) throw new Error("audit timestamp must be ISO-8601 compatible");
+    assertText(author, "audit author", { max: 64 });
+    assertText(description, "audit change description", { max: 512 });
+    if (!change || typeof change !== "object" || Array.isArray(change)) throw new Error("audit change is invalid");
+    const record = {
+      sequence: this.#records.length + 1,
+      timestamp,
+      author,
+      description,
+      change: clone(change),
+      previousHash: this.chainTip,
+      hash: "",
+    };
+    record.hash = await sha256(canonicalAuditPayload(record));
+    this.#records.push(freezeRecord(record));
+    return clone(record);
+  }
+
+  async verify() {
+    let previousHash = ZERO_HASH;
+    for (let index = 0; index < this.#records.length; index += 1) {
+      const record = this.#records[index];
+      const expectedSequence = index + 1;
+      if (record.sequence !== expectedSequence) throw new Error(`audit sequence ${record.sequence} is not append-only`);
+      assertText(record.timestamp, "audit timestamp", { max: 64 });
+      if (Number.isNaN(Date.parse(record.timestamp))) throw new Error(`audit record ${record.sequence} timestamp is invalid`);
+      assertText(record.author, "audit author", { max: 64 });
+      assertText(record.description, "audit change description", { max: 512 });
+      if (record.previousHash !== previousHash) throw new Error(`audit record ${record.sequence} predecessor hash mismatch`);
+      const expectedHash = await sha256(canonicalAuditPayload(record));
+      if (record.hash !== expectedHash) throw new Error(`audit record ${record.sequence} hash mismatch`);
+      previousHash = record.hash;
+    }
+    return true;
+  }
+
+  async jsonl() {
+    await this.verify();
+    return this.#records.map((record) => JSON.stringify(record)).join("\n") + (this.#records.length ? "\n" : "");
+  }
+}
+
+export class GridWorkspace {
+  #grid;
+  #audit;
+
+  constructor(grid, audit) {
+    this.#grid = grid;
+    this.#audit = audit;
+  }
+
+  static async create({ title = "Untitled Grid", rows = 3, columns = 3, author = "local-player", timestamp } = {}) {
+    assertText(title, "grid title", { max: 120 });
+    assertDimension(rows, "rows");
+    assertDimension(columns, "columns");
+    assertText(author, "author", { max: 64 });
+    const grid = { title, rows, columns, revision: 0, cells: Array.from({ length: rows * columns }, blankCell) };
+    const audit = new AuditTrail();
+    await audit.append({
+      timestamp,
+      author,
+      description: `create grid ${rows}x${columns} '${title}'`,
+      change: { kind: "create-grid", grid: clone(grid) },
+    });
+    return new GridWorkspace(grid, audit);
+  }
+
+  static async importDocument(document) {
+    if (!document || typeof document !== "object" || document.schema !== WEB_SCHEMA) throw new Error("unsupported Dialectic Grid document schema");
+    const grid = validateGrid(document.grid);
+    const audit = await AuditTrail.fromRecords(document.provenance);
+    const replayed = replayAudit(audit.records());
+    if (JSON.stringify(replayed) !== JSON.stringify(grid)) throw new Error("document state does not match immutable provenance replay");
+    return new GridWorkspace(grid, audit);
+  }
+
+  snapshot() {
+    return clone(this.#grid);
+  }
+
+  provenance() {
+    return this.#audit.records();
+  }
+
+  get chainTip() {
+    return this.#audit.chainTip;
+  }
+
+  async editCell(index, values, { author = "local-player", timestamp } = {}) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.#grid.cells.length) throw new Error("cell index is outside the grid");
+    assertText(author, "author", { max: 64 });
+    const after = validateCell(values);
+    const before = clone(this.#grid.cells[index]);
+    if (JSON.stringify(before) === JSON.stringify(after)) return false;
+    const row = Math.floor(index / this.#grid.columns) + 1;
+    const column = (index % this.#grid.columns) + 1;
+    const nextRevision = this.#grid.revision + 1;
+    const change = { kind: "edit-cell", index, before, after: clone(after), baseRevision: this.#grid.revision, revision: nextRevision };
+    await this.#audit.append({ timestamp, author, description: `edit cell ${row},${column}`, change });
+    this.#grid.cells[index] = after;
+    this.#grid.revision = nextRevision;
+    return true;
+  }
+
+  async verify() {
+    await this.#audit.verify();
+    const replayed = replayAudit(this.#audit.records());
+    if (JSON.stringify(replayed) !== JSON.stringify(this.#grid)) throw new Error("grid state diverges from provenance replay");
+    return true;
+  }
+
+  async exportDocument() {
+    await this.verify();
+    return { schema: WEB_SCHEMA, exportedAt: new Date().toISOString(), grid: this.snapshot(), provenance: this.provenance(), chainTip: this.chainTip };
+  }
+
+  async exportJson() {
+    return JSON.stringify(await this.exportDocument(), null, 2) + "\n";
+  }
+
+  async exportAuditJsonl() {
+    return this.#audit.jsonl();
+  }
+}
+
+function validateGrid(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("grid is invalid");
+  assertText(raw.title, "grid title", { max: 120 });
+  assertDimension(raw.rows, "rows");
+  assertDimension(raw.columns, "columns");
+  if (!Number.isInteger(raw.revision) || raw.revision < 0) throw new Error("grid revision is invalid");
+  if (!Array.isArray(raw.cells) || raw.cells.length !== raw.rows * raw.columns) throw new Error("grid cell count does not match dimensions");
+  return { title: raw.title, rows: raw.rows, columns: raw.columns, revision: raw.revision, cells: raw.cells.map(validateCell) };
+}
+
+function replayAudit(records) {
+  if (!records.length || records[0].change?.kind !== "create-grid") throw new Error("audit trail must start with grid creation");
+  let grid = validateGrid(records[0].change.grid);
+  for (const record of records.slice(1)) {
+    const change = record.change;
+    if (change?.kind !== "edit-cell") throw new Error(`unsupported audit change '${change?.kind ?? "missing"}'`);
+    if (change.baseRevision !== grid.revision || change.revision !== grid.revision + 1) throw new Error(`audit record ${record.sequence} revision chain is invalid`);
+    if (!Number.isInteger(change.index) || change.index < 0 || change.index >= grid.cells.length) throw new Error(`audit record ${record.sequence} cell index is invalid`);
+    const current = grid.cells[change.index];
+    if (JSON.stringify(current) !== JSON.stringify(validateCell(change.before))) throw new Error(`audit record ${record.sequence} before-state mismatch`);
+    grid.cells[change.index] = validateCell(change.after);
+    grid.revision = change.revision;
+  }
+  return grid;
+}

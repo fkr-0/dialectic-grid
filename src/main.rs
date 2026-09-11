@@ -1,5 +1,6 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crossterm::cursor::MoveTo;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -16,7 +17,7 @@ use dialectic_grid::SessionRole;
 
 mod persistence;
 
-use persistence::{SessionJournal, DEFAULT_SAVE_PATH};
+use persistence::{SessionJournal, DEFAULT_AUDIT_PATH, DEFAULT_SAVE_PATH};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -36,6 +37,13 @@ fn audible_event(status: &str) -> bool {
         "WORLD DELTA",
         "GOV DELTA",
         "STAGE PASS",
+        "DISTRICT TRANSIT",
+        "SIGNAL FIND",
+        "GATE UNLOCK",
+        "HAZARD HIT",
+        "HAZARD DESYNC",
+        "ROAMING FIND",
+        "FIELD GROUND",
     ]
     .iter()
     .any(|needle| upper.contains(needle))
@@ -90,6 +98,8 @@ enum HostCommand<'a> {
     Save(&'a str),
     Load(&'a str),
     Journal,
+    Audit,
+    AuditExport(&'a str),
 }
 
 fn parse_host_command(line: &str) -> Option<HostCommand<'_>> {
@@ -109,6 +119,21 @@ fn parse_host_command(line: &str) -> Option<HostCommand<'_>> {
             rest
         })),
         "journal" => Some(HostCommand::Journal),
+        "audit" | "provenance" if rest.is_empty() => Some(HostCommand::Audit),
+        "audit" | "provenance" => {
+            let (operation, path) = rest
+                .split_once(char::is_whitespace)
+                .map_or((rest, ""), |(operation, path)| (operation, path.trim()));
+            if operation.eq_ignore_ascii_case("export") {
+                Some(HostCommand::AuditExport(if path.is_empty() {
+                    DEFAULT_AUDIT_PATH
+                } else {
+                    path
+                }))
+            } else {
+                None
+            }
+        }
         _ => None,
     }
 }
@@ -123,25 +148,52 @@ fn dispatch_line(game: &mut Game, journal: &mut SessionJournal, line: &str) -> b
                 }
                 Err(error) => game.status = format!("SAVE REJECTED: {error}"),
             },
-            HostCommand::Load(path) => match SessionJournal::load(Path::new(path))
-                .and_then(|loaded| restore_journal(&loaded).map(|game| (loaded, game)))
-            {
-                Ok((loaded, mut restored)) => {
-                    restored.status = format!(
-                        "SESSION RESTORED: {} replay commands <- {path}",
-                        loaded.len()
+            HostCommand::Load(path) => {
+                match SessionJournal::load(Path::new(path)).and_then(|mut loaded| {
+                    let migrated = loaded.needs_provenance_migration();
+                    restore_journal(&mut loaded).map(|game| (loaded, game, migrated))
+                }) {
+                    Ok((loaded, mut restored, migrated)) => {
+                        restored.status =
+                            format!(
+                        "SESSION RESTORED: {} replay commands, {} audited edits{} <- {path}",
+                        loaded.len(),
+                        loaded.provenance().len(),
+                        if migrated { "; legacy v1 provenance migrated" } else { "" }
                     );
-                    *game = restored;
-                    *journal = loaded;
+                        *game = restored;
+                        *journal = loaded;
+                    }
+                    Err(error) => game.status = format!("LOAD REJECTED: {error}"),
                 }
-                Err(error) => game.status = format!("LOAD REJECTED: {error}"),
-            },
+            }
             HostCommand::Journal => {
                 game.status = format!(
-                    "SESSION JOURNAL: {} commands; save/load default={DEFAULT_SAVE_PATH}",
-                    journal.len()
+                    "SESSION JOURNAL: {} commands, {} audited edits; save/load default={DEFAULT_SAVE_PATH}",
+                    journal.len(),
+                    journal.provenance().len()
                 );
             }
+            HostCommand::Audit => match journal.provenance().verify() {
+                Ok(()) => {
+                    game.status = format!(
+                        "AUDIT VERIFIED: {} immutable edit records; chain-tip={}",
+                        journal.provenance().len(),
+                        journal.provenance().chain_tip_hex()
+                    );
+                }
+                Err(error) => game.status = format!("AUDIT REJECTED: {error}"),
+            },
+            HostCommand::AuditExport(path) => match journal.export_provenance(Path::new(path)) {
+                Ok(()) => {
+                    game.status = format!(
+                        "AUDIT EXPORTED: {} records -> {path}; chain-tip={}",
+                        journal.provenance().len(),
+                        journal.provenance().chain_tip_hex()
+                    );
+                }
+                Err(error) => game.status = format!("AUDIT EXPORT REJECTED: {error}"),
+            },
         }
         return false;
     }
@@ -170,10 +222,32 @@ fn execute_recorded(
             return false;
         }
     }
-    game.execute(command)
+    execute_audited(game, journal, command)
 }
 
-fn restore_journal(journal: &SessionJournal) -> Result<Game, persistence::PersistenceError> {
+fn execute_audited(game: &mut Game, journal: &mut SessionJournal, command: Command) -> bool {
+    let before_revision = game.world.revision();
+    let terminated = game.execute(command);
+    if game.world.revision() != before_revision {
+        let event = game
+            .events
+            .last()
+            .expect("an accepted world revision always emits a local edit event");
+        journal
+            .record_edit(event, unix_time_ms())
+            .expect("audited edits remain within the bounded application event budget");
+    }
+    terminated
+}
+
+fn unix_time_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+fn restore_journal(journal: &mut SessionJournal) -> Result<Game, persistence::PersistenceError> {
     let role = if journal.observer() {
         SessionRole::Observer
     } else {
@@ -182,17 +256,48 @@ fn restore_journal(journal: &SessionJournal) -> Result<Game, persistence::Persis
     let mut game = Game::starter_session(journal.identity(), role).map_err(|_| {
         persistence::PersistenceError::Malformed("saved session identity is invalid")
     })?;
-    for line in journal.entries() {
+    let migrating_legacy = journal.needs_provenance_migration();
+    let migration_timestamp = unix_time_ms();
+    let mut audit_index = 0_usize;
+    let entries = journal.entries().to_vec();
+    for line in &entries {
         let command = parse(line).map_err(|_| {
             persistence::PersistenceError::Malformed(
                 "saved command is no longer accepted by this command protocol",
             )
         })?;
+        let before_revision = game.world.revision();
         if matches!(command, Command::Quit) || game.execute(command) {
             return Err(persistence::PersistenceError::Malformed(
                 "saved command unexpectedly terminates the session",
             ));
         }
+        if game.world.revision() != before_revision {
+            let event = game
+                .events
+                .last()
+                .ok_or(persistence::PersistenceError::Malformed(
+                    "replayed world edit has no event record",
+                ))?;
+            if migrating_legacy {
+                journal.record_edit(event, migration_timestamp)?;
+            } else {
+                journal
+                    .provenance()
+                    .validate_event(audit_index, event)
+                    .map_err(persistence::PersistenceError::Provenance)?;
+            }
+            audit_index = audit_index.saturating_add(1);
+        }
+    }
+    if !migrating_legacy && audit_index != journal.provenance().len() {
+        return Err(persistence::PersistenceError::AuditCountMismatch {
+            expected: journal.provenance().len(),
+            actual: audit_index,
+        });
+    }
+    if migrating_legacy {
+        journal.complete_legacy_migration();
     }
     Ok(game)
 }
@@ -223,7 +328,10 @@ fn run() -> Result<(), String> {
             "TTY default: immediate WASD + HJKL movement; ':' enters command mode; '?' shows key help; q quits. --line forces the legacy Enter-delimited protocol."
         );
         println!(
-            "SESSION: save [path] / load [path] persist the deterministic command journal; default path is {DEFAULT_SAVE_PATH}."
+            "SESSION: save [path] / load [path] persist the deterministic command journal and SHA-256 edit provenance; default path is {DEFAULT_SAVE_PATH}."
+        );
+        println!(
+            "AUDIT: audit verifies the append-only edit chain; audit export [path] writes immutable JSONL (default {DEFAULT_AUDIT_PATH}) and refuses overwrite."
         );
         println!(
             "IDENTITY: --identity ID selects the local governance/session identity; --observe starts a read-only spectator that may move its viewpoint."
@@ -266,7 +374,7 @@ fn run() -> Result<(), String> {
             Command::SelectMaterial("neon-grid".into()),
             Command::Put(dialectic_grid::Coord::new(7, 13)),
         ] {
-            game.execute(command);
+            execute_audited(&mut game, &mut journal, command);
         }
         print!("{}", render_with_options(&game, options));
         return Ok(());
@@ -946,6 +1054,15 @@ mod tests {
             Some(HostCommand::Load("/tmp/dialectic-grid.save"))
         );
         assert_eq!(parse_host_command("journal"), Some(HostCommand::Journal));
+        assert_eq!(parse_host_command("audit"), Some(HostCommand::Audit));
+        assert_eq!(
+            parse_host_command("audit export"),
+            Some(HostCommand::AuditExport(DEFAULT_AUDIT_PATH))
+        );
+        assert_eq!(
+            parse_host_command("provenance export /tmp/audit trail.jsonl"),
+            Some(HostCommand::AuditExport("/tmp/audit trail.jsonl"))
+        );
         assert_eq!(parse_host_command("session"), None);
         assert_eq!(parse("session").unwrap(), Command::SessionInfo);
         assert!(parse("save").is_err());
@@ -980,12 +1097,50 @@ mod tests {
             journal.record(line).unwrap();
         }
 
-        let restored = restore_journal(&journal).unwrap();
+        let restored = restore_journal(&mut journal).unwrap();
         assert_eq!(restored.player.pos, dialectic_grid::Coord::new(6, 4));
         assert_eq!(restored.player.id, "flo_01");
         assert_eq!(restored.session_role, SessionRole::Observer);
         // Observer replay remains read-only, so build commands are rejected deterministically.
         assert_eq!(restored.world.revision(), 0);
+    }
+
+    #[test]
+    fn deterministic_session_replay_restores_roaming_encounter_claims() {
+        let encounter =
+            dialectic_grid::roaming_encounter(dialectic_grid::world::DistrictId::CypherYard, 1);
+        let base_route_ticks = u64::try_from(encounter.coord.x + 3).unwrap();
+        let mut target_tick = base_route_ticks.max(dialectic_grid::AMBIENT_CYCLE_TICKS);
+        if (target_tick - base_route_ticks) % 2 != 0 {
+            target_tick += 1;
+        }
+        assert!(target_tick < dialectic_grid::AMBIENT_CYCLE_TICKS * 2);
+        let prelude_pairs = (target_tick - base_route_ticks) / 2;
+
+        let mut journal = SessionJournal::new("runner_01", false).unwrap();
+        for _ in 0..prelude_pairs {
+            journal.record("east").unwrap();
+            journal.record("west").unwrap();
+        }
+        for _ in 0..6 {
+            journal.record("south").unwrap();
+        }
+        for _ in 0..11 {
+            journal.record("east").unwrap();
+        }
+        journal.record("south").unwrap();
+        for _ in 15..encounter.coord.x {
+            journal.record("east").unwrap();
+        }
+        journal.record("visit").unwrap();
+
+        let restored = restore_journal(&mut journal).unwrap();
+        assert_eq!(restored.player.pos, encounter.coord);
+        assert_eq!(restored.exploration.cycle(), 1);
+        assert_eq!(restored.exploration.field_notes(), 1);
+        assert!(restored
+            .exploration
+            .encounter_claimed(dialectic_grid::world::DistrictId::CypherYard));
     }
 
     #[test]
@@ -1003,6 +1158,10 @@ mod tests {
             "QUEST CLEAR: RSA",
             "WORLD DELTA: rev 2",
             "GOV DELTA: accepted",
+            "HAZARD HIT: West Static Shelf",
+            "HAZARD DESYNC: Mid Feedback Plate",
+            "ROAMING FIND: Cipher Courier",
+            "FIELD GROUND: Afterimage Terminal",
         ] {
             assert!(audible_event(event), "missing cue for {event}");
         }

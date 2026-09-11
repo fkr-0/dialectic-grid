@@ -9,6 +9,7 @@ pub mod input;
 pub mod interaction;
 pub mod knowledge;
 pub mod mastery;
+pub mod provenance;
 pub mod render;
 pub mod theme;
 pub mod world;
@@ -24,8 +25,10 @@ pub use campaign::{
     SIGNATURE_CONSENT_ARGUMENT,
 };
 pub use exploration::{
-    AmbientPhase, ExplorationState, SessionIdentityError, SessionRole, AMBIENT_CYCLE_TICKS,
-    AMBIENT_PHASE_TICKS, TOTAL_EXPLORATION_SITES,
+    hazard_pressure, roaming_encounter, AmbientPhase, EncounterKind, EncounterReward,
+    ExplorationState, HazardOutcome, RoamingEncounter, SessionIdentityError, SessionRole,
+    AMBIENT_CYCLE_TICKS, AMBIENT_PHASE_TICKS, MAX_FIELD_NOTES, MAX_SIGNAL_INTEGRITY,
+    TOTAL_EXPLORATION_SITES,
 };
 pub use game::{Game, GameMode, KnowledgeProfile, KnowledgeResources, Player};
 pub use governance::{
@@ -52,6 +55,10 @@ pub use mastery::{
     PKC_AUTHENTICATED_EXCHANGE, PKC_IDENTITY_TRUST, RAP_CONTEXT_AND_CITATION,
     SYNTH_CONTEXTUAL_TRUST, SYNTH_VERIFIABLE_PUBLICATION, URBAN_PROVENANCE_MARK,
 };
+pub use provenance::{
+    describe_edit, ProvenanceError, ProvenanceLog, ProvenanceRecord, MAX_PROVENANCE_RECORDS,
+};
 pub use world::{
-    Coord, EditEvent, EditOperation, EventId, KnowledgeDomain, MaterialId, StampId, World,
+    Coord, EditEvent, EditOperation, EventId, HazardKind, KnowledgeDomain, MaterialId, StampId,
+    World, WorldHazard,
 };

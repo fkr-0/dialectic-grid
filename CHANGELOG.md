@@ -6,6 +6,32 @@ The project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-09-11
+
+### Added
+
+- A production-ready static web target under `web/` with bounded grid creation, thesis/antithesis/synthesis cell editing, responsive interaction, verified JSON import/export, and standalone static-host deployment.
+- Append-only SHA-256 provenance journals for accepted CLI world edits, including timestamp, author, human-readable change description, world/governance revisions, predecessor hash, and immutable JSONL export through `audit` / `audit export [path]`.
+- Browser-side SHA-256 provenance with full state replay verification, fail-closed import on state/audit divergence, and dedicated Node regression coverage.
+- Connected-district exploration additions already staged in this release candidate: deterministic hazards, roaming encounters, advisory presence, and hardened federation snapshot/reconnect behavior.
+
+### Changed
+
+- Session save format advances to v2 with SHA-256 whole-save integrity plus embedded edit-provenance records. Legacy v1 saves remain readable and are migrated by deterministic replay before a v2 write is allowed.
+- CLI/demo edit execution shares the same audit hook so accepted local grid mutations cannot bypass provenance merely by execution mode.
+- CI now verifies Rust formatting/check/clippy/tests together with the dependency-free browser core tests and static web artifact structure.
+- Release version advances to 0.3.0 for the new browser target and provenance contract.
+
+### Security
+
+- Provenance exports use create-new semantics and refuse overwrite; imported or restored state is accepted only when the complete hash chain and replayed mutations agree.
+- Bounded command input, special-character/error handling, observer restrictions, governance authorization provenance, authenticated local federation transport, and fail-closed malformed snapshot/save handling remain release gates.
+
+### Deployment
+
+- The web app is deployable as the contents of `web/`; the GitHub Pages workflow uploads exactly that directory after browser-core tests pass.
+- The CLI remains a normal Cargo binary/package and is release-built and package-verified independently of the static web target.
+
 ## [0.2.0] - 2026-08-30
 
 ### Added

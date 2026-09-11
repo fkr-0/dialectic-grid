@@ -1,8 +1,8 @@
 # Dialectic Grid
 
-Federated terminal-native 2D knowledge MMORPG and governance playground in Rust.
+Federated 2D knowledge/governance playground with a Rust terminal application and a dependency-free static browser grid.
 
-The current 0.2.0 release keeps gameplay/world semantics dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle. It is already a real 48x20 world model rendered in a terminal, not a text-menu mock. Players move through the map, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas suitable for a later federation layer.
+The current 0.3.0 release keeps gameplay/world semantics dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle and `sha2` used for release-grade provenance integrity. It now has a real **144x20 connected realm composed of three typed 48x20 districts**, rendered through a terminal-sized world viewport rather than a text-menu mock. Players move between Cypher Yard, Archive Annex, and Signal Vault, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas on stable global coordinates.
 
 The visual language is original: Cypher Yard, neon grid floors, ink walls, archive booths, breakbeat/cypher status language, and a limited ANSI palette evoke a 1990s boom-bap/graffiti atmosphere without copying lyrics, logos, album art, or artist-specific visual work.
 
@@ -12,6 +12,19 @@ The visual language is original: Cypher Yard, neon grid floors, ink walls, archi
 cargo run
 cargo run -- --version
 ```
+
+### Browser app
+
+The browser target is a static application: there is no bundler, server runtime, or package-manager dependency in the production artifact. Serve the `web/` directory from any static host:
+
+```bash
+python3 -m http.server 4173 --bind 127.0.0.1 --directory web
+# open http://127.0.0.1:4173/
+```
+
+It provides bounded grid creation, direct thesis / antithesis / synthesis cell editing, JSON export/import, and a SHA-256 predecessor-chained audit trail. Every accepted browser mutation records an ISO-8601 timestamp, author, change description, exact before/after state, revision transition, predecessor hash, and record hash. Import first verifies the hash chain and then replays it from grid creation; a document whose state diverges from provenance is rejected.
+
+Production web deployment is exactly the contents of `web/`. `.github/workflows/pages.yml` verifies the browser core and uploads that directory to GitHub Pages without a build transform.
 
 When both stdin and stdout are real TTYs, `cargo run` starts directly in immediate-play mode. Movement is single-key and needs no Enter: the default `both` profile accepts both `W/A/S/D` and Vim-style `H/J/K/L` aliases. Every accepted direction becomes the existing `Command::Move(dx,dy)` and the frame is redrawn from authoritative `Game` state; the renderer is never movement authority.
 
@@ -59,7 +72,11 @@ pulse                         inspect the deterministic four-phase Grid Pulse
 objectives                    inspect the Archive Circuit exploration objective
 inventory                     inspect knowledge + local exploration resources
 whoami                        inspect session identity, role, position, and access
-visit                         inspect/use the nearby world landmark or cypher session
+districts                     inspect typed district ranges and visit state
+hazards                       inspect current pulse-gated district pressure + signal integrity
+encounters                    inspect this cycle's deterministic roaming contact
+tutorial                      contextual next-step hint for the current route state
+visit                         inspect/use nearby landmarks, fixtures, cyphers, or roaming contacts
 topics                        list current knowledge-topic catalog
 focus pubkey                  focus general public-key cryptography
 focus rsa                     focus RSA
@@ -88,11 +105,17 @@ look                          redraw
 q                             quit
 ```
 
-### Grid Pulse, Archive Circuit, and observer sessions
+### Grid Pulse, Archive Circuit, connected districts, and observer sessions
 
 Exploration now has a deterministic local action clock rather than a wall-clock timer. Every successful player move or accepted build advances one Grid Pulse tick. Eight ticks make one phase and four phases make a 32-tick cycle: `blue-hour -> open-stacks -> prime-cypher -> after-hours`. `pulse` reports the current phase and its Cypher Yard atmosphere. Failed movement/edit attempts do not advance the clock, and observer movement is viewpoint-only and never advances semantic time.
 
 The existing nine knowledge landmarks form the **Archive Circuit**. Crossing a landmark for the first time records one bounded archive fragment; milestones at 3, 6, and 9 sites award local `street-cred`. `visit` exposes zone-specific archive-booth lore without changing the historical bare `interact` contract used by the Key Exchange Lab. At the Breakbeat Commons (`R`), `visit` during `prime-cypher` opens one repeatable cypher-session reward per cycle, yielding a local `cypher-token` plus street-cred. These exploration resources are intentionally separate from authoritative campaign XP, reputation, insight, cipher-parts, and trust-marks so ordinary campaign travel cannot farm or perturb established progression economics.
+
+The world now extends eastward without changing coordinate authority. Cypher Yard occupies global x `0..47`, Archive Annex `48..95`, and Signal Vault `96..143`; each district remains 20 rows high and the renderer follows the player through a bounded 48-cell horizontal viewport. The Annex and Vault use deterministic integer-only terrain generation with guaranteed traversal lanes. Two stable `!` signal caches in the Annex each yield exactly one local signal-shard on first `visit`; spending both shards at the `=` Signal Vault gate unlocks eastward player transit. Repeated cache/gate polling cannot mint extra resources. The `?` Afterimage Terminal indexes lore and can consume one local field-note to restore up to two points of damaged signal integrity. District seams and fixtures are world-owned, while ordinary district terrain remains governed/editable using the same global `Coord` + `governance_revision` provenance as Cypher Yard.
+
+District traversal now reacts to Grid Pulse as gameplay rather than ambience alone. Five stable `^` hazard cells are semantic world overlays: Archive Static carries pressure during `blue-hour` and `after-hours`; Signal Feedback carries pressure during `prime-cypher` and `after-hours`. An active contact drains two points from the bounded 6-point signal-integrity meter. If a hit would exhaust integrity, the player deterministically desyncs back to that district's west entrance with integrity restored instead of entering an RNG/death state. Safe movement onto `~` study-mat or `:` neon-grid restores one integrity point, so generated terrain and governed player construction can create safer routes without changing hazard identity. Signal caches restore one point when first claimed and opening the Signal Vault gate fully grounds the meter. `hazards`, `pulse`, `inventory`, contextual tutorial text, warning glyphs, and terminal-bell cues expose the system; observer movement bypasses all hazard mutation along with the rest of local semantic time.
+
+Each district also exposes one roaming `&` contact per Grid Pulse cycle. The contact kind and safe-spine coordinate are generated from only `(district, cycle)` using bounded integer mixing, so every local replay sees the same Cipher Courier, Stack Curator, or Frequency Ghost schedule without storing renderer state or introducing RNG. `encounters` reports the live contact and is observer-safe; a player `visit` within one tile logs that district's contact once for the cycle and yields one field-note, capped at six. Field-notes are local exploration state—not DGF1 authority—and form a closed traversal loop by grounding hazard damage at the Afterimage Terminal. Claimed contacts disappear from the map until the next cycle, and both discovery and grounding emit the existing terminal-bell event cue.
 
 `Game::starter_session(id, SessionRole::Player|Observer)` adds a bounded local identity/access seam. Session IDs are 1..=32 ASCII alphanumeric/`-`/`_` characters and become the local governance electorate identity. Observer sessions can roam the map as a spectator viewpoint, but builder, learning, campaign, interaction, and governance mutation commands fail closed with `OBSERVER LOCK`; observer motion does not discover fragments or advance Grid Pulse. The renderer surfaces role, identity, pulse phase, and fragment progress in the normal Cypher Yard status instrumentation.
 
@@ -108,6 +131,22 @@ You can also script the line protocol:
 printf 'build on\nmat brick\nline 5 12 10 12\nevents\nq\n' | cargo run --quiet
 ```
 
+### Session persistence and immutable edit provenance
+
+`save [path]` and `load [path]` are host-level commands around the public game command protocol. Save format v2 embeds the deterministic replay journal plus a SHA-256 predecessor chain for every accepted local world edit. Each edit audit record contains the recording timestamp, session author, world/event identity, base and resulting world revision, governance authorization revision, a human-readable change description, predecessor hash, and record hash.
+
+```text
+save [path]                  save journal + provenance (default .dialectic-grid.save)
+load [path]                  restore and replay-verify journal + provenance
+journal                      show replay-command and audited-edit counts
+audit                        verify the complete append-only provenance chain
+audit export [path]          export verified JSONL; refuses to overwrite an existing file
+provenance                   alias for audit
+provenance export [path]     alias for audit export
+```
+
+Legacy v1 save files remain readable. They are replayed once to reconstruct provenance before a v2 write is allowed; a failed replay, checksum mismatch, audit mismatch, or unexpected extra/missing audit record rejects the load instead of partially replacing live state. The in-game `events` display remains intentionally bounded to the latest 64 edits for operator visibility; it is not the complete persisted audit authority.
+
 ## What is real in this phase
 
 - `World` owns a compact flat tile vector using stable `MaterialId` values and explicit integer `Coord`s.
@@ -122,6 +161,9 @@ printf 'build on\nmat brick\nline 5 12 10 12\nevents\nq\n' | cargo run --quiet
 - Materials can carry knowledge mastery requirements. The starter profile unlocks coding, graffiti, and 1990s-rap materials; the eight requested knowledge domains are represented by starter landmarks and stable domain IDs.
 - Public-key cryptography is a ninth first-class knowledge domain. The starter world adds the `K` / **Key Exchange Lab** landmark, and player state can focus `public-key-crypto`, `rsa`, or `elgamal` through `topics` / `focus` commands.
 - All nine knowledge landmarks now double as an exploration circuit with first-visit fragment discovery, 3/6/9-site milestones, deterministic local Grid Pulse ambience, and a phase-gated recurring Breakbeat Commons cypher session. This layer is bounded local gameplay state and does not silently become federation consensus or campaign-resource authority.
+- Three typed connected districts share one 144x20 global coordinate space. Archive Annex and Signal Vault add deterministic generated terrain, two one-shot signal caches, a shard-spending access gate, a lore/grounding terminal, and five pulse-gated `^` hazard overlays; seam/fixture/hazard cells are protected from edit-based progression bypass while ordinary cells keep the established edit/provenance contract.
+- A deterministic roaming encounter deck places one safe-spine `&` contact per district/cycle. Three contact archetypes rotate from integer-derived schedules, claims are once-per-district-cycle, the six-note folio is bounded, and field-notes can be consumed at the Afterimage Terminal for signal-integrity repair. `encounters` is observer-safe while reward claims remain player-only local state.
+- Signal integrity is bounded local traversal state (`0..=6`). Active Archive Static / Signal Feedback contacts drain two points, deterministic exhaustion reroutes to the current district entrance, and safe `~` study-mat / `:` neon-grid movement restores one point. The mechanic uses action-sequence Grid Pulse only—no wall clock, RNG, hidden retry state, or federation authority.
 - Local sessions have explicit `player` versus read-only `observer` roles plus validated session identity. Observer movement is presentation/viewpoint state only; mutation attempts fail closed before world, learning, campaign, interaction, or governance authority runs.
 - Challenge activation is spatial: `quest rsa`, `quest elgamal`, and `quest synthesis` fail closed unless the player is on or immediately adjacent to the Key Exchange Lab. `interact` reports the nearby node deck, so the learning loop is anchored to world coordinates rather than being globally callable menu state.
 - The Key Exchange Lab curriculum is playable rather than metadata-only. `quest rsa` and `quest elgamal` each drive four deterministic stages with safe toy-sized arithmetic plus conceptual failure analysis. The RSA route covers modular arithmetic, primes/inverses/exponentiation, public/private roles, encryption versus signatures, padding/OAEP as a critical real-world concept, and why textbook RSA is unsafe. The ElGamal route covers a tiny discrete-log group, probabilistic encryption, fresh ephemeral randomness, nonce-reuse hazards, authenticated exchange, hybrid encryption, and the distinction between ephemeral-session forward secrecy and long-term public-key encryption.
@@ -139,26 +181,32 @@ A world `EditEvent` retains its local `(node, sequence)` semantic ID, while fede
 ## Performance / representation choices
 
 - One terminal-focused runtime dependency (`crossterm`) provides portable raw-key events and terminal restoration; `nix` is dev-only for real PTY qualification.
-- 48x20 starter world = 960 compact enum cells plus a small amount of metadata.
+- 144x20 connected realm = 2880 compact enum cells; terminal rendering exposes a moving 48x20 (960-cell) district-scale viewport without making viewport offsets world identity.
 - Rendering sends text frames only locally. Federation carries bounded semantic events/snapshots, not rendered frames.
 - Knowledge progression likewise records compact semantic `LearningEvent` deltas; scoring and rewards are deterministic integer state transitions.
 - Review scheduling is event-sequence based and bounded (`12` cards, max interval `32` learning events), making the state compact enough for future federation and exact replay.
 - Edit expansion is hard-bounded (256 cells, flood fill 128 by default) before mutation.
 - Flood fill uses fixed neighbor ordering; line rasterization and stamp contents are deterministic.
 - The event log in the playable process keeps only the latest 64 local edit events.
-- Grid Pulse is integer action-sequence state (8 ticks/phase, 32 ticks/cycle), not wall-clock state. Archive discovery is a 9-bit bounded set plus two small local counters, so the loop remains deterministic and cheap to render.
+- Grid Pulse is integer action-sequence state (8 ticks/phase, 32 ticks/cycle), not wall-clock state. Archive discovery, a 3-bit district visit set, a 2-bit cache set, bounded signal shards, one gate bit, 6-point signal integrity, six field-notes, three per-district encounter-cycle cursors, and bounded hazard-contact/desync counters keep the local exploration loop deterministic and cheap to replay/render.
 - Governance state has its own monotonic revision; world tile revisions are not spuriously incremented by votes. A passed vote changes later edit validation, which is demonstrated by both automated and scripted terminal E2E tests.
 - Federation keeps DGF1 semantic tags stable as `world=1`, `learning=2`, `governance=3`, `interaction=4`. Learning and interaction use separate per-subject cursors; interaction application atomically projects synthesis mastery, entity state, and trust-mark authority.
-- DGS1/DGC1 keep their outer framing while snapshot semantic/world schema is explicitly version 2. Projected mastery/entity/cursor state is authoritative at the trusted snapshot cursor; retained interaction tails are bounded audit suffixes, not a second state authority.
-- The Phase 20/21 qualified cross-domain path emits seven DGF1 packets `[86, 86, 86, 86, 91, 91, 91]` bytes (617 total), each below the 960-byte raw-cell frame floor. Its cold semantic snapshot is 2703 bytes, split into 3 DGC1 chunks / 2859 chunk-wire bytes; one post-snapshot semantic delta is 99 bytes; rendered-frame transport bytes remain exactly 0.
+- DGS1/DGC1 keep their outer framing while snapshot semantic/world schema is explicitly version 4. Schema 4 nibble-packs the eight stable material IDs (two cells per byte); raw-tile schemas 2/3 remain explicit decoder paths. Projected mastery/entity/cursor state is authoritative at the trusted snapshot cursor; retained interaction tails are bounded audit suffixes, not a second state authority.
+- The Phase 20/21 qualified cross-domain path emits seven DGF1 packets `[86, 86, 86, 86, 91, 91, 91]` bytes (617 total), each below the historical 960-byte one-district raw-cell floor (and far below the 2880-cell full-realm floor). With the expanded world, the qualified cold semantic snapshot is **2257 bytes**, split into **3 DGC1 chunks / 2413 chunk-wire bytes**; one post-snapshot semantic delta is **107 bytes**; rendered-frame transport bytes remain exactly 0.
+- `DGPX` presence summaries are bounded to 96 bytes and carry authenticated-node identity metadata, local session identity/role, global coordinate/district, and pulse phase. They are deliberately advisory: they are not a `SemanticEvent`, cannot mutate `ReplicaState`, and do not grant realm capabilities.
 
-## Development
+## Development and release verification
 
 ```bash
-cargo fmt --check
-cargo check
-cargo test
+cargo fmt --all -- --check
+cargo check --all-targets
 cargo clippy --all-targets --all-features -- -D warnings
+cargo test --all-targets -- --test-threads=1
+node --test tests/web_core.mjs
+cargo build --release
+cargo package
 ```
+
+The release CLI artifact is `target/release/dialectic-grid`; Cargo packaging produces `target/package/dialectic-grid-<version>.crate`. The web artifact is the unmodified `web/` directory, suitable for GitHub Pages or any equivalent static host.
 
 See `docs/ROADMAP.md` for the next federation, knowledge progression, multiplayer electorate, and advanced governance-experiment slices.

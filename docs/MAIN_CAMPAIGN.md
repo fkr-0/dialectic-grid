@@ -362,8 +362,8 @@ Focused measured evidence on the Phase-5 tree:
 
 - max-subject institutional DGF1 learning packet: **138 bytes**, below the strict `<4096` requirement;
 - 17-event Phase-5 learning-provenance journal: **17/256 events**, maximum packet **86 bytes**, total **1462 bytes**, exact reconnect replay;
-- institutional four-card learning snapshot fixture: **2590 bytes**, round-trips with all four review cards tagged to the institutional quest;
-- existing cross-domain cold snapshot after the extra mastery node: **2716 bytes**, **3** chunks / **2872** chunk-wire bytes, post-delta **99** bytes, rendered-frame bytes **0**.
+- institutional four-card learning snapshot fixture: **2131 bytes** under compact world schema 4, round-trips with all four review cards tagged to the institutional quest;
+- existing cross-domain cold snapshot after the extra mastery node and 144x20 realm expansion: **2257 bytes**, **3** chunks / **2413** chunk-wire bytes, post-delta **107** bytes, rendered-frame bytes **0**.
 
 No spare capacity is interpreted as authorization for a campaign semantic kind. Campaign federation remains a later dedicated/versioned decision.
 

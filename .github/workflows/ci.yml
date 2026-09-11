@@ -38,3 +38,27 @@ jobs:
 
       - name: Test all targets
         run: cargo test --all-targets -- --test-threads=1
+
+  web:
+    name: Static web quality and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Browser core tests
+        run: node --test tests/web_core.mjs
+
+      - name: Static artifact sanity
+        run: |
+          test -s web/index.html
+          test -s web/app.mjs
+          test -s web/core.mjs
+          test -s web/styles.css
+          ! grep -R -nE 'https?://(localhost|127\.0\.0\.1)|/home/[^/]+/' web

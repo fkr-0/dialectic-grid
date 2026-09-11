@@ -7,6 +7,16 @@ pub struct Coord {
     pub y: i32,
 }
 
+const fn is_district_seam(coord: Coord) -> bool {
+    matches!(
+        coord.x,
+        x if x == DISTRICT_WIDTH - 1
+            || x == DISTRICT_WIDTH
+            || x == DISTRICT_WIDTH * 2 - 1
+            || x == DISTRICT_WIDTH * 2
+    )
+}
+
 impl Coord {
     pub const fn new(x: i32, y: i32) -> Self {
         Self { x, y }
@@ -14,6 +24,151 @@ impl Coord {
 
     pub const fn offset(self, dx: i32, dy: i32) -> Self {
         Self::new(self.x + dx, self.y + dy)
+    }
+}
+
+pub const DISTRICT_WIDTH: i32 = 48;
+pub const WORLD_HEIGHT: i32 = 20;
+pub const WORLD_WIDTH: i32 = DISTRICT_WIDTH * 3;
+pub const DISTRICT_GATE_Y: i32 = 11;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum DistrictId {
+    CypherYard = 0,
+    ArchiveAnnex = 1,
+    SignalVault = 2,
+}
+
+impl DistrictId {
+    pub const ALL: [Self; 3] = [Self::CypherYard, Self::ArchiveAnnex, Self::SignalVault];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::CypherYard => "cypher-yard",
+            Self::ArchiveAnnex => "archive-annex",
+            Self::SignalVault => "signal-vault",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::CypherYard => "Cypher Yard",
+            Self::ArchiveAnnex => "Archive Annex",
+            Self::SignalVault => "Signal Vault",
+        }
+    }
+
+    pub const fn atmosphere(self) -> &'static str {
+        match self {
+            Self::CypherYard => "neon courts, ink walls, archive booths and the public cypher",
+            Self::ArchiveAnnex => {
+                "cold stacks, study mats and checksum caches under strip-light hum"
+            }
+            Self::SignalVault => "cipher glass, feedback baffles and a low substation pulse",
+        }
+    }
+
+    pub const fn min_x(self) -> i32 {
+        self as i32 * DISTRICT_WIDTH
+    }
+
+    pub const fn max_x(self) -> i32 {
+        self.min_x() + DISTRICT_WIDTH - 1
+    }
+
+    pub const fn from_tag(tag: u8) -> Option<Self> {
+        match tag {
+            0 => Some(Self::CypherYard),
+            1 => Some(Self::ArchiveAnnex),
+            2 => Some(Self::SignalVault),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DistrictDef {
+    pub id: DistrictId,
+    pub min: Coord,
+    pub max: Coord,
+}
+
+impl DistrictDef {
+    pub const fn for_id(id: DistrictId) -> Self {
+        Self {
+            id,
+            min: Coord::new(id.min_x(), 0),
+            max: Coord::new(id.max_x(), WORLD_HEIGHT - 1),
+        }
+    }
+
+    pub const fn contains(self, coord: Coord) -> bool {
+        coord.x >= self.min.x
+            && coord.x <= self.max.x
+            && coord.y >= self.min.y
+            && coord.y <= self.max.y
+    }
+
+    pub const fn local_coord(self, coord: Coord) -> Coord {
+        Coord::new(coord.x - self.min.x, coord.y - self.min.y)
+    }
+}
+
+pub const DISTRICTS: [DistrictDef; 3] = [
+    DistrictDef::for_id(DistrictId::CypherYard),
+    DistrictDef::for_id(DistrictId::ArchiveAnnex),
+    DistrictDef::for_id(DistrictId::SignalVault),
+];
+
+pub const WORLD_HAZARDS: [WorldHazard; 5] = [
+    WorldHazard {
+        id: "hazard.annex-static-west",
+        coord: Coord::new(66, DISTRICT_GATE_Y),
+        glyph: '^',
+        name: "West Static Shelf",
+        kind: HazardKind::ArchiveStatic,
+    },
+    WorldHazard {
+        id: "hazard.annex-static-east",
+        coord: Coord::new(84, DISTRICT_GATE_Y),
+        glyph: '^',
+        name: "East Static Shelf",
+        kind: HazardKind::ArchiveStatic,
+    },
+    WorldHazard {
+        id: "hazard.vault-feedback-west",
+        coord: Coord::new(105, DISTRICT_GATE_Y),
+        glyph: '^',
+        name: "West Feedback Plate",
+        kind: HazardKind::SignalFeedback,
+    },
+    WorldHazard {
+        id: "hazard.vault-feedback-mid",
+        coord: Coord::new(117, DISTRICT_GATE_Y),
+        glyph: '^',
+        name: "Mid Feedback Plate",
+        kind: HazardKind::SignalFeedback,
+    },
+    WorldHazard {
+        id: "hazard.vault-feedback-east",
+        coord: Coord::new(130, DISTRICT_GATE_Y),
+        glyph: '^',
+        name: "East Feedback Plate",
+        kind: HazardKind::SignalFeedback,
+    },
+];
+
+pub const fn district_at(coord: Coord) -> Option<DistrictId> {
+    if coord.y < 0 || coord.y >= WORLD_HEIGHT || coord.x < 0 || coord.x >= WORLD_WIDTH {
+        return None;
+    }
+    if coord.x < DISTRICT_WIDTH {
+        Some(DistrictId::CypherYard)
+    } else if coord.x < DISTRICT_WIDTH * 2 {
+        Some(DistrictId::ArchiveAnnex)
+    } else {
+        Some(DistrictId::SignalVault)
     }
 }
 
@@ -311,6 +466,84 @@ pub struct Landmark {
     pub domain: KnowledgeDomain,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorldFixtureKind {
+    SignalCache(u8),
+    SignalGate,
+    LoreTerminal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HazardKind {
+    ArchiveStatic,
+    SignalFeedback,
+}
+
+impl HazardKind {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::ArchiveStatic => "archive-static",
+            Self::SignalFeedback => "signal-feedback",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::ArchiveStatic => "Archive Static",
+            Self::SignalFeedback => "Signal Feedback",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldHazard {
+    pub id: &'static str,
+    pub coord: Coord,
+    pub glyph: char,
+    pub name: &'static str,
+    pub kind: HazardKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldFixture {
+    pub id: &'static str,
+    pub coord: Coord,
+    pub glyph: char,
+    pub name: &'static str,
+    pub kind: WorldFixtureKind,
+}
+
+pub const WORLD_FIXTURES: [WorldFixture; 4] = [
+    WorldFixture {
+        id: "cache.annex-echo",
+        coord: Coord::new(58, 4),
+        glyph: '!',
+        name: "Echo Cache",
+        kind: WorldFixtureKind::SignalCache(0),
+    },
+    WorldFixture {
+        id: "cache.annex-splice",
+        coord: Coord::new(78, 14),
+        glyph: '!',
+        name: "Splice Cache",
+        kind: WorldFixtureKind::SignalCache(1),
+    },
+    WorldFixture {
+        id: "gate.signal-vault",
+        coord: Coord::new(95, DISTRICT_GATE_Y),
+        glyph: '=',
+        name: "Signal Vault Gate",
+        kind: WorldFixtureKind::SignalGate,
+    },
+    WorldFixture {
+        id: "terminal.vault-afterimage",
+        coord: Coord::new(118, 6),
+        glyph: '?',
+        name: "Afterimage Terminal",
+        kind: WorldFixtureKind::LoreTerminal,
+    },
+];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct World {
     width: i32,
@@ -322,6 +555,8 @@ pub struct World {
     pub rules: WorldRules,
     pub zones: Vec<ZoneRule>,
     pub landmarks: Vec<Landmark>,
+    pub fixtures: Vec<WorldFixture>,
+    pub hazards: Vec<WorldHazard>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -350,11 +585,13 @@ impl World {
             rules: WorldRules::default(),
             zones: Vec::new(),
             landmarks: Vec::new(),
+            fixtures: Vec::new(),
+            hazards: Vec::new(),
         }
     }
 
     pub fn starter() -> Self {
-        let mut world = Self::new(48, 20, MaterialId::Concrete, 1);
+        let mut world = Self::new(WORLD_WIDTH, WORLD_HEIGHT, MaterialId::Concrete, 1);
 
         for x in 0..world.width {
             world.set_raw(Coord::new(x, 0), MaterialId::ArchiveSteel);
@@ -363,6 +600,22 @@ impl World {
         for y in 0..world.height {
             world.set_raw(Coord::new(0, y), MaterialId::ArchiveSteel);
             world.set_raw(Coord::new(world.width - 1, y), MaterialId::ArchiveSteel);
+        }
+
+        // District seams are stable global coordinates, never renderer-local offsets.
+        // Their single aperture is intentionally narrow so district transitions read
+        // as a physical gate in an 80-column terminal viewport.
+        for x in [
+            DISTRICT_WIDTH - 1,
+            DISTRICT_WIDTH,
+            DISTRICT_WIDTH * 2 - 1,
+            DISTRICT_WIDTH * 2,
+        ] {
+            for y in 1..world.height - 1 {
+                if y != DISTRICT_GATE_Y {
+                    world.set_raw(Coord::new(x, y), MaterialId::ArchiveSteel);
+                }
+            }
         }
 
         // Cypher Yard: a central passable plaza with original boom-bap/graffiti atmosphere.
@@ -386,6 +639,58 @@ impl World {
             Coord::new(39, 13),
         ] {
             world.set_raw(coord, MaterialId::Crate);
+        }
+
+        // Archive Annex: deterministic semi-procedural shelving texture with a
+        // guaranteed east-west spine and two north/south cache approaches. The
+        // generator is pure integer arithmetic so replay and federation genesis
+        // are identical on every node.
+        for y in 2..world.height - 2 {
+            for x in DISTRICT_WIDTH + 2..DISTRICT_WIDTH * 2 - 2 {
+                if y == DISTRICT_GATE_Y || matches!(x, 58 | 78) {
+                    continue;
+                }
+                let noise = terrain_noise(0xA11E_7A6E, Coord::new(x, y));
+                let material = match noise % 19 {
+                    0 | 1 => Some(MaterialId::Crate),
+                    2..=5 => Some(MaterialId::StudyMat),
+                    6..=8 => Some(MaterialId::NeonGrid),
+                    _ => None,
+                };
+                if let Some(material) = material {
+                    world.set_raw(Coord::new(x, y), material);
+                }
+            }
+        }
+
+        // Signal Vault: readable glass lanes with sparse ink baffles. The main
+        // corridor and the Afterimage Terminal approach are always passable.
+        for y in 2..world.height - 2 {
+            for x in DISTRICT_WIDTH * 2 + 2..world.width - 2 {
+                if y == DISTRICT_GATE_Y || x == 118 {
+                    continue;
+                }
+                let noise = terrain_noise(0x51A6_7A17, Coord::new(x, y));
+                let material = match noise % 23 {
+                    0 => Some(MaterialId::InkWall),
+                    1..=5 => Some(MaterialId::CipherGlass),
+                    6..=8 => Some(MaterialId::NeonGrid),
+                    _ => None,
+                };
+                if let Some(material) = material {
+                    world.set_raw(Coord::new(x, y), material);
+                }
+            }
+        }
+
+        for fixture in WORLD_FIXTURES {
+            // Interactive fixtures must always have a reachable passable cell.
+            world.set_raw(fixture.coord, MaterialId::Concrete);
+        }
+        for hazard in WORLD_HAZARDS {
+            // Hazard pressure is a semantic overlay rather than a solid tile. Keep
+            // every authored hazard cell passable even if generated terrain changes.
+            world.set_raw(hazard.coord, MaterialId::Concrete);
         }
 
         world.zones.push(ZoneRule {
@@ -451,6 +756,8 @@ impl World {
                 domain: KnowledgeDomain::PublicKeyCrypto,
             },
         ];
+        world.fixtures = WORLD_FIXTURES.to_vec();
+        world.hazards = WORLD_HAZARDS.to_vec();
 
         world
     }
@@ -465,6 +772,24 @@ impl World {
 
     pub const fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub fn district(&self, coord: Coord) -> Option<DistrictId> {
+        district_at(coord)
+    }
+
+    pub fn fixture_at(&self, coord: Coord) -> Option<&WorldFixture> {
+        self.fixtures.iter().find(|fixture| fixture.coord == coord)
+    }
+
+    pub fn fixture_near(&self, coord: Coord, radius: i32) -> Option<&WorldFixture> {
+        self.fixtures.iter().find(|fixture| {
+            (fixture.coord.x - coord.x).abs() + (fixture.coord.y - coord.y).abs() <= radius
+        })
+    }
+
+    pub fn hazard_at(&self, coord: Coord) -> Option<&WorldHazard> {
+        self.hazards.iter().find(|hazard| hazard.coord == coord)
     }
 
     pub(crate) fn federation_snapshot(&self) -> FederationWorldSnapshot {
@@ -539,6 +864,15 @@ impl World {
             || coord.x >= self.width - margin
             || coord.y >= self.height - margin
         {
+            return false;
+        }
+        if self.fixture_at(coord).is_some() {
+            return false;
+        }
+        if self.hazard_at(coord).is_some() {
+            return false;
+        }
+        if is_district_seam(coord) {
             return false;
         }
         for zone in &self.zones {
@@ -813,6 +1147,17 @@ fn stamp_cells(stamp: StampId) -> Vec<(i32, i32, MaterialId)> {
             (2, 1, MaterialId::CipherGlass),
         ],
     }
+}
+
+fn terrain_noise(seed: u64, coord: Coord) -> u64 {
+    let mut value = seed
+        ^ (coord.x as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (coord.y as i64 as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value ^= value >> 30;
+    value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value ^= value >> 27;
+    value = value.wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^ (value >> 31)
 }
 
 fn line_points(start: Coord, end: Coord) -> Vec<Coord> {

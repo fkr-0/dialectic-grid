@@ -47,7 +47,7 @@ pub fn render_with_options(game: &Game, options: RenderOptions) -> String {
     let mut out = String::from(theme.screen_prelude());
     let mut rendered_rows = 0_usize;
 
-    push_header_title(&mut out, theme, options.columns);
+    push_header_title(&mut out, theme, game, options.columns);
     rendered_rows += 1;
     if rendered_rows == options.rows {
         return without_final_newline(out);
@@ -106,12 +106,17 @@ fn without_final_newline(mut frame: String) -> String {
     frame
 }
 
-fn push_header_title(out: &mut String, theme: Theme, columns: usize) {
+fn push_header_title(out: &mut String, theme: Theme, game: &Game, columns: usize) {
     let mut line = StyledLine::new(columns);
     line.push(Role::Frame, "+[");
     line.push(Role::Title, "DIALECTIC GRID");
     line.push(Role::Frame, "]--[");
-    line.push(Role::Good, "CYPHER YARD");
+    let district = game
+        .world
+        .district(game.player.pos)
+        .map(|district| district.label().to_ascii_uppercase())
+        .unwrap_or_else(|| "OFF GRID".into());
+    line.push(Role::Good, &district);
     line.push(Role::Frame, "]--[");
     line.push(Role::Info, "LOCAL NODE 01");
     line.push(Role::Frame, "]");
@@ -215,6 +220,18 @@ fn push_world_cell(line: &mut StyledLine, game: &Game, x: usize, y: usize) {
         line.push_char(Role::Landmark, landmark.glyph);
         return;
     }
+    if let Some(fixture) = game.world.fixture_at(coord) {
+        line.push_char(Role::Rare, fixture.glyph);
+        return;
+    }
+    if let Some(hazard) = game.world.hazard_at(coord) {
+        line.push_char(Role::Warning, hazard.glyph);
+        return;
+    }
+    if let Some(encounter) = game.roaming_encounter_at(coord) {
+        line.push_char(Role::Rare, encounter.glyph);
+        return;
+    }
     let material = game.world.tile(coord).unwrap_or(MaterialId::Concrete);
     line.push_char(Theme::material_role(material), material.def().glyph);
 }
@@ -239,8 +256,13 @@ fn sidebar_row(game: &Game, row: usize, width: usize) -> (Role, String) {
         1 => (
             Role::Player,
             format!(
-                "{} @ {:02},{:02}",
-                game.player.id, game.player.pos.x, game.player.pos.y
+                "{} {} @ {:03},{:02}",
+                game.player.id,
+                game.world
+                    .district(game.player.pos)
+                    .map_or("off-grid", |district| district.key()),
+                game.player.pos.x,
+                game.player.pos.y
             ),
         ),
         2 => (Role::Info, format!("MODE {mode}")),
@@ -318,8 +340,10 @@ fn sidebar_row(game: &Game, row: usize, width: usize) -> (Role, String) {
                 Role::Muted
             },
             format!(
-                "MARKS {:02} PARTS {:03}",
-                game.player.resources.trust_marks, game.player.resources.cipher_parts
+                "MARKS {:02} PARTS {:03} NOTES {:02}",
+                game.player.resources.trust_marks,
+                game.player.resources.cipher_parts,
+                game.exploration.field_notes(),
             ),
         ),
         18 => (
@@ -333,7 +357,7 @@ fn sidebar_row(game: &Game, row: usize, width: usize) -> (Role, String) {
         ),
         19 => (Role::Landmark, "K LAB | G WALL | R BEAT".into()),
         20 => (Role::Muted, "@ YOU | # BRICK | % INK".into()),
-        21 => (Role::Rare, "+ CIPHER | X ARCHIVE".into()),
+        21 => (Role::Rare, "+ CIPHER | X ARCHIVE | & ROAM".into()),
         22 => (Role::Muted, "WASD MOVE | ? HELP | Q QUIT".into()),
         _ => (Role::Muted, String::new()),
     };
@@ -377,9 +401,16 @@ fn status_role(status: &str) -> (Role, &'static str) {
         .any(|needle| upper.contains(needle))
     {
         (Role::Warning, "WARN")
-    } else if ["QUEST CLEAR", "UNLOCK", "TRUST", "PROVENANCE"]
-        .iter()
-        .any(|needle| upper.contains(needle))
+    } else if [
+        "QUEST CLEAR",
+        "UNLOCK",
+        "TRUST",
+        "PROVENANCE",
+        "ROAMING FIND",
+        "FIELD GROUND",
+    ]
+    .iter()
+    .any(|needle| upper.contains(needle))
     {
         (Role::Rare, "RARE")
     } else if ["WORLD DELTA", "STAGE PASS", "STEP:", "VOTE CAST"]

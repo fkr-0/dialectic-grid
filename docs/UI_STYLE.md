@@ -11,16 +11,16 @@ At the common 80x24 target the frame is deliberately rigid:
 ```text
 row 01      boxed identity / district / local-node header
 row 02      revision + governance + mode + position + selected-kit instrumentation
-rows 03-22  full authoritative 48x20 world at left, semantic instrument lane at right
+rows 03-22  48-column viewport into authoritative 144x20 realm, instrument lane at right
 row 23      event/replay sequencer lane
 row 24      bounded status / warning / unlock message
 ```
 
-The world therefore remains fully visible at 80x24; there is no need to collapse cells, alter coordinates, or transmit a viewport as state. Wider terminals keep the same world geometry and give the semantic instrument lane more breathing room rather than changing gameplay representation.
+The current district-scale viewport remains fully legible at 80x24. The authoritative realm is 144x20 with three stable 48-column districts; the renderer follows the player's **global** coordinate and chooses a local viewport start without altering coordinates or transmitting viewport state. Wider terminals may expose more world cells and give the semantic instrument lane more breathing room, but viewport geometry never becomes gameplay representation or federation identity.
 
 ## Visual grammar
 
-- Structure is ASCII only: `+ - | [ ] : # % @ > < = / .` and alphanumerics. No width-ambiguous decorative Unicode.
+- Structure is ASCII only: `+ - | [ ] : # % @ > < = / . ^ ! ? ~` and alphanumerics. No width-ambiguous decorative Unicode.
 - ANSI-on rendering pins only the standard ANSI black background (`40`) so the instrument surface remains dark even when the host terminal defaults to a light theme. `NO_COLOR` / ANSI-off never emits a background code and therefore leaves the user's terminal untouched.
 - Box lines and quiet terrain use dark/bright-black gray.
 - Cyan is the primary information/data channel.
@@ -47,6 +47,7 @@ The palette deliberately uses only standard 16-color SGR foreground attributes p
 | knowledge/mastery | `PKC`, percentage, ASCII meter | green/cyan |
 | governance | `GOV`, revision, `PUBLIC/LOCKED` text | cyan/amber |
 | warning / denied / location lock | `WARN` or `LOCK` prefix + status text | amber |
+| pulse-gated world hazard | stable `^` cell + `HAZARD HIT/DESYNC` status | amber |
 | trust/provenance/unlock | explicit `TRUST` / unlock text | rare magenta |
 | world/event history | `SEQ`, revisions and delta counters | cyan/gray |
 
@@ -56,7 +57,7 @@ Focused tests must prove:
 
 1. ANSI-on and ANSI-off frames have identical visible text/layout after stripping SGR.
 2. Every visible 80x24 line is exactly 80 columns and the frame is exactly 24 rows.
-3. Wider frames keep deterministic width and retain full 48x20 world geometry.
+3. Wider frames keep deterministic width; viewport selection remains a pure function of the global player coordinate and never mutates the 144x20 world.
 4. Player, landmarks, build state, governance, knowledge, warnings, and provenance have non-color textual/glyph distinctions.
 5. `NO_COLOR` / ANSI-off output contains no escape byte.
 6. Rendering does not mutate semantic game, learning, governance, world, or replay state.

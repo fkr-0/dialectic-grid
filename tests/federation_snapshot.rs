@@ -264,7 +264,7 @@ fn snapshot_chunks_survive_reorder_duplicate_loss_and_authenticated_reconnect() 
     let snapshot = capture_for(&target, &source, &journal);
     let chunks = snapshot.chunks().unwrap();
     assert!(
-        chunks.len() >= 3,
+        chunks.len() >= 2,
         "starter snapshot should exercise chunking"
     );
 
@@ -272,44 +272,35 @@ fn snapshot_chunks_survive_reorder_duplicate_loss_and_authenticated_reconnect() 
     let (mut sender, mut receiver_endpoint) = authority.connect(SOURCE, PEER_TWO, 32).unwrap();
     let mut assembler = SnapshotAssembler::default();
 
-    sender.send_snapshot_chunk(chunks[1].clone()).unwrap();
-    sender.send_snapshot_chunk(chunks[0].clone()).unwrap();
-    sender.send_snapshot_chunk(chunks[1].clone()).unwrap();
-    assert_eq!(
-        receiver_endpoint
-            .receive_snapshot_chunk(&mut assembler)
-            .unwrap(),
-        ChunkDisposition::Buffered
-    );
-    assert_eq!(
-        receiver_endpoint
-            .receive_snapshot_chunk(&mut assembler)
-            .unwrap(),
-        ChunkDisposition::Buffered
-    );
+    // Withhold chunk zero, deliver every other chunk in reverse order, and
+    // duplicate the first delivery before reconnecting for the missing prefix.
+    let reversed = chunks.iter().skip(1).rev().cloned().collect::<Vec<_>>();
+    for chunk in &reversed {
+        sender.send_snapshot_chunk(chunk.clone()).unwrap();
+        assert_eq!(
+            receiver_endpoint
+                .receive_snapshot_chunk(&mut assembler)
+                .unwrap(),
+            ChunkDisposition::Buffered
+        );
+    }
+    sender.send_snapshot_chunk(reversed[0].clone()).unwrap();
     assert_eq!(
         receiver_endpoint
             .receive_snapshot_chunk(&mut assembler)
             .unwrap(),
         ChunkDisposition::Duplicate
     );
-
-    for chunk in chunks.iter().skip(2).take(chunks.len().saturating_sub(3)) {
-        sender.send_snapshot_chunk(chunk.clone()).unwrap();
-        receiver_endpoint
-            .receive_snapshot_chunk(&mut assembler)
-            .unwrap();
-    }
     assert!(!assembler.is_complete());
     let missing = assembler.missing_chunks();
-    assert_eq!(missing, vec![u16::try_from(chunks.len() - 1).unwrap()]);
+    assert_eq!(missing, vec![0]);
 
     drop(sender);
     drop(receiver_endpoint);
     let (mut reconnected_sender, mut reconnected_receiver) =
         authority.connect(SOURCE, PEER_TWO, 32).unwrap();
     reconnected_sender
-        .send_snapshot_chunk(chunks[chunks.len() - 1].clone())
+        .send_snapshot_chunk(chunks[0].clone())
         .unwrap();
     assert_eq!(
         reconnected_receiver

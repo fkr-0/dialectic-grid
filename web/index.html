@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Dialectic Grid browser workspace for thesis, antithesis, synthesis, import/export, and immutable provenance.">
+  <title>Dialectic Grid</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div>
+      <p class="eyebrow">Dialectic Grid · web</p>
+      <h1>Reason in cells. Keep the trail.</h1>
+      <p>Create a bounded grid, develop thesis → antithesis → synthesis, and export a replay-verifiable SHA-256 provenance chain.</p>
+    </div>
+    <nav class="header-actions" aria-label="Document actions">
+      <button id="import-trigger" type="button">Import</button>
+      <button id="export-grid" type="button">Export grid</button>
+      <button id="export-audit" type="button">Export audit</button>
+      <input id="import-file" type="file" accept="application/json,.json" hidden>
+    </nav>
+  </header>
+
+  <main>
+    <section class="panel setup-panel" aria-labelledby="setup-heading">
+      <div class="section-heading">
+        <p class="eyebrow">Workspace</p>
+        <h2 id="setup-heading">Create grid</h2>
+      </div>
+      <form id="create-form" class="setup-form">
+        <label>Title <input id="title" name="title" value="Release Review" maxlength="120" required></label>
+        <label>Rows <input id="rows" name="rows" type="number" value="3" min="1" max="12" required></label>
+        <label>Columns <input id="columns" name="columns" type="number" value="3" min="1" max="12" required></label>
+        <label>Author <input id="author" name="author" value="local-player" maxlength="64" required></label>
+        <button class="primary" type="submit">Create new grid</button>
+      </form>
+    </section>
+
+    <section class="workspace-layout">
+      <section class="panel grid-panel" aria-labelledby="grid-title-display">
+        <div class="section-heading row-heading">
+          <div>
+            <p class="eyebrow">Grid</p>
+            <h2 id="grid-title-display">Release Review</h2>
+            <p id="grid-meta" class="muted"></p>
+          </div>
+          <output id="status" role="status" aria-live="polite"></output>
+        </div>
+        <div id="grid" class="grid" role="group" aria-label="Dialectic cells"></div>
+      </section>
+
+      <aside class="panel editor-panel" aria-labelledby="selected-cell">
+        <div class="section-heading">
+          <p class="eyebrow">Dialectic editor</p>
+          <h2 id="selected-cell">Cell 1,1</h2>
+        </div>
+        <form id="cell-editor">
+          <label>Thesis
+            <textarea id="thesis" rows="5" maxlength="4000" placeholder="State the proposition or position."></textarea>
+          </label>
+          <label>Antithesis
+            <textarea id="antithesis" rows="5" maxlength="4000" placeholder="State the strongest counter-position."></textarea>
+          </label>
+          <label>Synthesis
+            <textarea id="synthesis" rows="5" maxlength="4000" placeholder="Resolve, reframe, or preserve the productive contradiction."></textarea>
+          </label>
+          <button class="primary" type="submit">Commit cell</button>
+        </form>
+      </aside>
+    </section>
+
+    <section class="panel audit-panel" aria-labelledby="audit-heading">
+      <div class="section-heading row-heading">
+        <div>
+          <p class="eyebrow">Governance / provenance</p>
+          <h2 id="audit-heading">Append-only audit trail</h2>
+        </div>
+        <div class="chain-tip"><span>Chain tip</span><code id="chain-tip"></code></div>
+      </div>
+      <ol id="audit-list" class="audit-list"></ol>
+    </section>
+  </main>
+
+  <footer>
+    <p>All edits are local to this browser session until exported. Imports fail closed when state and provenance diverge.</p>
+  </footer>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

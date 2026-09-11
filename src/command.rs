@@ -36,6 +36,10 @@ pub enum Command {
     Objectives,
     Inventory,
     SessionInfo,
+    Districts,
+    Hazards,
+    Encounters,
+    Tutorial,
     Topics,
     Focus(KnowledgeTopic),
     Curriculum,
@@ -108,6 +112,10 @@ impl Command {
                 | Self::Objectives
                 | Self::Inventory
                 | Self::SessionInfo
+                | Self::Districts
+                | Self::Hazards
+                | Self::Encounters
+                | Self::Tutorial
                 | Self::Topics
                 | Self::Curriculum
                 | Self::Mastery
@@ -207,6 +215,10 @@ pub fn parse(input: &str) -> Result<Command, String> {
         "objectives" | "objective" | "route" => Ok(Command::Objectives),
         "inventory" | "inv" | "resources" => Ok(Command::Inventory),
         "whoami" | "session" => Ok(Command::SessionInfo),
+        "districts" | "district" | "zones" => Ok(Command::Districts),
+        "hazards" | "hazard" | "danger" => Ok(Command::Hazards),
+        "encounters" | "encounter" | "signals" | "roam" => Ok(Command::Encounters),
+        "tutorial" | "guide" | "hint" => Ok(Command::Tutorial),
         "topics" | "knowledge" => Ok(Command::Topics),
         "curriculum" | "syllabus" => Ok(Command::Curriculum),
         "mastery" | "mastery-graph" => Ok(Command::Mastery),
