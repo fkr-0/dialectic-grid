@@ -20,11 +20,13 @@ The project follows Semantic Versioning.
 - Session save format advances to v2 with SHA-256 whole-save integrity plus embedded edit-provenance records. Legacy v1 saves remain readable and are migrated by deterministic replay before a v2 write is allowed.
 - CLI/demo edit execution shares the same audit hook so accepted local grid mutations cannot bypass provenance merely by execution mode.
 - CI now verifies Rust formatting/check/clippy/tests together with the dependency-free browser core tests and static web artifact structure.
+- The Workspace Bridge lint command now uses the supported executable `run` form, restoring project command discovery and release-agent coordination.
 - Release version advances to 0.3.0 for the new browser target and provenance contract.
 
 ### Security
 
 - Provenance exports use create-new semantics and refuse overwrite; imported or restored state is accepted only when the complete hash chain and replayed mutations agree.
+- Browser imports now reject unauthenticated extra audit-record fields and require the declared document chain tip to match the verified provenance chain exactly.
 - Bounded command input, special-character/error handling, observer restrictions, governance authorization provenance, authenticated local federation transport, and fail-closed malformed snapshot/save handling remain release gates.
 
 ### Deployment

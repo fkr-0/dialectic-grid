@@ -42,4 +42,4 @@ commands:
     description: Verify Rust formatting and clippy warnings
     category: lint
     cwd: .
-    shellCommand: "cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings"
+    run: ["bash", "-lc", "cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings"]

@@ -50,6 +50,17 @@ async function sha256(text) {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const AUDIT_RECORD_FIELDS = ["sequence", "timestamp", "author", "description", "change", "previousHash", "hash"];
+
+function assertExactFields(value, expected, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} is invalid`);
+  const actual = Object.keys(value).sort();
+  const wanted = [...expected].sort();
+  if (actual.length !== wanted.length || actual.some((field, index) => field !== wanted[index])) {
+    throw new Error(`${label} fields are invalid`);
+  }
+}
+
 function freezeRecord(record) {
   Object.freeze(record.change);
   return Object.freeze(record);
@@ -61,7 +72,10 @@ export class AuditTrail {
   static async fromRecords(records) {
     if (!Array.isArray(records)) throw new Error("provenance must be an array");
     const trail = new AuditTrail();
-    trail.#records = records.map((record) => freezeRecord(clone(record)));
+    trail.#records = records.map((record, index) => {
+      assertExactFields(record, AUDIT_RECORD_FIELDS, `audit record ${index + 1}`);
+      return freezeRecord(clone(record));
+    });
     await trail.verify();
     return trail;
   }
@@ -151,6 +165,7 @@ export class GridWorkspace {
     if (!document || typeof document !== "object" || document.schema !== WEB_SCHEMA) throw new Error("unsupported Dialectic Grid document schema");
     const grid = validateGrid(document.grid);
     const audit = await AuditTrail.fromRecords(document.provenance);
+    if (document.chainTip !== audit.chainTip) throw new Error("document chain tip does not match immutable provenance");
     const replayed = replayAudit(audit.records());
     if (JSON.stringify(replayed) !== JSON.stringify(grid)) throw new Error("document state does not match immutable provenance replay");
     return new GridWorkspace(grid, audit);

@@ -58,6 +58,18 @@ test("audit records are externally immutable copies and state tampering fails cl
   await assert.rejects(() => GridWorkspace.importDocument(auditTamper), /hash mismatch/);
 });
 
+test("imports reject unauthenticated provenance fields and inconsistent chain tips", async () => {
+  const workspace = await sampleWorkspace();
+
+  const extraField = await workspace.exportDocument();
+  extraField.provenance[1].unsignedNote = "not covered by the canonical record hash";
+  await assert.rejects(() => GridWorkspace.importDocument(extraField), /audit record 2 fields are invalid/);
+
+  const wrongTip = await workspace.exportDocument();
+  wrongTip.chainTip = "f".repeat(64);
+  await assert.rejects(() => GridWorkspace.importDocument(wrongTip), /chain tip does not match immutable provenance/);
+});
+
 test("bounded inputs reject oversized grids and no-op edits do not manufacture provenance", async () => {
   await assert.rejects(
     () => GridWorkspace.create({ title: "too wide", rows: 1, columns: MAX_GRID_SIDE + 1, author: "tester", timestamp: CREATED_AT }),

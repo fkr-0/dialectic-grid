@@ -205,8 +205,9 @@ cargo test --all-targets -- --test-threads=1
 node --test tests/web_core.mjs
 cargo build --release
 cargo package
+cargo publish --dry-run
 ```
 
-The release CLI artifact is `target/release/dialectic-grid`; Cargo packaging produces `target/package/dialectic-grid-<version>.crate`. The web artifact is the unmodified `web/` directory, suitable for GitHub Pages or any equivalent static host.
+The same checks are exposed through the project `bridge.yml` where applicable. The release CLI artifact is `target/release/dialectic-grid`; Cargo packaging produces `target/package/dialectic-grid-<version>.crate`. The web artifact is the unmodified `web/` directory, suitable for GitHub Pages or any equivalent static host.
 
 See `docs/ROADMAP.md` for the next federation, knowledge progression, multiplayer electorate, and advanced governance-experiment slices.
