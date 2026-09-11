@@ -6,6 +6,18 @@ The project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-09-11
+
+### Added
+
+- Added direct parser regression coverage for empty/whitespace command input and arbitrary special-character input so the documented line-mode edge cases are release-gated explicitly.
+- Added browser provenance-completeness coverage proving that every accepted cell mutation contributes exactly one record with timestamp, author, change description, revision continuity, and predecessor hash while no-op edits contribute none.
+
+### Verification
+
+- Requalified the complete Rust test matrix, browser provenance core, real browser create/edit/export/import workflow, narrow/mobile browser layouts, optimized CLI artifact, static web artifact, and Cargo package/publish dry-run for the release-hardening pass.
+- Confirmed the existing append-only CLI provenance export still contains timestamp, author, human-readable change description, governance revision, predecessor hash, and record hash and refuses overwrite.
+
 ## [0.3.1] - 2026-09-11
 
 ### Fixed

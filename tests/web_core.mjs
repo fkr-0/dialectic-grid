@@ -90,3 +90,52 @@ test("audit JSONL contains one immutable record per accepted mutation", async ()
   assert.equal(lines[1].previousHash, lines[0].hash);
   assert.equal(lines[1].hash, workspace.chainTip);
 });
+
+test("every accepted cell mutation records timestamp author description and revision continuity exactly once", async () => {
+  const workspace = await GridWorkspace.create({
+    title: "Audit completeness",
+    rows: 1,
+    columns: 2,
+    author: "creator",
+    timestamp: CREATED_AT,
+  });
+
+  assert.equal(
+    await workspace.editCell(0, { thesis: "Position A", antithesis: "", synthesis: "" }, { author: "alice", timestamp: EDITED_AT }),
+    true,
+  );
+  assert.equal(
+    await workspace.editCell(
+      1,
+      { thesis: "Position B", antithesis: "Counter B", synthesis: "Synthesis B" },
+      { author: "bob", timestamp: "2026-09-11T06:02:00.000Z" },
+    ),
+    true,
+  );
+  assert.equal(
+    await workspace.editCell(
+      1,
+      { thesis: "Position B", antithesis: "Counter B", synthesis: "Synthesis B" },
+      { author: "ignored-noop", timestamp: "2026-09-11T06:03:00.000Z" },
+    ),
+    false,
+  );
+
+  const records = workspace.provenance();
+  assert.equal(records.length, 3);
+  assert.deepEqual(
+    records.map(({ sequence, timestamp, author, description }) => ({ sequence, timestamp, author, description })),
+    [
+      { sequence: 1, timestamp: CREATED_AT, author: "creator", description: "create grid 1x2 'Audit completeness'" },
+      { sequence: 2, timestamp: EDITED_AT, author: "alice", description: "edit cell 1,1" },
+      { sequence: 3, timestamp: "2026-09-11T06:02:00.000Z", author: "bob", description: "edit cell 1,2" },
+    ],
+  );
+  assert.equal(records[1].change.baseRevision, 0);
+  assert.equal(records[1].change.revision, 1);
+  assert.equal(records[2].change.baseRevision, 1);
+  assert.equal(records[2].change.revision, 2);
+  assert.equal(records[1].previousHash, records[0].hash);
+  assert.equal(records[2].previousHash, records[1].hash);
+  assert.equal(await workspace.verify(), true);
+});

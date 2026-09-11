@@ -2,7 +2,7 @@
 
 Federated 2D knowledge/governance playground with a Rust terminal application and a dependency-free static browser grid.
 
-The current 0.3.1 release keeps gameplay/world semantics dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle and `sha2` used for release-grade provenance integrity. It now has a real **144x20 connected realm composed of three typed 48x20 districts**, rendered through a terminal-sized world viewport rather than a text-menu mock. Players move between Cypher Yard, Archive Annex, and Signal Vault, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas on stable global coordinates.
+The current 0.3.2 release keeps gameplay/world semantics dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle and `sha2` used for release-grade provenance integrity. It now has a real **144x20 connected realm composed of three typed 48x20 districts**, rendered through a terminal-sized world viewport rather than a text-menu mock. Players move between Cypher Yard, Archive Annex, and Signal Vault, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas on stable global coordinates.
 
 The visual language is original: Cypher Yard, neon grid floors, ink walls, archive booths, breakbeat/cypher status language, and a limited ANSI palette evoke a 1990s boom-bap/graffiti atmosphere without copying lyrics, logos, album art, or artist-specific visual work.
 

@@ -686,6 +686,15 @@ mod tests {
     }
 
     #[test]
+    fn empty_and_special_character_input_fail_safely() {
+        assert_eq!(parse("").unwrap(), Command::Render);
+        assert_eq!(parse("   \t  ").unwrap(), Command::Render);
+
+        let error = parse("@#$%^&*").unwrap_err();
+        assert!(error.contains("unknown command '@#$%^&*'"), "{error}");
+    }
+
+    #[test]
     fn parses_phase1_campaign_commands_as_stable_semantic_ids() {
         assert_eq!(parse("story").unwrap(), Command::CampaignSummary);
         assert_eq!(parse("story sites").unwrap(), Command::CampaignSites);
