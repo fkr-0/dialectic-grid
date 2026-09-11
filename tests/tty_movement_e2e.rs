@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStringExt;
+use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -12,9 +13,31 @@ use std::time::{Duration, Instant};
 
 use nix::pty::{openpty, Winsize};
 use nix::sys::termios::{tcgetattr, LocalFlags, Termios};
-use nix::unistd::dup;
+use nix::unistd::{dup, pipe};
 
 const WAIT: Duration = Duration::from_secs(5);
+
+#[test]
+fn closed_stdout_pipe_uses_unix_sigpipe_instead_of_panicking() {
+    let (read_end, write_end) = pipe().expect("create closed stdout pipe");
+    drop(read_end);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+        .arg("--demo")
+        .env("NO_COLOR", "1")
+        .stdout(Stdio::from(write_end))
+        .stderr(Stdio::piped())
+        .output()
+        .expect("run with a closed stdout pipe");
+
+    assert_eq!(output.status.signal(), Some(nix::libc::SIGPIPE));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("panicked"), "unexpected panic: {stderr}");
+    assert!(
+        !stderr.contains("Broken pipe"),
+        "unexpected EPIPE panic: {stderr}"
+    );
+}
 
 struct PtyApp {
     child: Child,

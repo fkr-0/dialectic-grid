@@ -21,7 +21,20 @@ use persistence::{SessionJournal, DEFAULT_AUDIT_PATH, DEFAULT_SAVE_PATH};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[cfg(unix)]
+fn restore_sigpipe_default() {
+    // SAFETY: SIGPIPE disposition is process-global and is restored before any
+    // worker threads are created. SIG_DFL is the conventional Unix CLI behavior:
+    // terminate quietly when a downstream pipeline consumer closes early.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+}
+
 fn main() {
+    #[cfg(unix)]
+    restore_sigpipe_default();
+
     if let Err(error) = run() {
         eprintln!("dialectic-grid: {error}");
         std::process::exit(2);

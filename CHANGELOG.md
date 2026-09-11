@@ -6,6 +6,17 @@ The project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-09-11
+
+### Fixed
+
+- Restored the conventional Unix `SIGPIPE` disposition before CLI execution so an early-closing pipeline consumer terminates the producer quietly instead of triggering Rust's `Broken pipe` stdout panic.
+- Added a deterministic Unix regression test that connects stdout to an already-closed pipe and requires `SIGPIPE` termination with no panic diagnostics.
+
+### Verification
+
+- Requalified the web provenance core, terminal/PTY command paths, persistence/audit replay, full Rust test matrix, optimized CLI artifact, static web artifact, and Cargo package as release gates for this patch release.
+
 ## [0.3.0] - 2026-09-11
 
 ### Added
