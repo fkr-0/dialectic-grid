@@ -81,6 +81,27 @@ test("bounded inputs reject oversized grids and no-op edits do not manufacture p
   assert.equal(workspace.provenance().length, 1);
 });
 
+test("grid and edit validation reject destructive boundary inputs before mutation", async () => {
+  for (const invalid of [
+    { title: "   ", rows: 1, columns: 1, author: "tester" },
+    { title: "valid", rows: 0, columns: 1, author: "tester" },
+    { title: "valid", rows: 1.5, columns: 1, author: "tester" },
+    { title: "valid", rows: 1, columns: MAX_GRID_SIDE + 1, author: "tester" },
+    { title: "valid", rows: 1, columns: 1, author: "   " },
+  ]) {
+    await assert.rejects(() => GridWorkspace.create({ ...invalid, timestamp: CREATED_AT }));
+  }
+
+  const workspace = await GridWorkspace.create({ title: "preserve me", rows: 1, columns: 1, author: "tester", timestamp: CREATED_AT });
+  const before = workspace.snapshot();
+  await assert.rejects(
+    () => workspace.editCell(0, { thesis: "new", antithesis: "", synthesis: "" }, { author: "   ", timestamp: EDITED_AT }),
+    /author/,
+  );
+  assert.deepEqual(workspace.snapshot(), before);
+  assert.equal(workspace.provenance().length, 1);
+});
+
 test("audit JSONL contains one immutable record per accepted mutation", async () => {
   const workspace = await sampleWorkspace();
   const lines = (await workspace.exportAuditJsonl()).trim().split("\n").map(JSON.parse);

@@ -10,8 +10,41 @@ let workspace;
 let selectedIndex = 0;
 
 function status(message, kind = "info") {
+  statusElement.textContent = "";
   statusElement.textContent = message;
   statusElement.dataset.kind = kind;
+}
+
+function moveSelection(key, { ctrlKey = false, metaKey = false } = {}) {
+  const snapshot = workspace.snapshot();
+  const count = snapshot.cells.length;
+  const rowStart = Math.floor(selectedIndex / snapshot.columns) * snapshot.columns;
+  const rowEnd = Math.min(rowStart + snapshot.columns - 1, count - 1);
+  let next = selectedIndex;
+  switch (key) {
+    case "ArrowLeft":
+      next = Math.max(rowStart, selectedIndex - 1);
+      break;
+    case "ArrowRight":
+      next = Math.min(rowEnd, selectedIndex + 1);
+      break;
+    case "ArrowUp":
+      next = Math.max(0, selectedIndex - snapshot.columns);
+      break;
+    case "ArrowDown":
+      next = Math.min(count - 1, selectedIndex + snapshot.columns);
+      break;
+    case "Home":
+      next = ctrlKey || metaKey ? 0 : rowStart;
+      break;
+    case "End":
+      next = ctrlKey || metaKey ? count - 1 : rowEnd;
+      break;
+    default:
+      return false;
+  }
+  selectCell(next);
+  return true;
 }
 
 function download(name, text, type) {
@@ -20,8 +53,11 @@ function download(name, text, type) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
+  link.hidden = true;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function cellLabel(cell) {
@@ -31,8 +67,17 @@ function cellLabel(cell) {
   return "Empty dialectic";
 }
 
-function render() {
+function cellState(cell) {
+  return cell.synthesis ? "synthesis" : cell.antithesis ? "counterpoint" : cell.thesis ? "thesis" : "open";
+}
+
+function cellButton(index) {
+  return gridElement.querySelector(`[data-cell-index="${index}"]`);
+}
+
+function render({ restoreGridFocus = false } = {}) {
   const snapshot = workspace.snapshot();
+  if (selectedIndex >= snapshot.cells.length) selectedIndex = 0;
   $("#grid-title-display").textContent = snapshot.title;
   $("#grid-meta").textContent = `${snapshot.rows}×${snapshot.columns} · revision ${snapshot.revision} · ${workspace.provenance().length} provenance records`;
   $("#chain-tip").textContent = workspace.chainTip;
@@ -42,17 +87,33 @@ function render() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "cell";
-    if (index === selectedIndex) button.dataset.selected = "true";
+    button.dataset.cellIndex = String(index);
+    button.tabIndex = index === selectedIndex ? 0 : -1;
+    button.setAttribute("aria-controls", "cell-editor");
+    if (index === selectedIndex) {
+      button.dataset.selected = "true";
+      button.setAttribute("aria-current", "true");
+    }
     const row = Math.floor(index / snapshot.columns) + 1;
     const column = (index % snapshot.columns) + 1;
-    button.innerHTML = `<span class="cell-coord">${row},${column}</span><strong></strong><span class="cell-state"></span>`;
-    button.querySelector("strong").textContent = cellLabel(cell);
-    button.querySelector(".cell-state").textContent = cell.synthesis ? "synthesis" : cell.antithesis ? "counterpoint" : cell.thesis ? "thesis" : "open";
-    button.addEventListener("click", () => selectCell(index));
+    const state = cellState(cell);
+    const label = cellLabel(cell);
+    button.setAttribute("aria-label", `Cell ${row},${column}, ${state}: ${label}`);
+
+    const coord = document.createElement("span");
+    coord.className = "cell-coord";
+    coord.textContent = `${row},${column}`;
+    const summary = document.createElement("strong");
+    summary.textContent = label;
+    const stateElement = document.createElement("span");
+    stateElement.className = "cell-state";
+    stateElement.textContent = state;
+    button.append(coord, summary, stateElement);
     gridElement.append(button);
   });
   renderAudit();
   loadEditor();
+  if (restoreGridFocus) cellButton(selectedIndex)?.focus();
 }
 
 function renderAudit() {
@@ -71,19 +132,20 @@ function renderAudit() {
   }
 }
 
-function selectCell(index) {
+function selectCell(index, { focusGrid = true } = {}) {
+  const snapshot = workspace.snapshot();
+  if (!Number.isInteger(index) || index < 0 || index >= snapshot.cells.length) return;
   selectedIndex = index;
-  render();
-  $("#thesis").focus();
+  render({ restoreGridFocus: focusGrid });
 }
 
 function loadEditor() {
   const snapshot = workspace.snapshot();
-  if (selectedIndex >= snapshot.cells.length) selectedIndex = 0;
   const cell = snapshot.cells[selectedIndex];
   const row = Math.floor(selectedIndex / snapshot.columns) + 1;
   const column = (selectedIndex % snapshot.columns) + 1;
   $("#selected-cell").textContent = `Cell ${row},${column}`;
+  editor.setAttribute("aria-label", `Editor for cell ${row},${column}`);
   $("#thesis").value = cell.thesis;
   $("#antithesis").value = cell.antithesis;
   $("#synthesis").value = cell.synthesis;
@@ -92,6 +154,12 @@ function loadEditor() {
 async function createGrid(event) {
   event.preventDefault();
   try {
+    const current = workspace?.snapshot();
+    const hasUnsavedSessionWork = current && (current.revision > 0 || current.cells.some((cell) => cell.thesis || cell.antithesis || cell.synthesis));
+    if (hasUnsavedSessionWork && !window.confirm("Create a new grid and replace the current in-memory work? Export first if you need to keep it.")) {
+      status("New grid creation cancelled; current work is unchanged.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     workspace = await GridWorkspace.create({
       title: String(form.get("title")),
@@ -166,7 +234,23 @@ editor.addEventListener("submit", saveCell);
 $("#export-grid").addEventListener("click", exportGrid);
 $("#export-audit").addEventListener("click", exportAudit);
 $("#import-trigger").addEventListener("click", () => importInput.click());
-importInput.addEventListener("change", () => importInput.files?.[0] && importGrid(importInput.files[0]));
+importInput.addEventListener("change", () => {
+  const file = importInput.files?.[0];
+  if (file) importGrid(file);
+  else status("Import cancelled; current grid is unchanged.");
+});
+importInput.addEventListener("cancel", () => status("Import cancelled; current grid is unchanged."));
+gridElement.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-cell-index]");
+  if (!button || !gridElement.contains(button)) return;
+  selectCell(Number(button.dataset.cellIndex));
+});
+gridElement.addEventListener("keydown", (event) => {
+  const button = event.target.closest("[data-cell-index]");
+  if (!button || !gridElement.contains(button)) return;
+  selectedIndex = Number(button.dataset.cellIndex);
+  if (moveSelection(event.key, event)) event.preventDefault();
+});
 
 for (const input of [$("#rows"), $("#columns")]) {
   input.max = String(MAX_GRID_SIDE);
