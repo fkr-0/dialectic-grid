@@ -34,9 +34,7 @@ static SOCKET_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 fn socket_path(label: &str) -> PathBuf {
     let sequence = SOCKET_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("target")
-        .join("federation-unix-tests");
+    let dir = std::env::temp_dir().join("dialectic-grid-federation-unix-tests");
     fs::create_dir_all(&dir).unwrap();
     dir.join(format!("{label}-{}-{sequence}.sock", std::process::id()))
 }
