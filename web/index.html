@@ -8,25 +8,33 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#workspace">Skip to dialectic workspace</a>
+
   <header class="site-header">
-    <div>
-      <p class="eyebrow">Dialectic Grid · web</p>
-      <h1>Reason in cells. Keep the trail.</h1>
+    <div class="masthead-copy">
+      <p class="eyebrow">Dialectic Grid · field instrument 01</p>
+      <h1>Reason in cells.<br><span>Keep the trail.</span></h1>
       <p>Create a bounded grid, develop thesis → antithesis → synthesis, and export a replay-verifiable SHA-256 provenance chain.</p>
     </div>
-    <nav class="header-actions" aria-label="Document actions">
-      <button id="import-trigger" type="button">Import</button>
-      <button id="export-grid" type="button">Export grid</button>
-      <button id="export-audit" type="button">Export audit</button>
-      <input id="import-file" type="file" accept="application/json,.json" hidden>
-    </nav>
+    <div class="masthead-tools">
+      <p class="coordinate-mark" aria-hidden="true">N 00° / E 00° · LOCAL</p>
+      <nav class="header-actions" aria-label="Document actions">
+        <button id="import-trigger" type="button">Import</button>
+        <button id="export-grid" type="button">Export grid</button>
+        <button id="export-audit" type="button">Export audit</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+      </nav>
+    </div>
   </header>
 
-  <main>
+  <main id="workspace">
     <section class="panel setup-panel" aria-labelledby="setup-heading">
-      <div class="section-heading">
-        <p class="eyebrow">Workspace</p>
-        <h2 id="setup-heading">Create grid</h2>
+      <div class="section-heading indexed-heading">
+        <span class="section-index" aria-hidden="true">00</span>
+        <div>
+          <p class="eyebrow">Workspace parameters</p>
+          <h2 id="setup-heading">Create grid</h2>
+        </div>
       </div>
       <form id="create-form" class="setup-form">
         <label>Title <input id="title" name="title" value="Release Review" maxlength="120" required></label>
@@ -39,30 +47,48 @@
 
     <section class="workspace-layout">
       <section class="panel grid-panel" aria-labelledby="grid-title-display">
-        <div class="section-heading row-heading">
-          <div>
-            <p class="eyebrow">Grid</p>
-            <h2 id="grid-title-display">Release Review</h2>
-            <p id="grid-meta" class="muted"></p>
+        <div class="section-heading row-heading grid-heading">
+          <div class="indexed-heading">
+            <span class="section-index" aria-hidden="true">01</span>
+            <div>
+              <p class="eyebrow">Dialectic field</p>
+              <h2 id="grid-title-display">Release Review</h2>
+              <p id="grid-meta" class="muted"></p>
+            </div>
           </div>
           <output id="status" role="status" aria-live="polite"></output>
         </div>
-        <div id="grid" class="grid" role="group" aria-label="Dialectic cells"></div>
+
+        <div class="phase-key" aria-label="Cell state legend">
+          <span><i data-phase="open"></i>Open</span>
+          <span><i data-phase="thesis"></i>Thesis</span>
+          <span><i data-phase="counterpoint"></i>Antithesis</span>
+          <span><i data-phase="synthesis"></i>Synthesis</span>
+        </div>
+
+        <div class="grid-frame">
+          <div class="grid-ruler grid-ruler-x" aria-hidden="true"><span>α</span><span>position / argument field</span><span>ω</span></div>
+          <div id="grid" class="grid" role="group" aria-label="Dialectic cells"></div>
+        </div>
       </section>
 
       <aside class="panel editor-panel" aria-labelledby="selected-cell">
-        <div class="section-heading">
-          <p class="eyebrow">Dialectic editor</p>
-          <h2 id="selected-cell">Cell 1,1</h2>
+        <div class="section-heading indexed-heading">
+          <span class="section-index" aria-hidden="true">02</span>
+          <div>
+            <p class="eyebrow">Dialectic editor</p>
+            <h2 id="selected-cell">Cell 1,1</h2>
+          </div>
         </div>
+        <p class="editor-sequence" aria-hidden="true"><span>TH</span><b>→</b><span>AN</span><b>→</b><span>SY</span></p>
         <form id="cell-editor">
-          <label>Thesis
+          <label><span class="field-label"><b>01</b> Thesis</span>
             <textarea id="thesis" rows="5" maxlength="4000" placeholder="State the proposition or position."></textarea>
           </label>
-          <label>Antithesis
+          <label><span class="field-label"><b>02</b> Antithesis</span>
             <textarea id="antithesis" rows="5" maxlength="4000" placeholder="State the strongest counter-position."></textarea>
           </label>
-          <label>Synthesis
+          <label><span class="field-label"><b>03</b> Synthesis</span>
             <textarea id="synthesis" rows="5" maxlength="4000" placeholder="Resolve, reframe, or preserve the productive contradiction."></textarea>
           </label>
           <button class="primary" type="submit">Commit cell</button>
@@ -72,18 +98,22 @@
 
     <section class="panel audit-panel" aria-labelledby="audit-heading">
       <div class="section-heading row-heading">
-        <div>
-          <p class="eyebrow">Governance / provenance</p>
-          <h2 id="audit-heading">Append-only audit trail</h2>
+        <div class="indexed-heading">
+          <span class="section-index" aria-hidden="true">03</span>
+          <div>
+            <p class="eyebrow">Governance / provenance</p>
+            <h2 id="audit-heading">Append-only audit trail</h2>
+          </div>
         </div>
-        <div class="chain-tip"><span>Chain tip</span><code id="chain-tip"></code></div>
+        <div class="chain-tip"><span>Chain tip · SHA-256</span><code id="chain-tip"></code></div>
       </div>
       <ol id="audit-list" class="audit-list"></ol>
     </section>
   </main>
 
   <footer>
-    <p>All edits are local to this browser session until exported. Imports fail closed when state and provenance diverge.</p>
+    <p><strong>Local instrument.</strong> All edits remain in this browser session until exported. Imports fail closed when state and provenance diverge.</p>
+    <p aria-hidden="true">DG / STATIC / SHA-256 / NO REMOTE AUTHORITY</p>
   </footer>
   <script type="module" src="./app.mjs"></script>
 </body>
