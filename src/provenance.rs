@@ -410,7 +410,9 @@ fn parse_hash(value: &str) -> Result<[u8; 32], ProvenanceError> {
         ));
     }
     let mut bytes = [0_u8; 32];
-    for (index, pair) in value.as_bytes().chunks_exact(2).enumerate() {
+    let (pairs, remainder) = value.as_bytes().as_chunks::<2>();
+    debug_assert!(remainder.is_empty());
+    for (index, pair) in pairs.iter().enumerate() {
         let text = std::str::from_utf8(pair)
             .map_err(|_| ProvenanceError::Malformed("audit hash contains invalid UTF-8"))?;
         bytes[index] = u8::from_str_radix(text, 16)
