@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,6 +35,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Verify tag matches Cargo package version
+        if: github.event_name == 'push'
         shell: bash
         run: |
           set -euo pipefail
@@ -138,6 +140,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
