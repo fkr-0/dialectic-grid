@@ -6,6 +6,21 @@ The project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-09-29
+
+### Changed
+
+- Redesigned the static browser workspace as an editorial/cartographic dialectical instrument with the grid as the visual focus, clearer thesis → antithesis → synthesis hierarchy, stronger provenance presentation, responsive contained grid scrolling, and a deliberate mobile composition.
+- Hardened browser interaction with keyboard-oriented grid navigation, selected-cell/focus semantics, safer import/export handling, touch-friendly controls, and more robust rerender behavior.
+
+### Accessibility
+
+- Added high-visibility keyboard focus treatment, practical 44px control targets, reduced-motion handling, AA-oriented contrast, semantic section/landmark improvements, and verified 390px/320px reflow without page-level horizontal overflow.
+
+### Verification
+
+- Requalified the full Rust test matrix, rustfmt/clippy, browser provenance tests, static artifact checks, and independent review of the web redesign before release.
+
 ## [0.3.2] - 2026-09-11
 
 ### Added
