@@ -1,10 +1,10 @@
 [package]
 name = "dialectic-grid"
-version = "0.3.3"
+version = "0.4.0-rc.1"
 edition = "2021"
 description = "Federated terminal-native 2D knowledge MMORPG and governance playground in Rust."
 license = "MIT"
-exclude = [".ws-bridge/**"]
+exclude = [".ws-bridge/**", "bridge.yml"]
 
 [dependencies]
 crossterm = "0.29"

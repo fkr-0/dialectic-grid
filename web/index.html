@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Dialectic Grid browser workspace for thesis, antithesis, synthesis, import/export, and immutable provenance.">
   <title>Dialectic Grid</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -14,13 +15,14 @@
     <div class="masthead-copy">
       <p class="eyebrow">Dialectic Grid · field instrument 01</p>
       <h1>Reason in cells.<br><span>Keep the trail.</span></h1>
-      <p>Create a bounded grid, develop thesis → antithesis → synthesis, and export a replay-verifiable SHA-256 provenance chain.</p>
+      <p>Create or resize a bounded grid up to 24×24, develop thesis → antithesis → synthesis, and keep a replay-verifiable SHA-256 provenance chain.</p>
     </div>
     <div class="masthead-tools">
       <p class="coordinate-mark" aria-hidden="true">N 00° / E 00° · LOCAL</p>
       <nav class="header-actions" aria-label="Document actions">
         <button id="import-trigger" type="button">Import</button>
         <button id="export-grid" type="button">Export grid</button>
+        <button id="export-markdown" type="button">Export Markdown</button>
         <button id="export-audit" type="button">Export audit</button>
         <input id="import-file" type="file" accept="application/json,.json" hidden>
       </nav>
@@ -38,10 +40,11 @@
       </div>
       <form id="create-form" class="setup-form">
         <label>Title <input id="title" name="title" value="Release Review" maxlength="120" required></label>
-        <label>Rows <input id="rows" name="rows" type="number" value="3" min="1" max="12" required></label>
-        <label>Columns <input id="columns" name="columns" type="number" value="3" min="1" max="12" required></label>
+        <label>Rows <input id="rows" name="rows" type="number" value="3" min="1" max="24" required></label>
+        <label>Columns <input id="columns" name="columns" type="number" value="3" min="1" max="24" required></label>
         <label>Author <input id="author" name="author" value="local-player" maxlength="64" required></label>
         <button class="primary" type="submit">Create new grid</button>
+        <button id="resize-grid" class="primary" type="button">Resize current grid</button>
       </form>
     </section>
 
@@ -59,7 +62,7 @@
           <output id="status" role="status" aria-live="polite"></output>
         </div>
 
-        <div class="phase-key" aria-label="Cell state legend">
+        <div class="phase-key" role="group" aria-label="Cell state legend">
           <span><i data-phase="open"></i>Open</span>
           <span><i data-phase="thesis"></i>Thesis</span>
           <span><i data-phase="counterpoint"></i>Antithesis</span>
@@ -112,7 +115,7 @@
   </main>
 
   <footer>
-    <p><strong>Local instrument.</strong> All edits remain in this browser session until exported. Imports fail closed when state and provenance diverge.</p>
+    <p><strong>Local instrument.</strong> Accepted edits are mirrored to verified browser recovery when local storage is available; portable JSON/Markdown export remains explicit. Imports and recovery fail closed when state and provenance diverge.</p>
     <p aria-hidden="true">DG / STATIC / SHA-256 / NO REMOTE AUTHORITY</p>
   </footer>
   <script type="module" src="./app.mjs"></script>

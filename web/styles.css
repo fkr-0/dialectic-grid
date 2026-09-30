@@ -236,7 +236,7 @@ footer {
 
 .header-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid var(--line);
 }
 
@@ -327,7 +327,7 @@ main {
 
 .setup-form {
   display: grid;
-  grid-template-columns: 2fr .65fr .65fr 1.3fr auto;
+  grid-template-columns: 2fr .65fr .65fr 1.3fr auto auto;
   gap: 1px;
   padding: 1px;
   background: var(--line-quiet);

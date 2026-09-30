@@ -6,6 +6,24 @@ The project follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.0-rc.1] - 2026-09-30
+
+### Added
+
+- Added verified browser-local recovery: every accepted create/edit/resize/import state is serialized through the same replay-verifiable document contract and restored only after hash-chain and state replay verification.
+- Added non-destructive elastic grid resizing up to 24×24 cells. Expansion preserves cell coordinates; shrinking is rejected when it would discard non-empty cells, and every accepted resize is an append-only provenance mutation.
+- Added a readable Markdown export containing populated dialectic cells, revision metadata, the chain tip, and the complete provenance summary alongside the existing JSON and JSONL exports.
+
+### Changed
+
+- Advanced the browser document schema to `dialectic-grid/web-v2` for resize provenance while retaining read compatibility with valid `web-v1` documents.
+- Bounded rendered cell summaries so larger grids do not inject full 4,000-character cell bodies into every grid button or accessible name.
+
+### Release preparation
+
+- Advanced the crate to `0.4.0-rc.1`; full release verification is rerun after the feature slice.
+- Kept operator-local `bridge.yml` out of Cargo packages instead of reintroducing it as release source after its intentional repository removal.
+
 ## [0.3.3] - 2026-09-29
 
 ### Changed

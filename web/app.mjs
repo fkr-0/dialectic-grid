@@ -6,6 +6,8 @@ const statusElement = $("#status");
 const auditElement = $("#audit-list");
 const editor = $("#cell-editor");
 const importInput = $("#import-file");
+const STORAGE_KEY = "dialectic-grid:web-v2:recovery";
+const CELL_LABEL_LIMIT = 180;
 let workspace;
 let selectedIndex = 0;
 
@@ -61,10 +63,33 @@ function download(name, text, type) {
 }
 
 function cellLabel(cell) {
-  if (cell.synthesis.trim()) return cell.synthesis.trim();
-  if (cell.antithesis.trim()) return cell.antithesis.trim();
-  if (cell.thesis.trim()) return cell.thesis.trim();
-  return "Empty dialectic";
+  const full = cell.synthesis.trim() || cell.antithesis.trim() || cell.thesis.trim();
+  if (!full) return "Empty dialectic";
+  return full.length > CELL_LABEL_LIMIT ? `${full.slice(0, CELL_LABEL_LIMIT - 1)}…` : full;
+}
+
+function syncSetupFields() {
+  const snapshot = workspace.snapshot();
+  $("#title").value = snapshot.title;
+  $("#rows").value = snapshot.rows;
+  $("#columns").value = snapshot.columns;
+}
+
+async function persistWorkspace() {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, await workspace.exportJson());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function persistAndStatus(message, kind = "good") {
+  const persisted = await persistWorkspace();
+  status(
+    persisted ? `${message} Local recovery updated.` : `${message} Local recovery unavailable; export the grid to keep a portable copy.`,
+    persisted ? kind : "info",
+  );
 }
 
 function cellState(cell) {
@@ -169,7 +194,7 @@ async function createGrid(event) {
     });
     selectedIndex = 0;
     render();
-    status("New grid created with an immutable creation record.", "good");
+    await persistAndStatus("New grid created with an immutable creation record.");
   } catch (error) {
     status(error.message, "error");
   }
@@ -188,7 +213,8 @@ async function saveCell(event) {
       { author: $("#author").value },
     );
     render();
-    status(changed ? "Cell committed and provenance hash chained." : "No cell change to record.", changed ? "good" : "info");
+    if (changed) await persistAndStatus("Cell committed and provenance hash chained.");
+    else status("No cell change to record.");
   } catch (error) {
     status(error.message, "error");
   }
@@ -212,16 +238,43 @@ async function exportAudit() {
   }
 }
 
+async function exportMarkdown() {
+  try {
+    download("dialectic-grid.md", await workspace.exportMarkdown(), "text/markdown");
+    status("Readable Markdown snapshot exported.", "good");
+  } catch (error) {
+    status(error.message, "error");
+  }
+}
+
+async function resizeGrid() {
+  try {
+    const before = workspace.snapshot();
+    const row = Math.floor(selectedIndex / before.columns);
+    const column = selectedIndex % before.columns;
+    const rows = Number($("#rows").value);
+    const columns = Number($("#columns").value);
+    const changed = await workspace.resize(rows, columns, { author: $("#author").value });
+    if (!changed) {
+      status("Grid dimensions are unchanged.");
+      return;
+    }
+    selectedIndex = Math.min(row, rows - 1) * columns + Math.min(column, columns - 1);
+    render();
+    await persistAndStatus(`Grid resized to ${rows}×${columns} with provenance preserved.`);
+  } catch (error) {
+    status(error.message, "error");
+  }
+}
+
 async function importGrid(file) {
   try {
     const document = JSON.parse(await file.text());
     workspace = await GridWorkspace.importDocument(document);
     selectedIndex = 0;
-    $("#title").value = workspace.snapshot().title;
-    $("#rows").value = workspace.snapshot().rows;
-    $("#columns").value = workspace.snapshot().columns;
+    syncSetupFields();
     render();
-    status("Import verified against the complete provenance replay.", "good");
+    await persistAndStatus("Import verified against the complete provenance replay.");
   } catch (error) {
     status(`Import rejected: ${error.message}`, "error");
   } finally {
@@ -233,6 +286,8 @@ $("#create-form").addEventListener("submit", createGrid);
 editor.addEventListener("submit", saveCell);
 $("#export-grid").addEventListener("click", exportGrid);
 $("#export-audit").addEventListener("click", exportAudit);
+$("#export-markdown").addEventListener("click", exportMarkdown);
+$("#resize-grid").addEventListener("click", resizeGrid);
 $("#import-trigger").addEventListener("click", () => importInput.click());
 importInput.addEventListener("change", () => {
   const file = importInput.files?.[0];
@@ -256,6 +311,24 @@ for (const input of [$("#rows"), $("#columns")]) {
   input.max = String(MAX_GRID_SIDE);
 }
 
-workspace = await GridWorkspace.create({ title: "Release Review", rows: 3, columns: 3, author: $("#author").value });
-render();
-status("Ready. Create a grid or select a cell to begin a thesis → antithesis → synthesis flow.");
+async function bootstrap() {
+  let recoveryError = "";
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      workspace = await GridWorkspace.importDocument(JSON.parse(stored));
+      selectedIndex = 0;
+      syncSetupFields();
+      render();
+      status("Verified local recovery restored from this browser.", "good");
+      return;
+    }
+  } catch (error) {
+    recoveryError = `Local recovery rejected: ${error.message}. The stored copy was left untouched.`;
+  }
+  workspace = await GridWorkspace.create({ title: "Release Review", rows: 3, columns: 3, author: $("#author").value });
+  render();
+  status(recoveryError || "Ready. Create a grid or select a cell to begin a thesis → antithesis → synthesis flow.", recoveryError ? "error" : "info");
+}
+
+await bootstrap();

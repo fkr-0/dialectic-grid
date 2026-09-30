@@ -2,7 +2,7 @@
 
 Federated 2D knowledge/governance playground with a Rust terminal application and a dependency-free static browser grid.
 
-The current 0.3.2 release keeps gameplay/world semantics dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle and `sha2` used for release-grade provenance integrity. It now has a real **144x20 connected realm composed of three typed 48x20 districts**, rendered through a terminal-sized world viewport rather than a text-menu mock. Players move between Cypher Yard, Archive Annex, and Signal Vault, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas on stable global coordinates.
+The current 0.4.0-rc.1 release candidate keeps gameplay/world semantics dependency-light, with `crossterm` used only for safe interactive terminal input/lifecycle and `sha2` used for release-grade provenance integrity. It now has a real **144x20 connected realm composed of three typed 48x20 districts**, rendered through a terminal-sized world viewport rather than a text-menu mock. Players move between Cypher Yard, Archive Annex, and Signal Vault, switch into builder mode, edit terrain, collide with those edits immediately, and produce compact semantic world deltas on stable global coordinates.
 
 The visual language is original: Cypher Yard, neon grid floors, ink walls, archive booths, breakbeat/cypher status language, and a limited ANSI palette evoke a 1990s boom-bap/graffiti atmosphere without copying lyrics, logos, album art, or artist-specific visual work.
 
@@ -22,7 +22,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory web
 # open http://127.0.0.1:4173/
 ```
 
-It provides bounded grid creation, direct thesis / antithesis / synthesis cell editing, JSON export/import, and a SHA-256 predecessor-chained audit trail. Every accepted browser mutation records an ISO-8601 timestamp, author, change description, exact before/after state, revision transition, predecessor hash, and record hash. Import first verifies the hash chain and then replays it from grid creation; a document whose state diverges from provenance is rejected.
+It provides bounded grid creation and non-destructive resizing up to 24×24, direct thesis / antithesis / synthesis cell editing, verified browser-local recovery, JSON import/export, readable Markdown export, and a SHA-256 predecessor-chained audit trail. Every accepted browser mutation records an ISO-8601 timestamp, author, change description, revision transition, predecessor hash, and record hash; resize records additionally bind the before/after dimensions. Import and local recovery first verify the hash chain and then replay it from grid creation, so state that diverges from provenance is rejected. Browser schema `web-v2` remains read-compatible with valid `web-v1` documents from 0.3.x.
 
 Production web deployment is exactly the contents of `web/`. `.github/workflows/pages.yml` verifies the browser core and uploads that directory to GitHub Pages without a build transform.
 

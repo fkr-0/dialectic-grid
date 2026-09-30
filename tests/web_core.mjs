@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GridWorkspace, MAX_GRID_SIDE, WEB_SCHEMA } from "../web/core.mjs";
+import { GridWorkspace, LEGACY_WEB_SCHEMA, MAX_GRID_SIDE, WEB_SCHEMA } from "../web/core.mjs";
 
 const CREATED_AT = "2026-09-11T06:00:00.000Z";
 const EDITED_AT = "2026-09-11T06:01:00.000Z";
@@ -159,4 +159,53 @@ test("every accepted cell mutation records timestamp author description and revi
   assert.equal(records[1].previousHash, records[0].hash);
   assert.equal(records[2].previousHash, records[1].hash);
   assert.equal(await workspace.verify(), true);
+});
+
+
+test("v0.4 elastic grids expand, preserve coordinates, and reject destructive shrink", async () => {
+  assert.equal(MAX_GRID_SIDE, 24);
+  const workspace = await GridWorkspace.create({ title: "Elastic", rows: 2, columns: 2, author: "tester", timestamp: CREATED_AT });
+  await workspace.editCell(3, { thesis: "keep corner", antithesis: "", synthesis: "" }, { author: "tester", timestamp: EDITED_AT });
+  assert.equal(await workspace.resize(3, 4, { author: "tester", timestamp: "2026-09-11T06:02:00.000Z" }), true);
+  const expanded = workspace.snapshot();
+  assert.equal(expanded.rows, 3);
+  assert.equal(expanded.columns, 4);
+  assert.equal(expanded.cells[1 * 4 + 1].thesis, "keep corner");
+  assert.equal(workspace.provenance().at(-1).change.kind, "resize-grid");
+  await assert.rejects(
+    () => workspace.resize(1, 1, { author: "tester", timestamp: "2026-09-11T06:03:00.000Z" }),
+    /cannot shrink grid across non-empty cells/,
+  );
+  assert.deepEqual(workspace.snapshot(), expanded);
+  assert.equal(await workspace.verify(), true);
+});
+
+test("web-v2 resize provenance round-trips while legacy web-v1 stays readable and cannot smuggle resize records", async () => {
+  const legacy = await sampleWorkspace();
+  const legacyDocument = await legacy.exportDocument();
+  legacyDocument.schema = LEGACY_WEB_SCHEMA;
+  const importedLegacy = await GridWorkspace.importDocument(legacyDocument);
+  assert.deepEqual(importedLegacy.snapshot(), legacy.snapshot());
+
+  const resized = await GridWorkspace.create({ title: "Resize schema", rows: 1, columns: 1, author: "tester", timestamp: CREATED_AT });
+  await resized.resize(2, 2, { author: "tester", timestamp: EDITED_AT });
+  const v2 = await resized.exportDocument();
+  assert.equal(v2.schema, WEB_SCHEMA);
+  assert.deepEqual((await GridWorkspace.importDocument(v2)).snapshot(), resized.snapshot());
+
+  v2.schema = LEGACY_WEB_SCHEMA;
+  await assert.rejects(() => GridWorkspace.importDocument(v2), /web-v1 documents cannot contain resize-grid provenance/);
+});
+
+test("Markdown export is readable, bounded to populated cells, and carries provenance identity", async () => {
+  const workspace = await sampleWorkspace();
+  const markdown = await workspace.exportMarkdown();
+  assert.match(markdown, /^# Deployment dialectic/m);
+  assert.match(markdown, /- Grid: 2 × 2/);
+  assert.match(markdown, /## Cell 1,1/);
+  assert.match(markdown, /### Thesis/);
+  assert.match(markdown, /Static hosting is enough/);
+  assert.match(markdown, /## Provenance/);
+  assert.match(markdown, new RegExp(workspace.chainTip));
+  assert.doesNotMatch(markdown, /## Cell 1,2/);
 });

@@ -1,5 +1,6 @@
-export const WEB_SCHEMA = "dialectic-grid/web-v1";
-export const MAX_GRID_SIDE = 12;
+export const WEB_SCHEMA = "dialectic-grid/web-v2";
+export const LEGACY_WEB_SCHEMA = "dialectic-grid/web-v1";
+export const MAX_GRID_SIDE = 24;
 export const MAX_CELL_TEXT = 4000;
 const ZERO_HASH = "0".repeat(64);
 
@@ -30,6 +31,38 @@ function validateCell(cell) {
     assertText(cell[field], `cell ${field}`, { allowEmpty: true });
   }
   return { thesis: cell.thesis, antithesis: cell.antithesis, synthesis: cell.synthesis };
+}
+
+function cellHasContent(cell) {
+  return ["thesis", "antithesis", "synthesis"].some((field) => cell[field].trim() !== "");
+}
+
+function validateResizeDimensions(raw, label) {
+  assertExactFields(raw, ["rows", "columns"], label);
+  assertDimension(raw.rows, `${label} rows`);
+  assertDimension(raw.columns, `${label} columns`);
+  return { rows: raw.rows, columns: raw.columns };
+}
+
+function resizedGrid(grid, rows, columns) {
+  assertDimension(rows, "rows");
+  assertDimension(columns, "columns");
+  const cells = Array.from({ length: rows * columns }, blankCell);
+  for (let row = 0; row < grid.rows; row += 1) {
+    for (let column = 0; column < grid.columns; column += 1) {
+      const cell = grid.cells[row * grid.columns + column];
+      if (row < rows && column < columns) {
+        cells[row * columns + column] = validateCell(cell);
+      } else if (cellHasContent(cell)) {
+        throw new Error("cannot shrink grid across non-empty cells; clear or move those cells first");
+      }
+    }
+  }
+  return { ...grid, rows, columns, cells };
+}
+
+function markdownTable(value) {
+  return value.replace(/[\r\n]+/g, " ").replace(/\\/g, "\\\\").replace(/\|/g, "\\|").trim();
 }
 
 function canonicalAuditPayload(record) {
@@ -162,11 +195,12 @@ export class GridWorkspace {
   }
 
   static async importDocument(document) {
-    if (!document || typeof document !== "object" || document.schema !== WEB_SCHEMA) throw new Error("unsupported Dialectic Grid document schema");
+    const supportedSchema = document?.schema === WEB_SCHEMA || document?.schema === LEGACY_WEB_SCHEMA;
+    if (!document || typeof document !== "object" || !supportedSchema) throw new Error("unsupported Dialectic Grid document schema");
     const grid = validateGrid(document.grid);
     const audit = await AuditTrail.fromRecords(document.provenance);
     if (document.chainTip !== audit.chainTip) throw new Error("document chain tip does not match immutable provenance");
-    const replayed = replayAudit(audit.records());
+    const replayed = replayAudit(audit.records(), { allowResize: document.schema === WEB_SCHEMA });
     if (JSON.stringify(replayed) !== JSON.stringify(grid)) throw new Error("document state does not match immutable provenance replay");
     return new GridWorkspace(grid, audit);
   }
@@ -199,6 +233,27 @@ export class GridWorkspace {
     return true;
   }
 
+  async resize(rows, columns, { author = "local-player", timestamp } = {}) {
+    assertText(author, "author", { max: 64 });
+    assertDimension(rows, "rows");
+    assertDimension(columns, "columns");
+    if (rows === this.#grid.rows && columns === this.#grid.columns) return false;
+    const before = { rows: this.#grid.rows, columns: this.#grid.columns };
+    const after = { rows, columns };
+    const next = resizedGrid(this.#grid, rows, columns);
+    const nextRevision = this.#grid.revision + 1;
+    const change = { kind: "resize-grid", before, after, baseRevision: this.#grid.revision, revision: nextRevision };
+    await this.#audit.append({
+      timestamp,
+      author,
+      description: `resize grid ${before.rows}x${before.columns} -> ${rows}x${columns}`,
+      change,
+    });
+    next.revision = nextRevision;
+    this.#grid = next;
+    return true;
+  }
+
   async verify() {
     await this.#audit.verify();
     const replayed = replayAudit(this.#audit.records());
@@ -218,6 +273,41 @@ export class GridWorkspace {
   async exportAuditJsonl() {
     return this.#audit.jsonl();
   }
+
+  async exportMarkdown() {
+    await this.verify();
+    const grid = this.snapshot();
+    const records = this.provenance();
+    const populated = grid.cells
+      .map((cell, index) => ({ cell, index }))
+      .filter(({ cell }) => cellHasContent(cell));
+    const lines = [
+      `# ${grid.title.trim()}`,
+      "",
+      `- Grid: ${grid.rows} × ${grid.columns}`,
+      `- Revision: ${grid.revision}`,
+      `- Populated cells: ${populated.length}`,
+      `- Provenance records: ${records.length}`,
+      `- Chain tip: \`${this.chainTip}\``,
+      "",
+    ];
+    if (!populated.length) {
+      lines.push("_No populated cells._", "");
+    }
+    for (const { cell, index } of populated) {
+      const row = Math.floor(index / grid.columns) + 1;
+      const column = (index % grid.columns) + 1;
+      lines.push(`## Cell ${row},${column}`, "");
+      for (const [label, value] of [["Thesis", cell.thesis], ["Antithesis", cell.antithesis], ["Synthesis", cell.synthesis]]) {
+        lines.push(`### ${label}`, "", value.trim() || "_Empty_", "");
+      }
+    }
+    lines.push("## Provenance", "", "| # | Timestamp | Author | Change |", "| ---: | --- | --- | --- |");
+    for (const record of records) {
+      lines.push(`| ${record.sequence} | ${markdownTable(record.timestamp)} | ${markdownTable(record.author)} | ${markdownTable(record.description)} |`);
+    }
+    return lines.join("\n") + "\n";
+  }
 }
 
 function validateGrid(raw) {
@@ -230,18 +320,31 @@ function validateGrid(raw) {
   return { title: raw.title, rows: raw.rows, columns: raw.columns, revision: raw.revision, cells: raw.cells.map(validateCell) };
 }
 
-function replayAudit(records) {
+function replayAudit(records, { allowResize = true } = {}) {
   if (!records.length || records[0].change?.kind !== "create-grid") throw new Error("audit trail must start with grid creation");
   let grid = validateGrid(records[0].change.grid);
   for (const record of records.slice(1)) {
     const change = record.change;
-    if (change?.kind !== "edit-cell") throw new Error(`unsupported audit change '${change?.kind ?? "missing"}'`);
-    if (change.baseRevision !== grid.revision || change.revision !== grid.revision + 1) throw new Error(`audit record ${record.sequence} revision chain is invalid`);
-    if (!Number.isInteger(change.index) || change.index < 0 || change.index >= grid.cells.length) throw new Error(`audit record ${record.sequence} cell index is invalid`);
-    const current = grid.cells[change.index];
-    if (JSON.stringify(current) !== JSON.stringify(validateCell(change.before))) throw new Error(`audit record ${record.sequence} before-state mismatch`);
-    grid.cells[change.index] = validateCell(change.after);
-    grid.revision = change.revision;
+    if (change?.kind === "edit-cell") {
+      if (change.baseRevision !== grid.revision || change.revision !== grid.revision + 1) throw new Error(`audit record ${record.sequence} revision chain is invalid`);
+      if (!Number.isInteger(change.index) || change.index < 0 || change.index >= grid.cells.length) throw new Error(`audit record ${record.sequence} cell index is invalid`);
+      const current = grid.cells[change.index];
+      if (JSON.stringify(current) !== JSON.stringify(validateCell(change.before))) throw new Error(`audit record ${record.sequence} before-state mismatch`);
+      grid.cells[change.index] = validateCell(change.after);
+      grid.revision = change.revision;
+      continue;
+    }
+    if (change?.kind === "resize-grid") {
+      if (!allowResize) throw new Error("legacy web-v1 documents cannot contain resize-grid provenance");
+      if (change.baseRevision !== grid.revision || change.revision !== grid.revision + 1) throw new Error(`audit record ${record.sequence} revision chain is invalid`);
+      const before = validateResizeDimensions(change.before, `audit record ${record.sequence} resize before`);
+      const after = validateResizeDimensions(change.after, `audit record ${record.sequence} resize after`);
+      if (before.rows !== grid.rows || before.columns !== grid.columns) throw new Error(`audit record ${record.sequence} resize before-state mismatch`);
+      grid = resizedGrid(grid, after.rows, after.columns);
+      grid.revision = change.revision;
+      continue;
+    }
+    throw new Error(`unsupported audit change '${change?.kind ?? "missing"}'`);
   }
   return grid;
 }
