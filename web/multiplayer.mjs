@@ -631,7 +631,13 @@ export class PeerJsRoomTransport {
         this.#statusHandler("error: " + error.message);
       }
     });
-    attachListener(connection, "close", () => this.#connections.delete(connection));
+    attachListener(connection, "close", () => {
+      this.#connections.delete(connection);
+      if (connection === this.#upstream) {
+        this.#upstream = null;
+        this.#statusHandler("disconnected");
+      }
+    });
     attachListener(connection, "error", (error) => this.#statusHandler("error: " + (error?.message ?? "PeerJS data connection failed")));
   }
 
@@ -760,13 +766,26 @@ export class MultiplayerController {
     return this.presence().filter((participant) => participant.editingCell === index && participant.actorId !== this.#local.actorId);
   }
 
+  #handleTransportStatus(message) {
+    if (message === "connected") {
+      this.#connected = true;
+    } else if (message === "disconnected") {
+      this.#connected = false;
+      this.#ready = false;
+      this.#presence.clear();
+      this.#presence.set(this.#local.actorId, { ...this.#local, editingCell: null });
+      this.#onPresence(this.presence());
+    }
+    this.#onStatus(message);
+  }
+
   async connect() {
     this.#transport.onMessage((message) => {
       Promise.resolve(this.#handleMessage(message)).catch((error) => this.#onError(error));
     });
-    this.#transport.onStatus((message) => this.#onStatus(message));
+    this.#transport.onStatus((message) => this.#handleTransportStatus(message));
     await this.#transport.connect();
-    this.#connected = true;
+    if (!this.#connected) throw new Error("multiplayer transport disconnected during connection");
     this.#ready = this.#isHost;
     if (this.#isHost) {
       this.#announcePresence();
@@ -843,11 +862,18 @@ export class MultiplayerController {
 
   async submitCellEdit(index, values, options = {}) {
     if (!this.#connected || !this.#ready || !this.#collaboration) throw new Error("multiplayer session is not synchronized yet");
+    const before = this.#collaboration.exportState();
     const operation = await this.#collaboration.editCell(index, values, options);
-    if (operation) {
+    if (!operation) return null;
+    try {
       this.#transport.send({ type: "operation", operation });
+    } catch (error) {
+      this.#collaboration = await CollaborativeGrid.fromState(before, { localActorId: this.#local.actorId });
       this.#onUpdate(this.#collaboration);
+      this.#handleTransportStatus("disconnected");
+      throw error;
     }
+    this.#onUpdate(this.#collaboration);
     return operation;
   }
 
@@ -866,11 +892,6 @@ export class MultiplayerController {
       }
     }
     this.#transport.close();
-    this.#connected = false;
-    this.#ready = false;
-    this.#presence.clear();
-    this.#presence.set(this.#local.actorId, { ...this.#local, editingCell: null });
-    this.#onStatus("disconnected");
-    this.#onPresence(this.presence());
+    if (this.#connected || this.#ready) this.#handleTransportStatus("disconnected");
   }
 }

@@ -684,6 +684,115 @@ test("PeerJS controller fan-out converges a host and two joiners", async () => {
   host.disconnect();
 });
 
+test("PeerJS host loss clears joiner connection state and blocks further edits", async () => {
+  FakePeer.peers.clear();
+  const workspace = await multiplayerBase("Disconnect room");
+  const hostParticipant = { actorId: "alice", displayName: "Alice", role: "participant" };
+  const host = new MultiplayerController({
+    collaboration: await CollaborativeGrid.create({
+      workspace,
+      sessionId: "room_disconnect",
+      host: hostParticipant,
+      localActorId: "alice",
+    }),
+    localParticipant: hostParticipant,
+    transport: new PeerJsRoomTransport({ PeerCtor: FakePeer, roomId: "room_disconnect", actorId: "alice", host: true }),
+    isHost: true,
+  });
+  const join = new MultiplayerController({
+    localParticipant: { actorId: "bob", displayName: "Bob", role: "participant" },
+    transport: new PeerJsRoomTransport({ PeerCtor: FakePeer, roomId: "room_disconnect", actorId: "bob" }),
+  });
+
+  await host.connect();
+  await join.connect();
+  await waitForControllers(join);
+  const before = join.collaboration.workspace.snapshot();
+
+  host.disconnect();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(join.connected, false);
+  assert.equal(join.ready, false);
+  await assert.rejects(
+    () => join.submitCellEdit(0, { thesis: "must not mutate", antithesis: "", synthesis: "" }, { timestamp: MP_EDIT_A_AT }),
+    /not synchronized/,
+  );
+  assert.deepEqual(join.collaboration.workspace.snapshot(), before);
+  join.disconnect();
+});
+
+test("WebSocket close clears host controller connection state", async () => {
+  FakeWebSocket.instances.length = 0;
+  const workspace = await multiplayerBase("WebSocket disconnect room");
+  const participant = { actorId: "alice", displayName: "Alice", role: "participant" };
+  const transport = new WebSocketRoomTransport({
+    url: "wss://relay.invalid/ws",
+    roomId: "room_ws_disconnect",
+    actorId: "alice",
+    WebSocketImpl: FakeWebSocket,
+  });
+  const controller = new MultiplayerController({
+    collaboration: await CollaborativeGrid.create({
+      workspace,
+      sessionId: "room_ws_disconnect",
+      host: participant,
+      localActorId: "alice",
+    }),
+    localParticipant: participant,
+    transport,
+    isHost: true,
+  });
+
+  const connecting = controller.connect();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.readyState = 1;
+  socket.emit("open");
+  await connecting;
+  assert.equal(controller.connected, true);
+  assert.equal(controller.ready, true);
+
+  socket.readyState = 3;
+  socket.emit("close");
+  assert.equal(controller.connected, false);
+  assert.equal(controller.ready, false);
+});
+
+test("failed send rolls back a locally staged collaborative edit", async () => {
+  const workspace = await multiplayerBase("Rollback room");
+  const participant = { actorId: "alice", displayName: "Alice", role: "participant" };
+  class FailingTransport {
+    onMessage(handler) { this.messageHandler = handler; }
+    onStatus(handler) { this.statusHandler = handler; }
+    async connect() { this.statusHandler("connected"); }
+    send(payload) {
+      if (payload?.type === "operation") throw new Error("simulated transport failure");
+    }
+    close() { this.statusHandler("disconnected"); }
+  }
+  const controller = new MultiplayerController({
+    collaboration: await CollaborativeGrid.create({
+      workspace,
+      sessionId: "room_rollback",
+      host: participant,
+      localActorId: "alice",
+    }),
+    localParticipant: participant,
+    transport: new FailingTransport(),
+    isHost: true,
+  });
+  await controller.connect();
+  const before = controller.collaboration.workspace.snapshot();
+
+  await assert.rejects(
+    () => controller.submitCellEdit(0, { thesis: "transient local edit", antithesis: "", synthesis: "" }, { timestamp: MP_EDIT_A_AT }),
+    /simulated transport failure/,
+  );
+  assert.equal(controller.connected, false);
+  assert.equal(controller.ready, false);
+  assert.deepEqual(controller.collaboration.workspace.snapshot(), before);
+});
+
 test("PeerJS transport provides a host/join P2P data path without changing collaboration semantics", async () => {
   FakePeer.peers.clear();
   const hostMessages = [];
