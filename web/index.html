@@ -99,10 +99,58 @@
       </aside>
     </section>
 
-    <section class="panel audit-panel" aria-labelledby="audit-heading">
+
+    <section class="panel analysis-panel" aria-labelledby="analysis-heading">
       <div class="section-heading row-heading">
         <div class="indexed-heading">
           <span class="section-index" aria-hidden="true">03</span>
+          <div>
+            <p class="eyebrow">Argument intelligence</p>
+            <h2 id="analysis-heading">Analysis workbench</h2>
+            <p class="muted">Validate structure, surface unsupported claims and possible fallacies, assess evidence cues, generate counterargument prompts, and export a structured report.</p>
+          </div>
+        </div>
+        <div class="analysis-actions">
+          <button id="run-analysis" class="primary" type="button">Run local analysis</button>
+          <button id="export-analysis-json" type="button" disabled>Export analysis JSON</button>
+          <button id="export-analysis-markdown" type="button" disabled>Export analysis Markdown</button>
+        </div>
+      </div>
+
+      <div class="analysis-config">
+        <label>Analysis mode
+          <select id="analysis-provider">
+            <option value="local">Local explainable heuristics</option>
+            <option value="api">Local + OpenAI-compatible API</option>
+          </select>
+        </label>
+        <div id="analysis-api-fields" class="analysis-api-fields" hidden>
+          <label>Endpoint
+            <input id="analysis-endpoint" type="url" inputmode="url" placeholder="https://provider.example/v1" autocomplete="off">
+          </label>
+          <label>Model
+            <input id="analysis-model" placeholder="model-name" autocomplete="off">
+          </label>
+          <label>API key
+            <input id="analysis-api-key" type="password" autocomplete="off" spellcheck="false">
+          </label>
+          <p class="field-help">API mode sends the current grid text and local baseline to the configured endpoint. The key stays in page memory and is not written into grid recovery or exports.</p>
+        </div>
+      </div>
+
+      <div class="analysis-summary-box">
+        <h3>Debate summary</h3>
+        <p id="analysis-summary" role="status" aria-live="polite"></p>
+        <p class="analysis-caveat">Strength scores and fallacy detections are analysis aids, not truth judgments. Evidence scores measure traceability cues, not source veracity.</p>
+      </div>
+      <div id="analysis-cells" class="analysis-cells"></div>
+      <section id="analysis-semantic" class="analysis-semantic" aria-label="API semantic supplement"></section>
+    </section>
+
+    <section class="panel audit-panel" aria-labelledby="audit-heading">
+      <div class="section-heading row-heading">
+        <div class="indexed-heading">
+          <span class="section-index" aria-hidden="true">04</span>
           <div>
             <p class="eyebrow">Governance / provenance</p>
             <h2 id="audit-heading">Append-only audit trail</h2>

@@ -796,6 +796,125 @@ footer p:last-child {
   textarea { min-height: 7.5rem; }
 }
 
+
+/* Argument analysis */
+.analysis-panel {
+  padding: 1.15rem;
+}
+
+.analysis-panel > .row-heading {
+  align-items: start;
+}
+
+.analysis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  justify-content: flex-end;
+  max-width: 40rem;
+}
+
+.analysis-config {
+  display: grid;
+  grid-template-columns: minmax(15rem, 24rem) minmax(0, 1fr);
+  gap: .85rem;
+  padding: .85rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.analysis-config label,
+.analysis-api-fields label {
+  display: grid;
+  gap: .35rem;
+}
+
+.analysis-api-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(10rem, 1fr));
+  gap: .65rem;
+}
+
+.analysis-api-fields[hidden] {
+  display: none;
+}
+
+.analysis-api-fields .field-help {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.analysis-summary-box {
+  margin: .9rem 0;
+  padding: .9rem;
+  border: 1px solid var(--line);
+  background: var(--paper-raised, var(--paper));
+}
+
+.analysis-summary-box h3,
+.analysis-card h3,
+.analysis-card h4,
+.analysis-semantic h3,
+.analysis-semantic h4 {
+  margin-top: 0;
+}
+
+.analysis-caveat,
+.analysis-meta {
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.analysis-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: .75rem;
+}
+
+.analysis-card {
+  min-width: 0;
+  padding: .85rem;
+  border: 1px solid var(--line);
+}
+
+.analysis-card h4 {
+  margin-bottom: .35rem;
+  margin-top: .85rem;
+  font-size: .86rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+.analysis-list {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.analysis-list li + li {
+  margin-top: .3rem;
+}
+
+.analysis-semantic:not(:empty) {
+  margin-top: .9rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 860px) {
+  .analysis-config {
+    grid-template-columns: 1fr;
+  }
+
+  .analysis-api-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .analysis-actions {
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 

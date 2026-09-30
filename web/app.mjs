@@ -1,4 +1,10 @@
 import { GridWorkspace, MAX_GRID_SIDE } from "./core.mjs";
+import {
+  analyzeGrid,
+  analysisReportToJson,
+  analysisReportToMarkdown,
+  createOpenAICompatibleProvider,
+} from "./analysis.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const gridElement = $("#grid");
@@ -10,6 +16,7 @@ const STORAGE_KEY = "dialectic-grid:web-v2:recovery";
 const CELL_LABEL_LIMIT = 180;
 let workspace;
 let selectedIndex = 0;
+let analysisReport = null;
 
 function status(message, kind = "info") {
   statusElement.textContent = "";
@@ -60,6 +67,150 @@ function download(name, text, type) {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function analysisProvider() {
+  if ($("#analysis-provider").value === "local") return null;
+  return createOpenAICompatibleProvider({
+    endpoint: $("#analysis-endpoint").value,
+    model: $("#analysis-model").value,
+    apiKey: $("#analysis-api-key").value,
+  });
+}
+
+function syncAnalysisProviderControls() {
+  const remote = $("#analysis-provider").value === "api";
+  $("#analysis-api-fields").hidden = !remote;
+  $("#run-analysis").textContent = remote ? "Run local + API analysis" : "Run local analysis";
+}
+
+function analysisList(items, emptyText) {
+  const list = document.createElement("ul");
+  list.className = "analysis-list";
+  if (!items.length) {
+    const item = document.createElement("li");
+    item.textContent = emptyText;
+    list.append(item);
+    return list;
+  }
+  for (const value of items) {
+    const item = document.createElement("li");
+    item.textContent = value;
+    list.append(item);
+  }
+  return list;
+}
+
+function renderAnalysis() {
+  const summary = $("#analysis-summary");
+  const cellsElement = $("#analysis-cells");
+  const semanticElement = $("#analysis-semantic");
+  $("#export-analysis-json").disabled = !analysisReport;
+  $("#export-analysis-markdown").disabled = !analysisReport;
+  cellsElement.replaceChildren();
+  semanticElement.replaceChildren();
+
+  if (!analysisReport) {
+    summary.textContent = "No analysis yet. Run the local analyzer; optionally add an API semantic pass.";
+    return;
+  }
+
+  summary.textContent = analysisReport.summary;
+  for (const cell of analysisReport.cells.filter((entry) => entry.populated)) {
+    const card = document.createElement("article");
+    card.className = "analysis-card";
+
+    const heading = document.createElement("h3");
+    heading.textContent = `Cell ${cell.coordinate.row},${cell.coordinate.column} · ${cell.strength.score}/100`;
+
+    const meta = document.createElement("p");
+    meta.className = "analysis-meta";
+    meta.textContent = `${cell.strength.label} · evidence ${cell.evidence.score}/100 · ${cell.structure.unsupportedClaims.length} unsupported-claim signal(s) · ${cell.fallacies.length} possible fallacy signal(s)`;
+    card.append(heading, meta);
+
+    const structureHeading = document.createElement("h4");
+    structureHeading.textContent = "Structure / support";
+    card.append(structureHeading, analysisList(
+      [
+        ...cell.structure.findings.map((finding) => finding.message),
+        ...cell.structure.unsupportedClaims.map((finding) => `[${finding.field}] ${finding.reason} — “${finding.excerpt}”`),
+      ],
+      "No structural support warnings detected.",
+    ));
+
+    const fallacyHeading = document.createElement("h4");
+    fallacyHeading.textContent = "Possible fallacies";
+    card.append(fallacyHeading, analysisList(
+      cell.fallacies.map((finding) => `${finding.name}: ${finding.explanation}`),
+      "No lexical fallacy signals detected.",
+    ));
+
+    const counterHeading = document.createElement("h4");
+    counterHeading.textContent = "Counterargument prompts";
+    card.append(counterHeading, analysisList(cell.counterarguments, "No counterargument prompt generated."));
+
+    const strengthenHeading = document.createElement("h4");
+    strengthenHeading.textContent = "Strengthening moves";
+    card.append(strengthenHeading, analysisList(
+      cell.strengtheningSuggestions,
+      "No additional strengthening move generated.",
+    ));
+    cellsElement.append(card);
+  }
+
+  if (analysisReport.semanticProvider) {
+    const heading = document.createElement("h3");
+    heading.textContent = "API semantic supplement";
+    const summaryText = document.createElement("p");
+    summaryText.textContent = analysisReport.semanticProvider.summary || "Semantic provider returned structured findings without a summary.";
+    semanticElement.append(heading, summaryText);
+    for (const [label, values] of Object.entries(analysisReport.semanticProvider)) {
+      if (label === "summary" || !Array.isArray(values) || !values.length) continue;
+      const subheading = document.createElement("h4");
+      subheading.textContent = label.replace(/([A-Z])/g, " $1").replace(/^./, (value) => value.toUpperCase());
+      semanticElement.append(
+        subheading,
+        analysisList(values.map((value) => typeof value === "string" ? value : JSON.stringify(value)), "No findings."),
+      );
+    }
+  }
+}
+
+function invalidateAnalysis() {
+  analysisReport = null;
+  renderAnalysis();
+}
+
+async function runAnalysis() {
+  const button = $("#run-analysis");
+  button.disabled = true;
+  status("Analyzing the current argument grid…");
+  try {
+    analysisReport = await analyzeGrid(workspace.snapshot(), { provider: analysisProvider() });
+    renderAnalysis();
+    status(
+      analysisReport.engine.mode === "hybrid-api"
+        ? "Local analysis and API semantic supplement completed."
+        : "Local explainable argument analysis completed.",
+      "good",
+    );
+  } catch (error) {
+    status(`Analysis failed: ${error.message}`, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function exportAnalysisJson() {
+  if (!analysisReport) return;
+  download("dialectic-grid.analysis.json", analysisReportToJson(analysisReport), "application/json");
+  status("Structured argument-analysis JSON exported.", "good");
+}
+
+function exportAnalysisMarkdown() {
+  if (!analysisReport) return;
+  download("dialectic-grid.analysis.md", analysisReportToMarkdown(analysisReport), "text/markdown");
+  status("Readable argument-analysis report exported.", "good");
 }
 
 function cellLabel(cell) {
@@ -194,6 +345,7 @@ async function createGrid(event) {
     });
     selectedIndex = 0;
     render();
+    invalidateAnalysis();
     await persistAndStatus("New grid created with an immutable creation record.");
   } catch (error) {
     status(error.message, "error");
@@ -213,8 +365,10 @@ async function saveCell(event) {
       { author: $("#author").value },
     );
     render();
-    if (changed) await persistAndStatus("Cell committed and provenance hash chained.");
-    else status("No cell change to record.");
+    if (changed) {
+      invalidateAnalysis();
+      await persistAndStatus("Cell committed and provenance hash chained.");
+    } else status("No cell change to record.");
   } catch (error) {
     status(error.message, "error");
   }
@@ -261,6 +415,7 @@ async function resizeGrid() {
     }
     selectedIndex = Math.min(row, rows - 1) * columns + Math.min(column, columns - 1);
     render();
+    invalidateAnalysis();
     await persistAndStatus(`Grid resized to ${rows}×${columns} with provenance preserved.`);
   } catch (error) {
     status(error.message, "error");
@@ -274,6 +429,7 @@ async function importGrid(file) {
     selectedIndex = 0;
     syncSetupFields();
     render();
+    invalidateAnalysis();
     await persistAndStatus("Import verified against the complete provenance replay.");
   } catch (error) {
     status(`Import rejected: ${error.message}`, "error");
@@ -288,6 +444,10 @@ $("#export-grid").addEventListener("click", exportGrid);
 $("#export-audit").addEventListener("click", exportAudit);
 $("#export-markdown").addEventListener("click", exportMarkdown);
 $("#resize-grid").addEventListener("click", resizeGrid);
+$("#analysis-provider").addEventListener("change", syncAnalysisProviderControls);
+$("#run-analysis").addEventListener("click", runAnalysis);
+$("#export-analysis-json").addEventListener("click", exportAnalysisJson);
+$("#export-analysis-markdown").addEventListener("click", exportAnalysisMarkdown);
 $("#import-trigger").addEventListener("click", () => importInput.click());
 importInput.addEventListener("change", () => {
   const file = importInput.files?.[0];
@@ -312,6 +472,8 @@ for (const input of [$("#rows"), $("#columns")]) {
 }
 
 async function bootstrap() {
+  syncAnalysisProviderControls();
+  renderAnalysis();
   let recoveryError = "";
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);

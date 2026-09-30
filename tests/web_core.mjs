@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { GridWorkspace, LEGACY_WEB_SCHEMA, MAX_GRID_SIDE, WEB_SCHEMA } from "../web/core.mjs";
+import {
+  ANALYSIS_SCHEMA,
+  analyzeGrid,
+  analysisReportToJson,
+  analysisReportToMarkdown,
+  assessEvidence,
+  createOpenAICompatibleProvider,
+  detectFallacies,
+} from "../web/analysis.mjs";
 
 const CREATED_AT = "2026-09-11T06:00:00.000Z";
 const EDITED_AT = "2026-09-11T06:01:00.000Z";
@@ -208,4 +217,126 @@ test("Markdown export is readable, bounded to populated cells, and carries prove
   assert.match(markdown, /## Provenance/);
   assert.match(markdown, new RegExp(workspace.chainTip));
   assert.doesNotMatch(markdown, /## Cell 1,2/);
+});
+
+
+test("argument analysis flags unsupported structure and possible fallacies without treating signals as truth", async () => {
+  const snapshot = {
+    title: "Transit debate",
+    rows: 1,
+    columns: 2,
+    revision: 3,
+    cells: [
+      {
+        thesis: "Everyone knows either we ban cars immediately or cities will inevitably collapse.",
+        antithesis: "",
+        synthesis: "",
+      },
+      {
+        thesis: "A 2025 survey reported 68% support with n = 1200; source https://example.test/report [1].",
+        antithesis: "The survey may not represent commuters outside the sampled districts.",
+        synthesis: "Use the survey as bounded evidence, then test the policy against district-level mobility data.",
+      },
+    ],
+  };
+
+  const report = await analyzeGrid(snapshot, { now: () => "2026-09-30T13:00:00.000Z" });
+  assert.equal(report.schema, ANALYSIS_SCHEMA);
+  assert.equal(report.engine.mode, "local");
+  assert.equal(report.generatedAt, "2026-09-30T13:00:00.000Z");
+  assert.equal(report.grid.populatedCells, 2);
+  assert.ok(report.totals.unsupportedClaims >= 1);
+  assert.ok(report.totals.possibleFallacies >= 1);
+  assert.ok(report.cells[0].structure.findings.some((finding) => finding.code === "missing-antithesis"));
+  assert.ok(report.cells[0].fallacies.some((finding) => finding.code === "false-dilemma"));
+  assert.ok(report.cells[0].fallacies.some((finding) => finding.code === "bandwagon"));
+  assert.ok(report.cells[0].counterarguments.length >= 1);
+  assert.ok(report.cells[0].strengtheningSuggestions.some((value) => /counter-position/i.test(value)));
+  assert.ok(report.cells[0].strengtheningSuggestions.some((value) => /synthesis/i.test(value)));
+  assert.ok(report.cells.every((cell) => cell.strength.score >= 0 && cell.strength.score <= 100));
+  assert.match(report.cells[0].strength.note, /not a truth rating/i);
+  assert.ok(report.cells[1].layers.thesis.evidence.score > report.cells[0].layers.thesis.evidence.score);
+
+  const json = JSON.parse(analysisReportToJson(report));
+  assert.equal(json.schema, ANALYSIS_SCHEMA);
+  const markdown = analysisReportToMarkdown(report);
+  assert.match(markdown, /^# Argument analysis — Transit debate/m);
+  assert.match(markdown, /## Cell 1,1/);
+  assert.match(markdown, /### Possible fallacies/);
+  assert.match(markdown, /### Strengthening moves/);
+  assert.match(markdown, /heuristic analysis aids, not truth judgments/i);
+});
+
+test("evidence assessment rewards traceable detail over vague authority claims", () => {
+  const vague = assessEvidence("Experts say this policy is clearly better.");
+  const concrete = assessEvidence("According to the 2025 report [2], 61% of n = 840 participants reported the outcome: https://example.test/data");
+  assert.ok(concrete.score > vague.score);
+  assert.equal(vague.quality, "none");
+  assert.ok(concrete.signals.includes("verifiable URL"));
+  assert.ok(vague.cautions.some((value) => /vague/i.test(value)));
+});
+
+test("fallacy detection exposes explainable possible-pattern records", () => {
+  const findings = detectFallacies("Your opponent is an idiot, so prove me wrong.");
+  assert.ok(findings.some((finding) => finding.code === "ad-hominem"));
+  assert.ok(findings.some((finding) => finding.code === "burden-of-proof"));
+  for (const finding of findings) {
+    assert.match(finding.name, /^Possible /);
+    assert.ok(finding.confidence > 0 && finding.confidence <= 1);
+    assert.ok(finding.explanation.length > 20);
+  }
+});
+
+test("OpenAI-compatible semantic provider supplements rather than replaces local analysis", async () => {
+  let request = null;
+  const provider = createOpenAICompatibleProvider({
+    endpoint: "https://model.invalid/v1",
+    model: "argument-model",
+    apiKey: "test-secret",
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return {
+        ok: true,
+        async json() {
+          return {
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  summary: "Semantic review found a hidden assumption.",
+                  unsupportedClaims: [{ cell: "1,1", note: "The sample-to-population inference needs support." }],
+                  fallacies: [],
+                  counterarguments: ["Test whether the conclusion survives a narrower population."],
+                  evidenceAssessment: [{ cell: "1,1", quality: "mixed" }],
+                  strengtheningSuggestions: ["State the population boundary explicitly."],
+                }),
+              },
+            }],
+          };
+        },
+      };
+    },
+  });
+
+  const snapshot = {
+    title: "Provider test",
+    rows: 1,
+    columns: 1,
+    revision: 1,
+    cells: [{
+      thesis: "Most residents support the plan.",
+      antithesis: "The available sample may exclude non-respondents.",
+      synthesis: "Treat support as provisional until a representative survey is available.",
+    }],
+  };
+  const report = await analyzeGrid(snapshot, { provider, now: () => "2026-09-30T13:05:00.000Z" });
+
+  assert.equal(report.engine.mode, "hybrid-api");
+  assert.equal(report.semanticProvider.summary, "Semantic review found a hidden assumption.");
+  assert.ok(report.cells[0].structure.unsupportedClaims.length >= 1);
+  assert.equal(request.url, "https://model.invalid/v1/chat/completions");
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.headers.authorization, "Bearer test-secret");
+  const body = JSON.parse(request.options.body);
+  assert.equal(body.model, "argument-model");
+  assert.equal(body.response_format.type, "json_object");
 });
