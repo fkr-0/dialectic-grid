@@ -11,6 +11,13 @@ import {
   createOpenAICompatibleProvider,
   detectFallacies,
 } from "../web/analysis.mjs";
+import {
+  CollaborativeGrid,
+  MultiplayerController,
+  PeerJsRoomTransport,
+  RELAY_SCHEMA,
+  WebSocketRoomTransport,
+} from "../web/multiplayer.mjs";
 
 const CREATED_AT = "2026-09-11T06:00:00.000Z";
 const EDITED_AT = "2026-09-11T06:01:00.000Z";
@@ -339,4 +346,367 @@ test("OpenAI-compatible semantic provider supplements rather than replaces local
   const body = JSON.parse(request.options.body);
   assert.equal(body.model, "argument-model");
   assert.equal(body.response_format.type, "json_object");
+});
+
+const MP_BASE_AT = "2026-09-30T10:00:00.000Z";
+const MP_JOIN_AT = "2026-09-30T10:01:00.000Z";
+const MP_EDIT_A_AT = "2026-09-30T10:02:00.000Z";
+const MP_EDIT_B_AT = "2026-09-30T10:03:00.000Z";
+
+async function multiplayerBase(title = "Multiplayer test") {
+  return GridWorkspace.create({ title, rows: 1, columns: 1, author: "seed", timestamp: MP_BASE_AT });
+}
+
+async function pairedCollaborations({ mode = "freeform", bobRole = "participant" } = {}) {
+  const workspace = await multiplayerBase();
+  const alice = await CollaborativeGrid.create({
+    workspace,
+    sessionId: "room_test",
+    host: { actorId: "alice", displayName: "Alice", role: "participant" },
+    localActorId: "alice",
+    mode,
+  });
+  await alice.addMember(
+    { actorId: "bob", displayName: "Bob", role: bobRole },
+    { timestamp: MP_JOIN_AT },
+  );
+  const bob = await CollaborativeGrid.fromState(alice.exportState(), { localActorId: "bob" });
+  return { alice, bob };
+}
+
+test("multiplayer replicas converge when independent field edits arrive in opposite order", async () => {
+  const { alice, bob } = await pairedCollaborations();
+  const aliceOperation = await alice.editCell(
+    0,
+    { thesis: "Opening proposition", antithesis: "", synthesis: "" },
+    { timestamp: MP_EDIT_A_AT },
+  );
+  const bobOperation = await bob.editCell(
+    0,
+    { thesis: "", antithesis: "Independent counterpoint", synthesis: "" },
+    { timestamp: MP_EDIT_B_AT },
+  );
+
+  assert.equal(await alice.receiveOperation(bobOperation), true);
+  assert.equal(await bob.receiveOperation(aliceOperation), true);
+  assert.deepEqual(alice.workspace.snapshot(), bob.workspace.snapshot());
+  assert.deepEqual(alice.workspace.provenance(), bob.workspace.provenance());
+  assert.equal(alice.workspace.snapshot().cells[0].thesis, "Opening proposition");
+  assert.equal(alice.workspace.snapshot().cells[0].antithesis, "Independent counterpoint");
+  assert.equal(alice.conflicts().length, 0);
+  assert.equal(await alice.workspace.verify(), true);
+});
+
+test("simultaneous same-field edits converge deterministically and remain visible in conflict history", async () => {
+  const { alice, bob } = await pairedCollaborations();
+  const aliceOperation = await alice.editCell(
+    0,
+    { thesis: "Alice version", antithesis: "", synthesis: "" },
+    { timestamp: MP_EDIT_A_AT },
+  );
+  const bobOperation = await bob.editCell(
+    0,
+    { thesis: "Bob version", antithesis: "", synthesis: "" },
+    { timestamp: MP_EDIT_B_AT },
+  );
+
+  await bob.receiveOperation(aliceOperation);
+  await alice.receiveOperation(bobOperation);
+
+  assert.deepEqual(alice.workspace.snapshot(), bob.workspace.snapshot());
+  assert.deepEqual(alice.workspace.provenance(), bob.workspace.provenance());
+  assert.equal(alice.workspace.snapshot().cells[0].thesis, "Bob version");
+  assert.deepEqual(alice.conflicts(), bob.conflicts());
+  assert.equal(alice.conflicts().length, 1);
+  assert.equal(alice.conflicts()[0].losingOperation, aliceOperation.id);
+  assert.equal(alice.conflicts()[0].winningOperation, bobOperation.id);
+  assert.equal(alice.workspace.provenance().filter((record) => record.change?.kind === "edit-cell").length, 2);
+});
+
+test("spectators receive shared state but cannot create cell mutation operations", async () => {
+  const { alice, bob: spectator } = await pairedCollaborations({ bobRole: "spectator" });
+  assert.equal(spectator.members().find((member) => member.actorId === "bob").role, "spectator");
+  await assert.rejects(
+    () => spectator.editCell(0, { thesis: "forbidden", antithesis: "", synthesis: "" }, { timestamp: MP_EDIT_B_AT }),
+    /spectators are read-only/,
+  );
+  assert.equal(spectator.workspace.snapshot().revision, 0);
+  assert.equal(alice.workspace.snapshot().revision, 0);
+});
+
+test("turn-based debate enforces participant and thesis-antithesis-synthesis progression", async () => {
+  const { alice, bob } = await pairedCollaborations({ mode: "turn-based" });
+  assert.deepEqual(alice.turnInfo(), {
+    mode: "turn-based",
+    ordinal: 0,
+    phase: "thesis",
+    actorId: "alice",
+    displayName: "Alice",
+    order: ["alice", "bob"],
+  });
+
+  const thesis = await alice.editCell(
+    0,
+    { thesis: "Thesis", antithesis: "", synthesis: "" },
+    { timestamp: MP_EDIT_A_AT },
+  );
+  await bob.receiveOperation(thesis);
+  assert.equal(bob.turnInfo().actorId, "bob");
+  assert.equal(bob.turnInfo().phase, "antithesis");
+
+  await assert.rejects(
+    () => alice.editCell(0, { thesis: "Thesis", antithesis: "out of turn", synthesis: "" }, { timestamp: MP_EDIT_B_AT }),
+    /Bob's turn/,
+  );
+
+  const antithesis = await bob.editCell(
+    0,
+    { thesis: "Thesis", antithesis: "Counter", synthesis: "" },
+    { timestamp: MP_EDIT_B_AT },
+  );
+  await alice.receiveOperation(antithesis);
+  assert.equal(alice.turnInfo().actorId, "alice");
+  assert.equal(alice.turnInfo().phase, "synthesis");
+  assert.equal(alice.turnInfo().ordinal, 2);
+  assert.deepEqual(alice.workspace.snapshot(), bob.workspace.snapshot());
+});
+
+class FakeWebSocket {
+  static instances = [];
+
+  constructor(url) {
+    this.url = url;
+    this.readyState = 0;
+    this.sent = [];
+    this.listeners = new Map();
+    FakeWebSocket.instances.push(this);
+  }
+
+  addEventListener(name, listener) {
+    if (!this.listeners.has(name)) this.listeners.set(name, []);
+    this.listeners.get(name).push(listener);
+  }
+
+  emit(name, event = {}) {
+    for (const listener of this.listeners.get(name) ?? []) listener(event);
+  }
+
+  send(value) {
+    this.sent.push(value);
+  }
+
+  close() {
+    this.readyState = 3;
+    this.emit("close");
+  }
+}
+
+test("WebSocket transport joins a room, frames outbound payloads, and ignores self echoes", async () => {
+  const received = [];
+  const transport = new WebSocketRoomTransport({
+    url: "wss://relay.invalid/ws",
+    roomId: "room_ws",
+    actorId: "alice",
+    WebSocketImpl: FakeWebSocket,
+  });
+  transport.onMessage((payload) => received.push(payload));
+
+  const connecting = transport.connect();
+  const socket = FakeWebSocket.instances.at(-1);
+  socket.readyState = 1;
+  socket.emit("open");
+  await connecting;
+
+  assert.deepEqual(JSON.parse(socket.sent[0]), {
+    schema: RELAY_SCHEMA,
+    kind: "join",
+    roomId: "room_ws",
+    actorId: "alice",
+  });
+
+  transport.send({ type: "operation", operation: { id: "alice:1" } });
+  assert.deepEqual(JSON.parse(socket.sent[1]).payload, { type: "operation", operation: { id: "alice:1" } });
+  assert.throws(
+    () => transport.send({ type: "oversize", text: "é".repeat(140000) }),
+    /exceeds 262144 bytes/,
+  );
+
+  socket.emit("message", {
+    data: JSON.stringify({
+      schema: RELAY_SCHEMA,
+      kind: "message",
+      roomId: "room_ws",
+      actorId: "bob",
+      payload: { type: "presence", participant: { actorId: "bob" } },
+    }),
+  });
+  socket.emit("message", {
+    data: JSON.stringify({
+      schema: RELAY_SCHEMA,
+      kind: "message",
+      roomId: "room_ws",
+      actorId: "alice",
+      payload: { type: "should-not-loop" },
+    }),
+  });
+  assert.equal(received.length, 1);
+  assert.equal(received[0].type, "presence");
+});
+
+class FakeEmitter {
+  constructor() {
+    this.listeners = new Map();
+  }
+
+  on(name, listener) {
+    if (!this.listeners.has(name)) this.listeners.set(name, []);
+    this.listeners.get(name).push(listener);
+  }
+
+  emit(name, value) {
+    for (const listener of this.listeners.get(name) ?? []) listener(value);
+  }
+}
+
+class FakeDataConnection extends FakeEmitter {
+  constructor() {
+    super();
+    this.open = false;
+    this.other = null;
+  }
+
+  send(payload) {
+    const copied = JSON.parse(JSON.stringify(payload));
+    queueMicrotask(() => this.other.emit("data", copied));
+  }
+
+  close() {
+    this.open = false;
+    this.emit("close");
+    if (this.other?.open) {
+      this.other.open = false;
+      this.other.emit("close");
+    }
+  }
+}
+
+class FakePeer extends FakeEmitter {
+  static peers = new Map();
+  static nextId = 1;
+
+  constructor(id) {
+    super();
+    this.id = id ?? `client-${FakePeer.nextId++}`;
+    FakePeer.peers.set(this.id, this);
+    queueMicrotask(() => this.emit("open", this.id));
+  }
+
+  connect(targetId) {
+    const remote = FakePeer.peers.get(targetId);
+    if (!remote) {
+      queueMicrotask(() => this.emit("error", new Error("peer unavailable")));
+      return new FakeDataConnection();
+    }
+    const local = new FakeDataConnection();
+    const incoming = new FakeDataConnection();
+    local.other = incoming;
+    incoming.other = local;
+    queueMicrotask(() => {
+      remote.emit("connection", incoming);
+      local.open = true;
+      incoming.open = true;
+      local.emit("open");
+      incoming.emit("open");
+    });
+    return local;
+  }
+
+  destroy() {
+    FakePeer.peers.delete(this.id);
+  }
+}
+
+async function waitForControllers(...controllers) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    if (controllers.every((controller) => controller.ready)) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error("controllers did not synchronize");
+}
+
+test("PeerJS controller fan-out converges a host and two joiners", async () => {
+  FakePeer.peers.clear();
+  const workspace = await multiplayerBase("Three-peer room");
+  const hostParticipant = { actorId: "alice", displayName: "Alice", role: "participant" };
+  const hostCollaboration = await CollaborativeGrid.create({
+    workspace,
+    sessionId: "room_three",
+    host: hostParticipant,
+    localActorId: "alice",
+  });
+
+  const host = new MultiplayerController({
+    collaboration: hostCollaboration,
+    localParticipant: hostParticipant,
+    transport: new PeerJsRoomTransport({ PeerCtor: FakePeer, roomId: "room_three", actorId: "alice", host: true }),
+    isHost: true,
+  });
+  const bob = new MultiplayerController({
+    localParticipant: { actorId: "bob", displayName: "Bob", role: "participant" },
+    transport: new PeerJsRoomTransport({ PeerCtor: FakePeer, roomId: "room_three", actorId: "bob" }),
+  });
+  const charlie = new MultiplayerController({
+    localParticipant: { actorId: "charlie", displayName: "Charlie", role: "participant" },
+    transport: new PeerJsRoomTransport({ PeerCtor: FakePeer, roomId: "room_three", actorId: "charlie" }),
+  });
+
+  await host.connect();
+  await bob.connect();
+  await waitForControllers(bob);
+  await charlie.connect();
+  await waitForControllers(bob, charlie);
+
+  const bobValues = { thesis: "Three peers converge", antithesis: "", synthesis: "" };
+  await bob.submitCellEdit(0, bobValues, { timestamp: MP_EDIT_A_AT });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.deepEqual(host.collaboration.workspace.snapshot(), bob.collaboration.workspace.snapshot());
+  assert.deepEqual(host.collaboration.workspace.snapshot(), charlie.collaboration.workspace.snapshot());
+  assert.equal(host.collaboration.workspace.snapshot().cells[0].thesis, "Three peers converge");
+  assert.deepEqual(
+    host.collaboration.members().map((member) => member.actorId).sort(),
+    ["alice", "bob", "charlie"],
+  );
+
+  bob.disconnect();
+  charlie.disconnect();
+  host.disconnect();
+});
+
+test("PeerJS transport provides a host/join P2P data path without changing collaboration semantics", async () => {
+  FakePeer.peers.clear();
+  const hostMessages = [];
+  const joinMessages = [];
+  const host = new PeerJsRoomTransport({ PeerCtor: FakePeer, roomId: "room_peer", actorId: "alice", host: true });
+  const join = new PeerJsRoomTransport({ PeerCtor: FakePeer, roomId: "room_peer", actorId: "bob", host: false });
+  host.onMessage((payload) => hostMessages.push(payload));
+  join.onMessage((payload) => joinMessages.push(payload));
+
+  await host.connect();
+  await join.connect();
+  assert.throws(
+    () => join.send({ type: "oversize", text: "é".repeat(140000) }),
+    /PeerJS message exceeds 262144 bytes/,
+  );
+  join.send({ type: "join-request", participant: { actorId: "bob" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(hostMessages, [{ type: "join-request", participant: { actorId: "bob" } }]);
+
+  host.send({ type: "state", targetActorId: "bob" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(joinMessages, [{ type: "state", targetActorId: "bob" }]);
+
+  join.close();
+  host.close();
 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Dialectic Grid browser workspace for thesis, antithesis, synthesis, import/export, and immutable provenance.">
+  <meta name="description" content="Dialectic Grid browser workspace for collaborative thesis, antithesis, synthesis, real-time sessions, and immutable provenance.">
   <title>Dialectic Grid</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
@@ -15,10 +15,10 @@
     <div class="masthead-copy">
       <p class="eyebrow">Dialectic Grid · field instrument 01</p>
       <h1>Reason in cells.<br><span>Keep the trail.</span></h1>
-      <p>Create or resize a bounded grid up to 24×24, develop thesis → antithesis → synthesis, and keep a replay-verifiable SHA-256 provenance chain.</p>
+      <p>Create or resize a bounded grid up to 24×24, develop thesis → antithesis → synthesis, collaborate in real time, and keep a replay-verifiable SHA-256 provenance chain.</p>
     </div>
     <div class="masthead-tools">
-      <p class="coordinate-mark" aria-hidden="true">N 00° / E 00° · LOCAL</p>
+      <p id="network-mark" class="coordinate-mark" aria-live="polite">N 00° / E 00° · LOCAL</p>
       <nav class="header-actions" aria-label="Document actions">
         <button id="import-trigger" type="button">Import</button>
         <button id="export-grid" type="button">Export grid</button>
@@ -48,11 +48,73 @@
       </form>
     </section>
 
+    <section class="panel multiplayer-panel" aria-labelledby="multiplayer-heading">
+      <div class="section-heading indexed-heading">
+        <span class="section-index" aria-hidden="true">01</span>
+        <div>
+          <p class="eyebrow">Live collaboration</p>
+          <h2 id="multiplayer-heading">Debate lobby</h2>
+          <p class="muted">Create or join a room through PeerJS P2P or a WebSocket relay. Session operations replay deterministically over the verified grid.</p>
+        </div>
+      </div>
+      <div class="multiplayer-body">
+        <form id="multiplayer-form" class="multiplayer-form" onsubmit="return false">
+          <label>Room
+            <input id="room-id" maxlength="64" autocomplete="off" aria-describedby="room-help">
+          </label>
+          <label>Transport
+            <select id="transport">
+              <option value="peerjs">PeerJS P2P</option>
+              <option value="websocket">WebSocket relay</option>
+            </select>
+          </label>
+          <label>Debate mode
+            <select id="debate-mode">
+              <option value="freeform">Freeform collaboration</option>
+              <option value="turn-based">Turn-based thesis → antithesis → synthesis</option>
+            </select>
+          </label>
+          <label>Join as
+            <select id="join-role">
+              <option value="participant">Participant</option>
+              <option value="spectator">Spectator</option>
+            </select>
+          </label>
+          <label id="relay-url-label" hidden>Relay URL
+            <input id="relay-url" type="url" inputmode="url" placeholder="wss://relay.example/ws" autocomplete="url">
+          </label>
+          <div class="lobby-actions">
+            <button id="host-session" class="primary" type="button">Host session</button>
+            <button id="join-session" type="button">Join session</button>
+            <button id="leave-session" type="button" disabled>Leave</button>
+          </div>
+          <p id="room-help" class="field-help">Share the room ID and selected transport with collaborators. PeerJS loads only when selected.</p>
+        </form>
+
+        <div class="multiplayer-state" aria-live="polite">
+          <div class="network-summary">
+            <output id="multiplayer-status">Offline · local-only editing</output>
+            <p id="turn-status">No multiplayer turn is active.</p>
+          </div>
+          <div class="live-columns">
+            <section aria-labelledby="presence-heading">
+              <h3 id="presence-heading">Presence</h3>
+              <ul id="presence-list" class="presence-list"><li>Local only</li></ul>
+            </section>
+            <section aria-labelledby="conflict-heading">
+              <h3 id="conflict-heading">Conflict log</h3>
+              <ul id="conflict-list" class="conflict-list"><li>No conflicts.</li></ul>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="workspace-layout">
       <section class="panel grid-panel" aria-labelledby="grid-title-display">
         <div class="section-heading row-heading grid-heading">
           <div class="indexed-heading">
-            <span class="section-index" aria-hidden="true">01</span>
+            <span class="section-index" aria-hidden="true">02</span>
             <div>
               <p class="eyebrow">Dialectic field</p>
               <h2 id="grid-title-display">Release Review</h2>
@@ -77,7 +139,7 @@
 
       <aside class="panel editor-panel" aria-labelledby="selected-cell">
         <div class="section-heading indexed-heading">
-          <span class="section-index" aria-hidden="true">02</span>
+          <span class="section-index" aria-hidden="true">03</span>
           <div>
             <p class="eyebrow">Dialectic editor</p>
             <h2 id="selected-cell">Cell 1,1</h2>
@@ -103,7 +165,7 @@
     <section class="panel analysis-panel" aria-labelledby="analysis-heading">
       <div class="section-heading row-heading">
         <div class="indexed-heading">
-          <span class="section-index" aria-hidden="true">03</span>
+          <span class="section-index" aria-hidden="true">04</span>
           <div>
             <p class="eyebrow">Argument intelligence</p>
             <h2 id="analysis-heading">Analysis workbench</h2>
@@ -150,7 +212,7 @@
     <section class="panel audit-panel" aria-labelledby="audit-heading">
       <div class="section-heading row-heading">
         <div class="indexed-heading">
-          <span class="section-index" aria-hidden="true">04</span>
+          <span class="section-index" aria-hidden="true">05</span>
           <div>
             <p class="eyebrow">Governance / provenance</p>
             <h2 id="audit-heading">Append-only audit trail</h2>
@@ -163,8 +225,8 @@
   </main>
 
   <footer>
-    <p><strong>Local instrument.</strong> Accepted edits are mirrored to verified browser recovery when local storage is available; portable JSON/Markdown export remains explicit. Imports and recovery fail closed when state and provenance diverge.</p>
-    <p aria-hidden="true">DG / STATIC / SHA-256 / NO REMOTE AUTHORITY</p>
+    <p><strong>Local-first instrument.</strong> Accepted edits are mirrored to verified browser recovery when local storage is available. Multiplayer transports exchange deterministic session operations; portable JSON/Markdown export remains explicit.</p>
+    <p aria-hidden="true">DG / STATIC / SHA-256 / P2P + WS</p>
   </footer>
   <script type="module" src="./app.mjs"></script>
 </body>

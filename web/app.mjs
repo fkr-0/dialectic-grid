@@ -5,6 +5,15 @@ import {
   analysisReportToMarkdown,
   createOpenAICompatibleProvider,
 } from "./analysis.mjs";
+import {
+  CollaborativeGrid,
+  MultiplayerController,
+  PeerJsRoomTransport,
+  WebSocketRoomTransport,
+  createActorId,
+  createRoomId,
+  loadPeerJs,
+} from "./multiplayer.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 const gridElement = $("#grid");
@@ -17,11 +26,257 @@ const CELL_LABEL_LIMIT = 180;
 let workspace;
 let selectedIndex = 0;
 let analysisReport = null;
+let multiplayer = null;
+let multiplayerStatus = "Offline · local-only editing";
+let localActorId = null;
+const ACTOR_STORAGE_KEY = "dialectic-grid:web-v2:actor";
 
 function status(message, kind = "info") {
   statusElement.textContent = "";
   statusElement.textContent = message;
   statusElement.dataset.kind = kind;
+}
+
+function multiplayerActive() {
+  return Boolean(multiplayer?.connected);
+}
+
+function ensureActorId() {
+  if (localActorId) return localActorId;
+  try {
+    const stored = window.sessionStorage.getItem(ACTOR_STORAGE_KEY);
+    if (stored) {
+      localActorId = stored;
+      return localActorId;
+    }
+  } catch {
+    // Session storage is optional; a page-lifetime identity is still sufficient.
+  }
+  localActorId = createActorId($("#author").value);
+  try {
+    window.sessionStorage.setItem(ACTOR_STORAGE_KEY, localActorId);
+  } catch {
+    // Keep the page-lifetime identity when storage is unavailable.
+  }
+  return localActorId;
+}
+
+function editorValues() {
+  return {
+    thesis: $("#thesis").value,
+    antithesis: $("#antithesis").value,
+    synthesis: $("#synthesis").value,
+  };
+}
+
+function syncEditorPermissions() {
+  const fields = ["thesis", "antithesis", "synthesis"];
+  const allowed = new Set(fields);
+  let reason = "";
+
+  if (multiplayerActive()) {
+    const collaboration = multiplayer.collaboration;
+    if (!multiplayer.ready || !collaboration) {
+      allowed.clear();
+      reason = "Waiting for synchronized room state.";
+    } else {
+      const member = collaboration.members().find((entry) => entry.actorId === ensureActorId());
+      if (!member || member.role === "spectator") {
+        allowed.clear();
+        reason = "Spectator mode is read-only.";
+      } else if (collaboration.mode === "turn-based") {
+        const turn = collaboration.turnInfo();
+        if (turn.actorId !== ensureActorId()) {
+          allowed.clear();
+          reason = `Waiting for ${turn.displayName ?? turn.actorId ?? "another participant"}.`;
+        } else {
+          for (const field of fields) {
+            if (field !== turn.phase) allowed.delete(field);
+          }
+          reason = `Turn ${turn.ordinal}: edit the ${turn.phase} field.`;
+        }
+      }
+    }
+  }
+
+  for (const field of fields) {
+    $("#" + field).disabled = !allowed.has(field);
+  }
+  const submit = editor.querySelector('button[type="submit"]');
+  submit.disabled = allowed.size === 0;
+  editor.dataset.permissionNote = reason;
+}
+
+function renderNetwork() {
+  const connected = multiplayerActive();
+  const collaboration = multiplayer?.collaboration ?? null;
+  $("#multiplayer-status").textContent = multiplayerStatus;
+  $("#network-mark").textContent = connected ? "N 00° / E 00° · LIVE" : "N 00° / E 00° · LOCAL";
+
+  for (const selector of ["#room-id", "#transport", "#debate-mode", "#join-role"]) {
+    $(selector).disabled = connected;
+  }
+  $("#relay-url").disabled = connected;
+  $("#relay-url-label").hidden = $("#transport").value !== "websocket";
+  $("#host-session").disabled = connected;
+  $("#join-session").disabled = connected;
+  $("#leave-session").disabled = !connected;
+
+  for (const input of document.querySelectorAll("#create-form input")) input.disabled = connected;
+  $("#create-form button[type='submit']").disabled = connected;
+  $("#resize-grid").disabled = connected;
+  $("#import-trigger").disabled = connected;
+
+  const presenceList = $("#presence-list");
+  presenceList.replaceChildren();
+  const presence = multiplayer?.presence() ?? [];
+  if (!connected || !presence.length) {
+    const item = document.createElement("li");
+    item.textContent = "Local only";
+    presenceList.append(item);
+  } else {
+    for (const participant of presence) {
+      const item = document.createElement("li");
+      const editing = participant.editingCell == null ? "" : ` · editing cell ${participant.editingCell + 1}`;
+      item.textContent = `${participant.displayName} · ${participant.role}${editing}`;
+      if (participant.actorId === ensureActorId()) item.dataset.local = "true";
+      presenceList.append(item);
+    }
+  }
+
+  const turnStatus = $("#turn-status");
+  if (!collaboration) {
+    turnStatus.textContent = connected ? "Waiting for room state." : "No multiplayer turn is active.";
+  } else {
+    const turn = collaboration.turnInfo();
+    turnStatus.textContent =
+      turn.mode === "turn-based"
+        ? `Turn ${turn.ordinal} · ${turn.phase} · ${turn.displayName ?? turn.actorId ?? "waiting"}`
+        : `Freeform collaboration · ${collaboration.members().filter((member) => member.role === "participant").length} participant(s)`;
+  }
+
+  const conflictList = $("#conflict-list");
+  conflictList.replaceChildren();
+  const conflicts = collaboration?.conflicts() ?? [];
+  if (!conflicts.length) {
+    const item = document.createElement("li");
+    item.textContent = "No conflicts.";
+    conflictList.append(item);
+  } else {
+    const columns = workspace?.snapshot().columns ?? 1;
+    for (const conflict of conflicts.slice(-6).reverse()) {
+      const row = Math.floor(conflict.index / columns) + 1;
+      const column = (conflict.index % columns) + 1;
+      const item = document.createElement("li");
+      item.textContent = `Cell ${row},${column} · ${conflict.field} · ${conflict.losingOperation ?? "base"} → ${conflict.winningOperation}`;
+      conflictList.append(item);
+    }
+  }
+
+  syncEditorPermissions();
+}
+
+function adoptMultiplayerState(collaboration) {
+  const preserveDraft = editor.contains(document.activeElement);
+  const draft = preserveDraft ? editorValues() : null;
+  workspace = collaboration.workspace;
+  render();
+  invalidateAnalysis();
+  if (draft) {
+    $("#thesis").value = draft.thesis;
+    $("#antithesis").value = draft.antithesis;
+    $("#synthesis").value = draft.synthesis;
+    syncEditorPermissions();
+  }
+  void persistWorkspace();
+  renderNetwork();
+}
+
+async function makeTransport({ isHost, roomId, actorId }) {
+  if ($("#transport").value === "websocket") {
+    const url = $("#relay-url").value.trim();
+    if (!url) throw new Error("WebSocket relay URL is required");
+    if (location.protocol === "https:" && url.startsWith("ws://")) {
+      throw new Error("HTTPS pages require a secure wss:// relay");
+    }
+    return new WebSocketRoomTransport({ url, roomId, actorId });
+  }
+  const PeerCtor = await loadPeerJs();
+  return new PeerJsRoomTransport({ PeerCtor, roomId, actorId, host: isHost });
+}
+
+async function connectMultiplayer(isHost) {
+  if (multiplayerActive()) return;
+  try {
+    let roomId = $("#room-id").value.trim();
+    if (!roomId && isHost) {
+      roomId = createRoomId();
+      $("#room-id").value = roomId;
+    }
+    if (!roomId) throw new Error("Room ID is required");
+
+    const displayName = $("#author").value.trim();
+    if (!displayName) throw new Error("Author is required before joining a room");
+    const actorId = ensureActorId();
+    const role = isHost ? "participant" : $("#join-role").value;
+    const localParticipant = { actorId, displayName, role };
+    const transport = await makeTransport({ isHost, roomId, actorId });
+    const collaboration = isHost
+      ? await CollaborativeGrid.create({
+          workspace,
+          sessionId: roomId,
+          host: localParticipant,
+          localActorId: actorId,
+          mode: $("#debate-mode").value,
+        })
+      : null;
+
+    multiplayerStatus = isHost ? `Opening room ${roomId}…` : `Joining room ${roomId}…`;
+    const controller = new MultiplayerController({
+      collaboration,
+      localParticipant,
+      transport,
+      isHost,
+      onUpdate: (next) => adoptMultiplayerState(next),
+      onPresence: () => renderNetwork(),
+      onStatus: (message) => {
+        multiplayerStatus = `${$("#transport").value === "peerjs" ? "PeerJS" : "WebSocket"} · ${message}`;
+        renderNetwork();
+      },
+      onError: (error) => {
+        multiplayerStatus = `Network error · ${error.message}`;
+        renderNetwork();
+        status(`Multiplayer error: ${error.message}`, "error");
+      },
+    });
+    multiplayer = controller;
+    renderNetwork();
+    await controller.connect();
+    multiplayerStatus = `${$("#transport").value === "peerjs" ? "PeerJS" : "WebSocket"} · ${controller.ready ? "synchronized" : "connected; awaiting host state"} · room ${roomId}`;
+    renderNetwork();
+    status(isHost ? `Room ${roomId} is live.` : `Connected to room ${roomId}; waiting for verified host state if needed.`, "good");
+  } catch (error) {
+    try {
+      multiplayer?.disconnect();
+    } catch {
+      // Preserve the primary connection error.
+    }
+    multiplayer = null;
+    multiplayerStatus = `Offline · ${error.message}`;
+    renderNetwork();
+    status(`Could not start multiplayer: ${error.message}`, "error");
+  }
+}
+
+async function leaveMultiplayer() {
+  if (!multiplayer) return;
+  if (multiplayer.collaboration) workspace = multiplayer.collaboration.workspace;
+  multiplayer.disconnect();
+  multiplayer = null;
+  multiplayerStatus = "Offline · synchronized grid retained locally";
+  render();
+  renderNetwork();
+  await persistAndStatus("Left multiplayer; the last synchronized grid remains available locally.");
 }
 
 function moveSelection(key, { ctrlKey = false, metaKey = false } = {}) {
@@ -285,6 +540,14 @@ function render({ restoreGridFocus = false } = {}) {
     stateElement.className = "cell-state";
     stateElement.textContent = state;
     button.append(coord, summary, stateElement);
+    const editors = multiplayer?.editorsForCell(index) ?? [];
+    if (editors.length) {
+      const live = document.createElement("span");
+      live.className = "cell-presence";
+      live.textContent = editors.length === 1 ? editors[0].displayName : `${editors.length} live`;
+      live.title = editors.map((participant) => participant.displayName).join(", ");
+      button.append(live);
+    }
     gridElement.append(button);
   });
   renderAudit();
@@ -313,6 +576,11 @@ function selectCell(index, { focusGrid = true } = {}) {
   if (!Number.isInteger(index) || index < 0 || index >= snapshot.cells.length) return;
   selectedIndex = index;
   render({ restoreGridFocus: focusGrid });
+  try {
+    multiplayer?.setEditingCell(index);
+  } catch (error) {
+    status(`Presence update failed: ${error.message}`, "error");
+  }
 }
 
 function loadEditor() {
@@ -325,10 +593,15 @@ function loadEditor() {
   $("#thesis").value = cell.thesis;
   $("#antithesis").value = cell.antithesis;
   $("#synthesis").value = cell.synthesis;
+  syncEditorPermissions();
 }
 
 async function createGrid(event) {
   event.preventDefault();
+  if (multiplayerActive()) {
+    status("Leave the multiplayer room before replacing the shared grid.", "error");
+    return;
+  }
   try {
     const current = workspace?.snapshot();
     const hasUnsavedSessionWork = current && (current.revision > 0 || current.cells.some((cell) => cell.thesis || cell.antithesis || cell.synthesis));
@@ -355,13 +628,22 @@ async function createGrid(event) {
 async function saveCell(event) {
   event.preventDefault();
   try {
+    const values = editorValues();
+    if (multiplayerActive()) {
+      const operation = await multiplayer.submitCellEdit(selectedIndex, values);
+      if (operation) {
+        workspace = multiplayer.collaboration.workspace;
+        invalidateAnalysis();
+        await persistAndStatus("Collaborative cell operation accepted, synchronized, and provenance chained.");
+      } else {
+        status("No cell change to record.");
+      }
+      return;
+    }
+
     const changed = await workspace.editCell(
       selectedIndex,
-      {
-        thesis: $("#thesis").value,
-        antithesis: $("#antithesis").value,
-        synthesis: $("#synthesis").value,
-      },
+      values,
       { author: $("#author").value },
     );
     render();
@@ -402,6 +684,10 @@ async function exportMarkdown() {
 }
 
 async function resizeGrid() {
+  if (multiplayerActive()) {
+    status("Leave the multiplayer room before changing shared grid dimensions.", "error");
+    return;
+  }
   try {
     const before = workspace.snapshot();
     const row = Math.floor(selectedIndex / before.columns);
@@ -423,6 +709,11 @@ async function resizeGrid() {
 }
 
 async function importGrid(file) {
+  if (multiplayerActive()) {
+    status("Leave the multiplayer room before importing another grid.", "error");
+    importInput.value = "";
+    return;
+  }
   try {
     const document = JSON.parse(await file.text());
     workspace = await GridWorkspace.importDocument(document);
@@ -448,6 +739,10 @@ $("#analysis-provider").addEventListener("change", syncAnalysisProviderControls)
 $("#run-analysis").addEventListener("click", runAnalysis);
 $("#export-analysis-json").addEventListener("click", exportAnalysisJson);
 $("#export-analysis-markdown").addEventListener("click", exportAnalysisMarkdown);
+$("#host-session").addEventListener("click", () => connectMultiplayer(true));
+$("#join-session").addEventListener("click", () => connectMultiplayer(false));
+$("#leave-session").addEventListener("click", leaveMultiplayer);
+$("#transport").addEventListener("change", renderNetwork);
 $("#import-trigger").addEventListener("click", () => importInput.click());
 importInput.addEventListener("change", () => {
   const file = importInput.files?.[0];
@@ -474,6 +769,9 @@ for (const input of [$("#rows"), $("#columns")]) {
 async function bootstrap() {
   syncAnalysisProviderControls();
   renderAnalysis();
+  ensureActorId();
+  $("#room-id").value = createRoomId();
+  renderNetwork();
   let recoveryError = "";
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -492,5 +790,7 @@ async function bootstrap() {
   render();
   status(recoveryError || "Ready. Create a grid or select a cell to begin a thesis → antithesis → synthesis flow.", recoveryError ? "error" : "info");
 }
+
+window.addEventListener("beforeunload", () => multiplayer?.disconnect());
 
 await bootstrap();
