@@ -8,6 +8,12 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function validateChangeFields(change) {
+  const fields = CHANGE_FIELDS[change?.kind];
+  if (!fields) throw new Error(`unsupported audit change '${change?.kind ?? "missing"}'`);
+  assertExactFields(change, fields, `audit ${change.kind} change`);
+}
+
 function assertText(value, label, { allowEmpty = false, max = MAX_CELL_TEXT } = {}) {
   if (typeof value !== "string") throw new Error(`${label} must be text`);
   if (!allowEmpty && value.trim() === "") throw new Error(`${label} is required`);
@@ -27,6 +33,7 @@ function blankCell() {
 
 function validateCell(cell) {
   if (!cell || typeof cell !== "object" || Array.isArray(cell)) throw new Error("cell is invalid");
+  assertExactFields(cell, ["thesis", "antithesis", "synthesis"], "cell");
   for (const field of ["thesis", "antithesis", "synthesis"]) {
     assertText(cell[field], `cell ${field}`, { allowEmpty: true });
   }
@@ -65,6 +72,14 @@ function markdownTable(value) {
   return value.replace(/[\r\n]+/g, " ").replace(/\\/g, "\\\\").replace(/\|/g, "\\|").trim();
 }
 
+function markdownHeading(value) {
+  return value.replace(/[\r\n]+/g, " ").replace(/([\\`*_{}\[\]()#+.!|>~-])/g, "\\$1").trim();
+}
+
+function markdownLiteral(value) {
+  return value.split(/\r\n|\r|\n/).map((line) => `    ${line}`).join("\n");
+}
+
 function canonicalAuditPayload(record) {
   return JSON.stringify({
     sequence: record.sequence,
@@ -84,6 +99,11 @@ async function sha256(text) {
 }
 
 const AUDIT_RECORD_FIELDS = ["sequence", "timestamp", "author", "description", "change", "previousHash", "hash"];
+const CHANGE_FIELDS = {
+  "create-grid": ["kind", "grid"],
+  "edit-cell": ["kind", "index", "before", "after", "baseRevision", "revision"],
+  "resize-grid": ["kind", "before", "after", "baseRevision", "revision"],
+};
 
 function assertExactFields(value, expected, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} is invalid`);
@@ -131,6 +151,7 @@ export class AuditTrail {
     assertText(author, "audit author", { max: 64 });
     assertText(description, "audit change description", { max: 512 });
     if (!change || typeof change !== "object" || Array.isArray(change)) throw new Error("audit change is invalid");
+    validateChangeFields(change);
     const record = {
       sequence: this.#records.length + 1,
       timestamp,
@@ -155,6 +176,7 @@ export class AuditTrail {
       if (Number.isNaN(Date.parse(record.timestamp))) throw new Error(`audit record ${record.sequence} timestamp is invalid`);
       assertText(record.author, "audit author", { max: 64 });
       assertText(record.description, "audit change description", { max: 512 });
+      validateChangeFields(record.change);
       if (record.previousHash !== previousHash) throw new Error(`audit record ${record.sequence} predecessor hash mismatch`);
       const expectedHash = await sha256(canonicalAuditPayload(record));
       if (record.hash !== expectedHash) throw new Error(`audit record ${record.sequence} hash mismatch`);
@@ -197,6 +219,7 @@ export class GridWorkspace {
   static async importDocument(document) {
     const supportedSchema = document?.schema === WEB_SCHEMA || document?.schema === LEGACY_WEB_SCHEMA;
     if (!document || typeof document !== "object" || !supportedSchema) throw new Error("unsupported Dialectic Grid document schema");
+    assertExactFields(document, ["schema", "exportedAt", "grid", "provenance", "chainTip"], "document");
     const grid = validateGrid(document.grid);
     const audit = await AuditTrail.fromRecords(document.provenance);
     if (document.chainTip !== audit.chainTip) throw new Error("document chain tip does not match immutable provenance");
@@ -282,7 +305,7 @@ export class GridWorkspace {
       .map((cell, index) => ({ cell, index }))
       .filter(({ cell }) => cellHasContent(cell));
     const lines = [
-      `# ${grid.title.trim()}`,
+      `# ${markdownHeading(grid.title)}`,
       "",
       `- Grid: ${grid.rows} × ${grid.columns}`,
       `- Revision: ${grid.revision}`,
@@ -299,7 +322,7 @@ export class GridWorkspace {
       const column = (index % grid.columns) + 1;
       lines.push(`## Cell ${row},${column}`, "");
       for (const [label, value] of [["Thesis", cell.thesis], ["Antithesis", cell.antithesis], ["Synthesis", cell.synthesis]]) {
-        lines.push(`### ${label}`, "", value.trim() || "_Empty_", "");
+        lines.push(`### ${label}`, "", value.trim() ? markdownLiteral(value) : "_Empty_", "");
       }
     }
     lines.push("## Provenance", "", "| # | Timestamp | Author | Change |", "| ---: | --- | --- | --- |");
@@ -312,6 +335,7 @@ export class GridWorkspace {
 
 function validateGrid(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("grid is invalid");
+  assertExactFields(raw, ["title", "rows", "columns", "revision", "cells"], "grid");
   assertText(raw.title, "grid title", { max: 120 });
   assertDimension(raw.rows, "rows");
   assertDimension(raw.columns, "columns");
@@ -323,6 +347,7 @@ function validateGrid(raw) {
 function replayAudit(records, { allowResize = true } = {}) {
   if (!records.length || records[0].change?.kind !== "create-grid") throw new Error("audit trail must start with grid creation");
   let grid = validateGrid(records[0].change.grid);
+  if (grid.revision !== 0 || grid.cells.some(cellHasContent)) throw new Error("audit creation must start at revision zero with empty cells");
   for (const record of records.slice(1)) {
     const change = record.change;
     if (change?.kind === "edit-cell") {
