@@ -61,8 +61,8 @@ jobs:
       - name: Test Rust targets
         run: cargo test --locked --all-targets -- --test-threads=1
 
-      - name: Test browser core
-        run: node --test tests/web_core.mjs
+      - name: Test browser release suite
+        run: node --test tests/web_*.mjs
 
       - name: Verify Cargo package
         run: cargo package --locked

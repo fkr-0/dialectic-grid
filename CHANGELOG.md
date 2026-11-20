@@ -6,6 +6,12 @@ The project follows Semantic Versioning.
 
 ## [Unreleased]
 
+### Release qualification (0.4.0 candidate; not yet promoted)
+
+- Added explicit MIT license text and package links to the source repository, homepage and documentation.
+- Expanded CI, Pages and tag-release Node verification to every `tests/web_*.mjs` file, including future analysis and multiplayer suites with that naming convention.
+- Kept the crate at `0.4.0-rc.1` until the integrated 0.4.0 release gates pass; no stable tag, binary publication or Pages deployment is implied.
+
 ## [0.4.0-rc.1] - 2026-09-30
 
 ### Added
