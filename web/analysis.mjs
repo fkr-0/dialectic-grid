@@ -5,6 +5,7 @@ export const LOCAL_ANALYSIS_VERSION = "1.0.0";
 const FIELDS = ["thesis", "antithesis", "synthesis"];
 const MAX_PROVIDER_ITEMS = 80;
 const MAX_PROVIDER_TEXT = 4000;
+const MAX_PROVIDER_RESPONSE_BYTES = 256 * 1024;
 const STOP_WORDS = new Set([
   "a", "an", "and", "are", "as", "at", "be", "because", "been", "but", "by",
   "for", "from", "has", "have", "he", "her", "his", "i", "if", "in", "is",
@@ -447,7 +448,7 @@ function summarize(cells) {
 }
 
 function sanitizeProviderArray(value, label) {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) throw new Error("AI provider " + label + " must be an array");
   return value.slice(0, MAX_PROVIDER_ITEMS).map((item, index) => {
     if (typeof item === "string") return excerpt(item, MAX_PROVIDER_TEXT);
     if (!item || typeof item !== "object" || Array.isArray(item)) {
@@ -464,8 +465,12 @@ function sanitizeProviderArray(value, label) {
 
 function sanitizeProviderResult(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("AI provider returned an invalid analysis object");
+  const allowed = ["summary", "unsupportedClaims", "fallacies", "counterarguments", "evidenceAssessment", "strengtheningSuggestions"];
+  if (Object.keys(value).some((key) => !allowed.includes(key))) throw new Error("AI provider returned unexpected fields");
+  if (typeof value.summary !== "string") throw new Error("AI provider summary must be text");
+  if (allowed.slice(1).some((key) => !Object.hasOwn(value, key))) throw new Error("AI provider response is missing fields");
   return {
-    summary: excerpt(value.summary ?? "", MAX_PROVIDER_TEXT),
+    summary: excerpt(value.summary, MAX_PROVIDER_TEXT),
     unsupportedClaims: sanitizeProviderArray(value.unsupportedClaims, "unsupportedClaims"),
     fallacies: sanitizeProviderArray(value.fallacies, "fallacies"),
     counterarguments: sanitizeProviderArray(value.counterarguments, "counterarguments"),
@@ -518,15 +523,25 @@ export async function analyzeGrid(snapshot, { provider = null, now = () => new D
   };
 
   if (provider) {
-    if (typeof provider.analyze !== "function") throw new Error("AI provider must expose an analyze function");
-    report.semanticProvider = sanitizeProviderResult(await provider.analyze({ snapshot, localReport: report }));
+    try {
+      if (typeof provider.analyze !== "function") throw new Error("AI provider must expose an analyze function");
+      report.semanticProvider = sanitizeProviderResult(await provider.analyze({ snapshot, localReport: report }));
+    } catch (error) {
+      report.semanticProvider = null;
+      report.providerError = "Remote analysis unavailable; local results preserved (" +
+        (error?.name === "AbortError" ? "timeout" : "invalid response or connection failure") + ").";
+      report.engine.mode = "local";
+    }
   }
   return report;
 }
 
 function endpointForChatCompletions(endpoint) {
   const url = new URL(endpoint);
-  if (!/^https?:$/.test(url.protocol)) throw new Error("AI endpoint must use http or https");
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) {
+    throw new Error("AI endpoint requires HTTPS except for loopback");
+  }
+  if (url.username || url.password || url.search || url.hash) throw new Error("AI endpoint must not contain credentials, query or fragment");
   const path = url.pathname.replace(/\/+$/, "");
   if (!path.endsWith("/chat/completions")) url.pathname = (path || "") + "/chat/completions";
   return url.toString();
@@ -567,14 +582,9 @@ function extractAssistantContent(payload) {
 
 function parseJsonObject(text) {
   const trimmed = String(text).trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const start = trimmed.indexOf("{");
-    const end = trimmed.lastIndexOf("}");
-    if (start >= 0 && end > start) return JSON.parse(trimmed.slice(start, end + 1));
-    throw new Error("AI endpoint returned non-JSON content");
-  }
+  if (trimmed.length > MAX_PROVIDER_RESPONSE_BYTES) throw new Error("AI endpoint response is too large");
+  try { return JSON.parse(trimmed); }
+  catch { throw new Error("AI endpoint returned non-JSON content"); }
 }
 
 export function createOpenAICompatibleProvider({
@@ -587,6 +597,7 @@ export function createOpenAICompatibleProvider({
   if (typeof endpoint !== "string" || !endpoint.trim()) throw new Error("AI endpoint is required");
   if (typeof model !== "string" || !model.trim()) throw new Error("AI model is required");
   if (typeof fetchImpl !== "function") throw new Error("fetch is unavailable for AI analysis");
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000) throw new Error("AI timeout is invalid");
   const url = endpointForChatCompletions(endpoint);
   const normalizedModel = model.trim();
 
@@ -624,7 +635,10 @@ export function createOpenAICompatibleProvider({
           }
           throw new Error("AI endpoint failed with HTTP " + response?.status + (detail ? ": " + detail : ""));
         }
-        const payload = await response.json();
+        // Compatibility with injected test transports that expose json() only.
+        const raw = typeof response.text === "function" ? await response.text() : JSON.stringify(await response.json());
+        if (raw.length > MAX_PROVIDER_RESPONSE_BYTES) throw new Error("AI endpoint response is too large");
+        const payload = JSON.parse(raw);
         return parseJsonObject(extractAssistantContent(payload));
       } catch (error) {
         if (error?.name === "AbortError") throw new Error("AI endpoint timed out");
