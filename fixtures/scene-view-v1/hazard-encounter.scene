@@ -1,0 +1,10 @@
+kind snapshot
+schema scene-view-v1
+size 144 20
+fill 1
+viewport 48 0 48 20
+revisions 2 1 12
+player 66 11
+hazard hazard.annex-static-west 66 11 archive-static active
+encounter encounter.archive-annex.0 74 11 cipher-courier visible
+expect accept
