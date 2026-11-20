@@ -6,7 +6,7 @@ use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dialectic_grid::federation::snapshot::{
     ChunkDisposition, RealmId, SnapshotAssembler, SnapshotImage, SnapshotReceiver,
@@ -37,6 +37,59 @@ fn socket_path(label: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("dialectic-grid-federation-unix-tests");
     fs::create_dir_all(&dir).unwrap();
     dir.join(format!("{label}-{}-{sequence}.sock", std::process::id()))
+}
+
+#[test]
+fn partial_header_disconnect_is_truncated_and_receiver_is_unchanged() {
+    let credentials = UnixPeerCredentials::current_process().unwrap();
+    let mut authority = AuthenticatedLoopbackAuthority::new(REALM, [SOURCE, PEER_TWO]).unwrap();
+    let path = socket_path("partial-header");
+    let mut listener = authority
+        .bind_unix(&path, PEER_TWO, SOURCE, credentials, IO_TIMEOUT)
+        .unwrap();
+    let (mut raw, mut endpoint) = raw_server(&mut authority, &mut listener);
+    let mut target = receiver(REALM, PEER_TWO);
+    let before = target.receiver().state.clone();
+    raw.write_all(&UNIX_FRAME_MAGIC[..2]).unwrap();
+    raw.shutdown(Shutdown::Write).unwrap();
+    assert!(matches!(
+        endpoint.receive_event(&mut target),
+        Err(UnixTransportError::TruncatedFrame)
+    ));
+    assert_eq!(target.receiver().state, before);
+    assert_eq!(endpoint.counters().frames_received, 0);
+}
+
+#[test]
+fn trickled_header_cannot_extend_total_frame_deadline() {
+    let credentials = UnixPeerCredentials::current_process().unwrap();
+    let mut authority = AuthenticatedLoopbackAuthority::new(REALM, [SOURCE, PEER_TWO]).unwrap();
+    let path = socket_path("slow-header");
+    let timeout = Duration::from_millis(150);
+    let mut listener = authority
+        .bind_unix(&path, PEER_TWO, SOURCE, credentials, timeout)
+        .unwrap();
+    let mut raw = UnixStream::connect(listener.path()).unwrap();
+    let mut endpoint = listener.accept().unwrap();
+    let mut target = receiver(REALM, PEER_TWO);
+    let before = target.receiver().state.clone();
+    let writer = std::thread::spawn(move || {
+        for byte in UNIX_FRAME_MAGIC {
+            if raw.write_all(&[byte]).is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(90));
+        }
+    });
+    let started = Instant::now();
+    assert!(matches!(
+        endpoint.receive_event(&mut target),
+        Err(UnixTransportError::Timeout)
+    ));
+    assert!(started.elapsed() < Duration::from_millis(330));
+    assert_eq!(target.receiver().state, before);
+    assert_eq!(endpoint.counters().frames_received, 0);
+    writer.join().unwrap();
 }
 
 fn receiver(realm: RealmId, local: NodeIdentity) -> SnapshotReceiver {
