@@ -38,6 +38,7 @@ test("exact audit change grammar excludes unsigned insertions and malformed crea
     (doc) => { doc.provenance[0].change.grid.revision = 3; },
     (doc) => { doc.provenance[0].change.grid.cells[0].thesis = "preloaded"; },
     (doc) => { doc.grid.extra = "unsigned"; },
+    (doc) => { doc.grid.cells[0].extra = "unsigned"; },
     (doc) => { doc.unsigned = "hidden"; },
     (doc) => { doc.chainTip = "f".repeat(64); },
   ];

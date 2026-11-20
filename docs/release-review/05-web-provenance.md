@@ -42,6 +42,14 @@ Original checkout: not modified; untracked `bridge.yml` preserved. Isolated work
 2. `DG05-FU-UI-ERROR-SEAM-20261120-B`: read-only inspect `web/app.mjs` and existing browser tests, deliver minimal app-owned corrective patch proposal plus reproducible import failure UI scenario. Do not edit `web/app.mjs` or shared tests; do not execute live browser/network.
 3. `DG05-FU-EXPORT-BUDGET-20261120-C`: independent local-only audit of worst-case JSONL/Markdown export size, Unicode, timestamp parsing and deterministic canonicalization; own verification report, no production edits, include quantitative memory/CPU/size observations and compatibility risks.
 
-All three nonempty prompts were admitted to the canonical OCP queue through `chatgpt-ops task add` (exit 0, state `queued`); the precise delivery status must be checked from task events rather than inferred from queueing.
+All three nonempty prompts were admitted to the canonical OCP queue through `chatgpt-ops task add` (exit 0, state `queued`). Explicit `chatgpt-ops task dispatch ID --json` results:
+
+| Task suffix | Dispatch | Evidence |
+| --- | --- | --- |
+| `...-A2` | exit 0, running | attempt `91e876099a5a4a0d8333123d038ccea2` |
+| `...-B` | exit 0, running | attempt `c7e160f39d8c4114850395dfb3772c3b` |
+| `...-C` | exit 1, still queued | `chatgpt-native: dispatch admission lock is busy`; `chatgpt-ops task show` confirmed queued, no receipt |
+
+No retry or alternate route was used to bypass the busy admission lock. The queued prompt is durable and requires normal operator scheduling.
 
 Merge order: after Lane 05 tests/review, merge this branch after any concurrent release changes touching `web/core.mjs`; app UI seam belongs to its owner/integrator, not this branch.
