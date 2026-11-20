@@ -87,6 +87,7 @@ Three narrowly owned prompts are preserved as executable files:
 
 - Live source HEAD at start: `25b4265de3afcd0847f22a4fe389b73e6662857a`.
 - Isolated branch: `agent/dg-room-identity-oracle-20261120`.
+- Artifact commit (all five deliverable files): `2267b7b208bf80758a3136582969500064d95392`; the final checkpoint records the final branch HEAD after this report records the artifact commit.
 - Source checkout contained pre-existing untracked `agent-prompts/`, `bridge.yml`, `docs/reviews/`, and `prompts/`; this lane did not modify the original checkout. Work was performed in the isolated managed worktree.
 - Changed paths in this branch are limited to this oracle, this report, and the three fallback follow-up prompt files.
 - No web implementation source, existing test, release workflow, or shared main file was edited.
