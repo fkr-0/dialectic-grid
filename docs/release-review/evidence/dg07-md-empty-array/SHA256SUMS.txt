@@ -1,0 +1,15 @@
+# SHA256 evidence manifest
+# Generated 2026-11-21; worktree HEAD 7f07e440acdb1cd5dc9b975ec1f69b23424e27e5
+# Node: v26.13.1
+# Re-run: node docs/release-review/evidence/dg07-md-empty-array/run-fixtures.mjs > docs/release-review/evidence/dg07-md-empty-array/fixture-results.json
+
+9d6b96d5474416766125f3b5e5e25a5873a73a0c125e8086223b1c60afc5466c  baseline:25b4265:web/analysis.mjs
+3a2ac5de0c09c6eff436cbce2c9cb14a33b636e84c15d2dc3fa3517054ec57e9  implementation:7f07e44:web/analysis.mjs
+f6589b733e18a1b4907f09e442f03dbff37cafd0f708af7cead8ccb536995dc4  web/app.mjs (identical blobs at baseline and implementation)
+ddf0445aea77198322ad63a0d81aeb46502682a9a6388e2ea9321abdc4bf8e42  tests/web_core.mjs (identical blobs at baseline and implementation)
+7a5c25a787215685bee35c884ecba8cb965994a8b674a9a84d36bcc181162a89  docs/release-review/07-fu-md-empty-array.md
+cfdeb2251c00bd34c43bc82240c73d3d51b304e32efbeb8d067b7cbe8d30a060  docs/release-review/evidence/dg07-md-empty-array/run-fixtures.mjs
+e027ceb2105c73ec9d63104debc05bb10ed62ff7d3de1380d7c1ea4be015d4c2  docs/release-review/evidence/dg07-md-empty-array/fixture-results.json
+8470f6d09c0183e9f558f0297178365b45f6c4873e146c7029e04ae35c286540  docs/release-review/evidence/dg07-md-empty-array/followups/DG07-MD-EMPTY-PROVIDER-SHAPE-EDGE-20261121-A.md
+2ee6cd29491e0d813d699ee9336cadd86e36e7fb459ee75d3beccf2ab7a5293b  docs/release-review/evidence/dg07-md-empty-array/followups/DG07-MD-EMPTY-DOM-RENDER-VISIBILITY-20261121-B.md
+552ef9032496d8f3e9793083f22c4ab93e0fd5a62633c283723d366536d6b77a  docs/release-review/evidence/dg07-md-empty-array/followups/DG07-MD-EMPTY-OBJECT-SERIALIZATION-20261121-C.md

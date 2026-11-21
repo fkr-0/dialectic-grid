@@ -1,0 +1,116 @@
+{
+  "commits": {
+    "baseline": "25b4265de3afcd0847f22a4fe389b73e6662857a",
+    "implementation": "7f07e440acdb1cd5dc9b975ec1f69b23424e27e5"
+  },
+  "fields": [
+    "unsupportedClaims",
+    "fallacies",
+    "counterarguments",
+    "evidenceAssessment",
+    "strengtheningSuggestions"
+  ],
+  "fixtureCount": 9,
+  "minimumRequired": 8,
+  "results": [
+    {
+      "fixture": "single-empty-unsupportedClaims",
+      "emptyFields": 1,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 4,
+      "markdownArrayHeadingRatio": "4/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "single-empty-fallacies",
+      "emptyFields": 1,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 4,
+      "markdownArrayHeadingRatio": "4/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "single-empty-counterarguments",
+      "emptyFields": 1,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 4,
+      "markdownArrayHeadingRatio": "4/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "single-empty-evidenceAssessment",
+      "emptyFields": 1,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 4,
+      "markdownArrayHeadingRatio": "4/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "single-empty-strengtheningSuggestions",
+      "emptyFields": 1,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 4,
+      "markdownArrayHeadingRatio": "4/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "all-five-empty",
+      "emptyFields": 5,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 0,
+      "markdownArrayHeadingRatio": "0/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "alternating-empty",
+      "emptyFields": 3,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 2,
+      "markdownArrayHeadingRatio": "2/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "two-empty-two-object-rest",
+      "emptyFields": 2,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 3,
+      "markdownArrayHeadingRatio": "3/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    },
+    {
+      "fixture": "all-five-nonempty-objects",
+      "emptyFields": 0,
+      "jsonFieldsPreserved": 5,
+      "markdownArrayHeadingsVisible": 5,
+      "markdownArrayHeadingRatio": "5/5",
+      "providerSectionVisible": true,
+      "summaryVisible": true
+    }
+  ],
+  "aggregate": {
+    "jsonFieldPresence": "all five fields preserved for every fixture",
+    "totalJsonFieldSlots": 45,
+    "totalMarkdownArrayHeadingsVisible": 30,
+    "aggregateMarkdownHeadingVisibility": "30/45",
+    "aggregateMarkdownHeadingVisibilityPercent": 66.67,
+    "allFiveEmptyFixtureVisibility": "0/5"
+  },
+  "assertions": [
+    "both pinned commits execute in-memory via data: modules",
+    "five array fields are tested empty individually while four are nonempty objects",
+    "all-empty, sparse mixed and all-nonempty object combinations tested",
+    "JSON retains all five array keys including []",
+    "Markdown shows a per-field heading only for nonempty arrays",
+    "nonempty object items are rendered verbatim through JSON.stringify",
+    "baseline and implementation JSON semanticProvider objects match for every fixture",
+    "baseline and implementation Markdown output match byte-for-byte for every fixture"
+  ]
+}
