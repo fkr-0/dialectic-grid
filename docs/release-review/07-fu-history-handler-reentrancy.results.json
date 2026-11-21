@@ -1,0 +1,444 @@
+{
+  "baseline": "25b4265",
+  "sourceSha256": "f6589b733e18a1b4907f09e442f03dbff37cafd0f708af7cead8ccb536995dc4",
+  "handlerSha256": "59d7633fa0ab2b7c227bcc6d03062388caee579e5a32fd3a9799664f3503b97c",
+  "cases": [
+    {
+      "name": "two-01",
+      "count": 2,
+      "order": [
+        0,
+        1
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 2,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R0",
+        "R0",
+        "R1",
+        "R1"
+      ],
+      "pass": true
+    },
+    {
+      "name": "two-10",
+      "count": 2,
+      "order": [
+        1,
+        0
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 2,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R1",
+        "R1",
+        "R0",
+        "R0"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-012",
+      "count": 3,
+      "order": [
+        0,
+        1,
+        2
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R0",
+        "R0",
+        "R1",
+        "R1",
+        "R2",
+        "R2"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-021",
+      "count": 3,
+      "order": [
+        0,
+        2,
+        1
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R0",
+        "R0",
+        "R2",
+        "R2",
+        "R1",
+        "R1"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-102",
+      "count": 3,
+      "order": [
+        1,
+        0,
+        2
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R1",
+        "R1",
+        "R0",
+        "R0",
+        "R2",
+        "R2"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-120",
+      "count": 3,
+      "order": [
+        1,
+        2,
+        0
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R1",
+        "R1",
+        "R2",
+        "R2",
+        "R0",
+        "R0"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-201",
+      "count": 3,
+      "order": [
+        2,
+        0,
+        1
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R2",
+        "R2",
+        "R0",
+        "R0",
+        "R1",
+        "R1"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-210",
+      "count": 3,
+      "order": [
+        2,
+        1,
+        0
+      ],
+      "reject": null,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R2",
+        "R2",
+        "R1",
+        "R1",
+        "R0",
+        "R0"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-reject-earliest",
+      "count": 3,
+      "order": [
+        0,
+        2,
+        1
+      ],
+      "reject": 0,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": null,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R1",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R2",
+        "R2",
+        "R1",
+        "R1"
+      ],
+      "pass": true
+    },
+    {
+      "name": "three-reject-latest",
+      "count": 3,
+      "order": [
+        2,
+        0,
+        1
+      ],
+      "reject": 1,
+      "chronology": [
+        {
+          "event": "start",
+          "disabled": true,
+          "pending": 3,
+          "exportEnabled": false
+        },
+        {
+          "event": "settle-2",
+          "disabled": false,
+          "report": "R2",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-0",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        },
+        {
+          "event": "settle-1",
+          "disabled": false,
+          "report": "R0",
+          "exportEnabled": true
+        }
+      ],
+      "exportIdentity": [
+        "R2",
+        "R2",
+        "R0",
+        "R0",
+        "R0",
+        "R0"
+      ],
+      "pass": true
+    },
+    {
+      "name": "guard-no-report",
+      "pass": true,
+      "downloads": 0
+    }
+  ],
+  "total": 11,
+  "status": "PASS"
+}
