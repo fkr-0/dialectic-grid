@@ -1,0 +1,219 @@
+{
+  "revision": "25b4265",
+  "results": [
+    {
+      "case": "grid",
+      "mutateError": null,
+      "analysisError": null,
+      "gridTitle": "FORGED-GRID",
+      "totalsCells": 1,
+      "cellKeys": [
+        "index",
+        "coordinate",
+        "populated",
+        "layers",
+        "structure",
+        "fallacies",
+        "evidence",
+        "strength",
+        "counterarguments",
+        "strengtheningSuggestions"
+      ],
+      "summary": "1 populated cell analyzed. 0 unsupported-claim signals and 0 possible fallacy signals detected. 0 cells lack an explicit antithesis; 0 lack a synthesis. Average heuristic argument-strength score: 90/100.",
+      "mode": "hybrid-api",
+      "providerError": null,
+      "sha256": {
+        "localJson": "9671753fe606f694d14500ca265c37396ee1e0799c4c80a8c3f796cd8b253e5d",
+        "localMarkdown": "afcd701b2373e0c145c796e38d7d9c3b136fcecfc7e1563ef8c766b35403121c",
+        "normalJson": "a3d0f88fd90dac371f6d7f780e6c880074233f4ff28de03024bbaf504f431f20",
+        "normalMarkdown": "89839fe7e9c8b3b56930aed5976ee413b03d1b20fe467fbfd0fe67645849f6f8",
+        "actualJson": "43379bd80f22668be0982f30d51d8a811073f45f6311ec81f52db17b27106c12",
+        "actualMarkdown": "ee76c91f10a1c3e22cc8dfab32ba0669f5a731e8035e21fe17b182834d778286"
+      },
+      "changedAgainstProviderNormal": {
+        "json": true,
+        "markdown": true
+      },
+      "changedAgainstLocal": {
+        "json": true,
+        "markdown": true
+      }
+    },
+    {
+      "case": "totals",
+      "mutateError": null,
+      "analysisError": null,
+      "gridTitle": "Alias fixture",
+      "totalsCells": 9999,
+      "cellKeys": [
+        "index",
+        "coordinate",
+        "populated",
+        "layers",
+        "structure",
+        "fallacies",
+        "evidence",
+        "strength",
+        "counterarguments",
+        "strengtheningSuggestions"
+      ],
+      "summary": "1 populated cell analyzed. 0 unsupported-claim signals and 0 possible fallacy signals detected. 0 cells lack an explicit antithesis; 0 lack a synthesis. Average heuristic argument-strength score: 90/100.",
+      "mode": "hybrid-api",
+      "providerError": null,
+      "sha256": {
+        "localJson": "9671753fe606f694d14500ca265c37396ee1e0799c4c80a8c3f796cd8b253e5d",
+        "localMarkdown": "afcd701b2373e0c145c796e38d7d9c3b136fcecfc7e1563ef8c766b35403121c",
+        "normalJson": "a3d0f88fd90dac371f6d7f780e6c880074233f4ff28de03024bbaf504f431f20",
+        "normalMarkdown": "89839fe7e9c8b3b56930aed5976ee413b03d1b20fe467fbfd0fe67645849f6f8",
+        "actualJson": "c37f126f4013535e3f3c7df919fdef03b868637988dc4d6f3f6c0d00415eebc9",
+        "actualMarkdown": "b09b1b09f4fa764f57a4812b57aeb94a017f61032285361a9086e0dea7b282f3"
+      },
+      "changedAgainstProviderNormal": {
+        "json": true,
+        "markdown": true
+      },
+      "changedAgainstLocal": {
+        "json": true,
+        "markdown": true
+      }
+    },
+    {
+      "case": "nested_cells",
+      "mutateError": null,
+      "analysisError": null,
+      "gridTitle": "Alias fixture",
+      "totalsCells": 1,
+      "cellKeys": [
+        "index",
+        "coordinate",
+        "populated",
+        "layers",
+        "structure",
+        "fallacies",
+        "evidence",
+        "strength",
+        "counterarguments",
+        "strengtheningSuggestions",
+        "thesis"
+      ],
+      "summary": "1 populated cell analyzed. 0 unsupported-claim signals and 0 possible fallacy signals detected. 0 cells lack an explicit antithesis; 0 lack a synthesis. Average heuristic argument-strength score: 90/100.",
+      "mode": "hybrid-api",
+      "providerError": null,
+      "sha256": {
+        "localJson": "9671753fe606f694d14500ca265c37396ee1e0799c4c80a8c3f796cd8b253e5d",
+        "localMarkdown": "afcd701b2373e0c145c796e38d7d9c3b136fcecfc7e1563ef8c766b35403121c",
+        "normalJson": "a3d0f88fd90dac371f6d7f780e6c880074233f4ff28de03024bbaf504f431f20",
+        "normalMarkdown": "89839fe7e9c8b3b56930aed5976ee413b03d1b20fe467fbfd0fe67645849f6f8",
+        "actualJson": "5e840186276b6181ad6dffc14a5353dea83a3b7709a1c062d192501392562d33",
+        "actualMarkdown": "34708b64bc9a47b6e4efe57ed940c39d379f9103bd8db718a842eb682f012b3a"
+      },
+      "changedAgainstProviderNormal": {
+        "json": true,
+        "markdown": true
+      },
+      "changedAgainstLocal": {
+        "json": true,
+        "markdown": true
+      }
+    },
+    {
+      "case": "summary",
+      "mutateError": null,
+      "analysisError": null,
+      "gridTitle": "Alias fixture",
+      "totalsCells": 1,
+      "cellKeys": [
+        "index",
+        "coordinate",
+        "populated",
+        "layers",
+        "structure",
+        "fallacies",
+        "evidence",
+        "strength",
+        "counterarguments",
+        "strengtheningSuggestions"
+      ],
+      "summary": "FORGED-SUMMARY",
+      "mode": "hybrid-api",
+      "providerError": null,
+      "sha256": {
+        "localJson": "9671753fe606f694d14500ca265c37396ee1e0799c4c80a8c3f796cd8b253e5d",
+        "localMarkdown": "afcd701b2373e0c145c796e38d7d9c3b136fcecfc7e1563ef8c766b35403121c",
+        "normalJson": "a3d0f88fd90dac371f6d7f780e6c880074233f4ff28de03024bbaf504f431f20",
+        "normalMarkdown": "89839fe7e9c8b3b56930aed5976ee413b03d1b20fe467fbfd0fe67645849f6f8",
+        "actualJson": "9705e4fceec566d7378f437b1054f6c9ae041777a20ecf052725a7672437254d",
+        "actualMarkdown": "b640b6cad760f0ebd41c6cae393367868bb5c561e0754a3be90054b55b40d361"
+      },
+      "changedAgainstProviderNormal": {
+        "json": true,
+        "markdown": true
+      },
+      "changedAgainstLocal": {
+        "json": true,
+        "markdown": true
+      }
+    },
+    {
+      "case": "shallow_frozen",
+      "mutateError": null,
+      "analysisError": "TypeError:Cannot assign to read only property 'semanticProvider' of object '#<Object>'",
+      "gridTitle": null,
+      "totalsCells": null,
+      "cellKeys": [],
+      "summary": null,
+      "mode": null,
+      "providerError": null,
+      "sha256": {
+        "localJson": "9671753fe606f694d14500ca265c37396ee1e0799c4c80a8c3f796cd8b253e5d",
+        "localMarkdown": "afcd701b2373e0c145c796e38d7d9c3b136fcecfc7e1563ef8c766b35403121c",
+        "normalJson": "a3d0f88fd90dac371f6d7f780e6c880074233f4ff28de03024bbaf504f431f20",
+        "normalMarkdown": "89839fe7e9c8b3b56930aed5976ee413b03d1b20fe467fbfd0fe67645849f6f8",
+        "actualJson": null,
+        "actualMarkdown": null
+      },
+      "changedAgainstProviderNormal": {
+        "json": true,
+        "markdown": true
+      },
+      "changedAgainstLocal": {
+        "json": true,
+        "markdown": true
+      }
+    },
+    {
+      "case": "deep_frozen",
+      "mutateError": "TypeError:Cannot assign to read only property 'title' of object '#<Object>'",
+      "analysisError": "TypeError:Cannot assign to read only property 'semanticProvider' of object '#<Object>'",
+      "gridTitle": null,
+      "totalsCells": null,
+      "cellKeys": [],
+      "summary": null,
+      "mode": null,
+      "providerError": null,
+      "sha256": {
+        "localJson": "9671753fe606f694d14500ca265c37396ee1e0799c4c80a8c3f796cd8b253e5d",
+        "localMarkdown": "afcd701b2373e0c145c796e38d7d9c3b136fcecfc7e1563ef8c766b35403121c",
+        "normalJson": "a3d0f88fd90dac371f6d7f780e6c880074233f4ff28de03024bbaf504f431f20",
+        "normalMarkdown": "89839fe7e9c8b3b56930aed5976ee413b03d1b20fe467fbfd0fe67645849f6f8",
+        "actualJson": null,
+        "actualMarkdown": null
+      },
+      "changedAgainstProviderNormal": {
+        "json": true,
+        "markdown": true
+      },
+      "changedAgainstLocal": {
+        "json": true,
+        "markdown": true
+      }
+    }
+  ],
+  "counters": {
+    "cases": 6,
+    "corruptedReports": 4,
+    "corruptedMarkdown": 4,
+    "analysisFailures": 2,
+    "mutationErrors": 1
+  }
+}
