@@ -443,6 +443,10 @@ async function runAnalysis() {
   try {
     analysisReport = await analyzeGrid(workspace.snapshot(), { provider: analysisProvider() });
     renderAnalysis();
+    if (analysisReport.providerError) {
+      status(analysisReport.providerError, "error");
+      return;
+    }
     status(
       analysisReport.engine.mode === "hybrid-api"
         ? "Local analysis and API semantic supplement completed."

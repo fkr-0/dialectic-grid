@@ -17,20 +17,60 @@ function clamp(value, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
 
-// Settles with the body read, or with AbortError if the read is still pending at the
-// deadline. The read is started before abort is considered, so an already-settled
-// body wins a same-tick race, while a reader that ignores the signal cannot hang.
-function readBodyUntilAbort(readBody, signal) {
-  if (!signal) return Promise.resolve().then(readBody);
+// Settles with the pending operation, or with AbortError if it is still pending at the
+// deadline. It is started before abort is considered, so an already-settled result
+// wins a same-tick race, while a transport that ignores the signal cannot hang.
+function untilAbort(start, signal) {
+  if (!signal) return Promise.resolve().then(start);
   return new Promise((resolve, reject) => {
     const aborted = () => queueMicrotask(() => reject(Object.assign(new Error("request aborted"), { name: "AbortError" })));
     const cleanup = () => signal.removeEventListener("abort", aborted);
-    Promise.resolve(readBody()).then(
+    Promise.resolve(start()).then(
       value => { cleanup(); resolve(value); },
       error => { cleanup(); reject(error); });
     if (signal.aborted) aborted();
     else signal.addEventListener("abort", aborted, { once: true });
   });
+}
+
+function assertResponseSize(bytes) {
+  if (bytes > MAX_PROVIDER_RESPONSE_BYTES) throw new Error("AI endpoint response is too large");
+}
+
+// Reads a byte stream up to MAX_PROVIDER_RESPONSE_BYTES and cancels it beyond that:
+// an error when the whole body is needed, the leading part when only an excerpt is.
+async function readStream(body, signal, { truncate = false } = {}) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await untilAbort(() => reader.read(), signal);
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (truncate && bytes > MAX_PROVIDER_RESPONSE_BYTES) {
+        text += decoder.decode(value.subarray(0, value.byteLength - (bytes - MAX_PROVIDER_RESPONSE_BYTES)), { stream: true });
+        Promise.resolve(reader.cancel()).catch(() => {});
+        return text;
+      }
+      assertResponseSize(bytes);
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch (error) {
+    Promise.resolve(reader.cancel()).catch(() => {});
+    throw error;
+  }
+}
+
+async function readProviderBody(response, signal) {
+  if (typeof response.body?.getReader === "function") return readStream(response.body, signal);
+  // Injected transports without a stream can only be measured after the read.
+  const text = typeof response.text === "function"
+    ? await untilAbort(() => response.text(), signal)
+    : JSON.stringify(await untilAbort(() => response.json(), signal));
+  assertResponseSize(new TextEncoder().encode(text).byteLength);
+  return text;
 }
 
 function normalizeSpace(value) {
@@ -545,7 +585,7 @@ export async function analyzeGrid(snapshot, { provider = null, now = () => new D
     } catch (error) {
       report.semanticProvider = null;
       report.providerError = "Remote analysis unavailable; local results preserved (" +
-        (error?.name === "AbortError" ? "timeout" : "invalid response or connection failure") + ").";
+        (error instanceof Error && error.message === "AI endpoint timed out" ? "timeout" : "invalid response or connection failure") + ").";
       report.engine.mode = "local";
     }
   }
@@ -625,7 +665,7 @@ export function createOpenAICompatibleProvider({
       try {
         const headers = { "content-type": "application/json" };
         if (apiKey) headers.authorization = "Bearer " + apiKey;
-        const response = await fetchImpl(url, {
+        const response = await untilAbort(() => fetchImpl(url, {
           method: "POST",
           headers,
           signal: controller?.signal,
@@ -641,21 +681,20 @@ export function createOpenAICompatibleProvider({
               { role: "user", content: providerPrompt(snapshot, localReport) },
             ],
           }),
-        });
+        }), controller?.signal);
         if (!response?.ok) {
           let detail = "";
           try {
-            detail = excerpt(await readBodyUntilAbort(() => response.text(), controller?.signal), 240);
+            const text = typeof response.body?.getReader === "function"
+              ? await readStream(response.body, controller?.signal, { truncate: true })
+              : await untilAbort(() => response.text(), controller?.signal);
+            detail = excerpt(text, 240);
           } catch {
             detail = "";
           }
           throw new Error("AI endpoint failed with HTTP " + response?.status + (detail ? ": " + detail : ""));
         }
-        // Compatibility with injected test transports that expose json() only.
-        const raw = typeof response.text === "function"
-          ? await readBodyUntilAbort(() => response.text(), controller?.signal)
-          : JSON.stringify(await readBodyUntilAbort(() => response.json(), controller?.signal));
-        if (raw.length > MAX_PROVIDER_RESPONSE_BYTES) throw new Error("AI endpoint response is too large");
+        const raw = await readProviderBody(response, controller?.signal);
         const payload = JSON.parse(raw);
         return parseJsonObject(extractAssistantContent(payload));
       } catch (error) {

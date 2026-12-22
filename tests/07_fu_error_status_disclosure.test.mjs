@@ -58,13 +58,13 @@ test("long response body is truncated but still leaks prefix", async () => {
   assert.ok(value.message.length < 300);
   assert.equal(value.texts, 1);
 });
-test("analyzeGrid rejects provider error; successful exports exclude prior failed body's secrets", async () => {
+test("analyzeGrid keeps provider error text out of the report and its exports", async () => {
   const observed = { fetches: 0, texts: 0 };
   const provider = make(fake({ status: 403, body: '{"credential":"private-error-secret"}' }, observed), observed);
-  await assert.rejects(analyzeGrid(snapshot, { provider }), /private-error-secret/);
+  const report = await analyzeGrid(snapshot, { provider });
   assert.equal(observed.texts, 1);
-  const report = await analyzeGrid(snapshot);
-  assert.doesNotMatch(analysisReportToJson(report), /private-error-secret|providerError/);
-  assert.doesNotMatch(analysisReportToMarkdown(report), /private-error-secret|providerError/);
+  assert.match(report.providerError, /local results preserved/);
+  assert.doesNotMatch(analysisReportToJson(report), /private-error-secret/);
+  assert.doesNotMatch(analysisReportToMarkdown(report), /private-error-secret/);
   assert.equal(report.semanticProvider, null);
 });

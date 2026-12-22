@@ -70,7 +70,7 @@ await rejected("prototype-shaped own key on record", payload(d => { Object.defin
 await rejected("explicit constructor own key", payload(d => { d.provenance[0].constructor = "poison"; }), /fields are invalid/);
 await rejected("nested audit change mutation", payload(d => { d.provenance[1].change.after.thesis = "tampered"; }), /hash mismatch/);
 await rejected("NaN-like grid revision string", payload(d => { d.grid.revision = "NaN"; }), /grid revision is invalid/);
-await rejected("noninteger 1e309 dimension parsed as Infinity", '{"schema":"dialectic-grid/web-v2","grid":{"title":"X","rows":1e309,"columns":1,"revision":0,"cells":[]},"provenance":[],"chainTip":""}', /rows must be an integer/);
+await rejected("noninteger 1e309 dimension parsed as Infinity", '{"schema":"dialectic-grid/web-v2","grid":{"title":"X","rows":1e309,"columns":1,"revision":0,"cells":[]},"provenance":[],"chainTip":""}', /document fields are invalid/);
 await rejected("replay mismatch despite intact hash chain", payload(d => { d.grid.cells[0].thesis = "changed"; }), /does not match immutable provenance replay/);
 await rejected("chain tip mismatch", payload(d => { d.chainTip = "0".repeat(64); }), /chain tip/);
 await rejected("invalid change type with unchanged hash", payload(d => { d.provenance[0].change = []; }), /hash mismatch|audit/);

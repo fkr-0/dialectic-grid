@@ -20,12 +20,12 @@ function raceDeadline(operation, timeoutMs, onTimeout = () => {}) {
   return Promise.race([operation, deadline]).finally(() => clearTimeout(timer));
 }
 
-test("fetch promise that ignores its AbortSignal is not bounded by configured timeout", async () => {
+test("fetch promise that ignores its AbortSignal is bounded by the configured timeout", async () => {
   let observedSignal;
   const provider = makeProvider((_url, options) => { observedSignal = options.signal; return new Promise(() => {}); });
   const outcome = await observe(provider.analyze({ snapshot, localReport }), 45);
   assert.equal(observedSignal?.aborted, true);
-  assert.equal(outcome, "still-pending", "await fetchImpl is not raced against the deadline");
+  assert.notEqual(outcome, "still-pending");
 });
 
 test("a deadline race bounds an abort-ignoring fetch without waiting for it", async () => {
@@ -49,16 +49,16 @@ test("a deadline race observes a late fetch rejection after timeout", async () =
   } finally { process.off("unhandledRejection", onUnhandled); }
 });
 
-test("late fetch rejection is observed only when fetch eventually rejects, not at timeout", async () => {
+test("late fetch rejection after the deadline does not replace the timeout", async () => {
   let observedSignal;
   const started = Date.now();
   const provider = makeProvider((_url, options) => {
     observedSignal = options.signal;
     return new Promise((_resolve, reject) => setTimeout(() => reject(new Error("late transport rejection")), 38));
   }, 8);
-  await assert.rejects(provider.analyze({ snapshot, localReport }), /late transport rejection/);
+  await assert.rejects(provider.analyze({ snapshot, localReport }), /AI endpoint timed out/);
   assert.equal(observedSignal?.aborted, true);
-  assert.ok(Date.now() - started >= 30, "settlement follows the late rejection rather than the 8ms deadline");
+  assert.ok(Date.now() - started < 35, "settles at the deadline");
 });
 
 test("analyze ignores a caller AbortSignal and owns only an internal timeout signal", async () => {

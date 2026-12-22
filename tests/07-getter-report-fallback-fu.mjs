@@ -191,12 +191,11 @@ for (const scenario of scenarios) {
   });
 }
 
-test(`${legacyBaseline ? "baseline" : "candidate"}: a rejection object's throwing name getter is not protected by the catch`, async () => {
+test("a rejection object's throwing name getter cannot escape the fallback", { skip: legacyBaseline }, async () => {
   const thrown = Object.defineProperty({}, "name", {
     get() { throw new Error("PRIVATE_ERROR_NAME_GETTER_SENTINEL"); },
   });
   const provider = { async analyze() { throw thrown; } };
-  // Candidate currently re-enters the catch through error?.name; the baseline
-  // simply propagates the provider rejection. This is a documented open edge.
-  await assert.rejects(() => analyzeGrid(snapshot, { provider, now: fixedNow }));
+  const report = await analyzeGrid(snapshot, { provider, now: fixedNow });
+  assertPreservedReport(report, await localBaseline());
 });

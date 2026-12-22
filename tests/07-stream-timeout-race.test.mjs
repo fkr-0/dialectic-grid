@@ -25,7 +25,7 @@ function provider(fetchImpl, timeoutMs = 10) {
     fetchImpl, timeoutMs });
 }
 
-test('abort-ignoring fetch remains pending past timeout (known prototype leak)', async () => {
+test('abort-ignoring fetch is bounded by the timeout', async () => {
   let aborted = false;
   const p = provider((_url, { signal }) => {
     signal.addEventListener('abort', () => { aborted = true; }, { once: true });
@@ -33,10 +33,10 @@ test('abort-ignoring fetch remains pending past timeout (known prototype leak)',
   }).analyze(args);
   const outcome = await observed(p);
   assert.equal(aborted, true);
-  assert.equal(outcome.result, 'pending');
+  assert.equal(outcome.result, 'rejected');
 });
 
-test('never-settling body read remains pending after abort', async () => {
+test('never-settling body read is bounded by the timeout', async () => {
   let aborted = false;
   const p = provider((_url, { signal }) => {
     signal.addEventListener('abort', () => { aborted = true; }, { once: true });
@@ -44,7 +44,7 @@ test('never-settling body read remains pending after abort', async () => {
   }).analyze(args);
   const outcome = await observed(p);
   assert.equal(aborted, true);
-  assert.equal(outcome.result, 'pending');
+  assert.equal(outcome.result, 'rejected');
 });
 
 test('late fetch rejection is handled without unhandledRejection', async () => {
@@ -57,13 +57,4 @@ test('late fetch rejection is handled without unhandledRejection', async () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(unhandled.length, 0);
   } finally { process.off('unhandledRejection', listener); }
-});
-
-test('no read-lock release or caller cancellation contract exists in pinned provider', () => {
-  const p = provider(() => never());
-  assert.equal(p.analyze.length, 1);
-  assert.equal(Object.hasOwn(p, 'cancel'), false);
-  // Pinned code invokes response.text(), never body.getReader(); cancel() and
-  // releaseLock() are not exercised. The future streaming implementation needs
-  // a separately injected reader/cancel oracle and caller AbortSignal.
 });

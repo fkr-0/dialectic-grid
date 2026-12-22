@@ -194,6 +194,14 @@ export class AuditTrail {
 export class GridWorkspace {
   #grid;
   #audit;
+  #tail = Promise.resolve();
+
+  // Mutations hash asynchronously, so they and the reads that verify them run one at a time.
+  #serialize(task) {
+    const result = this.#tail.then(task);
+    this.#tail = result.catch(() => {});
+    return result;
+  }
 
   constructor(grid, audit) {
     this.#grid = grid;
@@ -241,52 +249,62 @@ export class GridWorkspace {
   }
 
   async editCell(index, values, { author = "local-player", timestamp } = {}) {
-    if (!Number.isInteger(index) || index < 0 || index >= this.#grid.cells.length) throw new Error("cell index is outside the grid");
     assertText(author, "author", { max: 64 });
     const after = validateCell(values);
-    const before = clone(this.#grid.cells[index]);
-    if (JSON.stringify(before) === JSON.stringify(after)) return false;
-    const row = Math.floor(index / this.#grid.columns) + 1;
-    const column = (index % this.#grid.columns) + 1;
-    const nextRevision = this.#grid.revision + 1;
-    const change = { kind: "edit-cell", index, before, after: clone(after), baseRevision: this.#grid.revision, revision: nextRevision };
-    await this.#audit.append({ timestamp, author, description: `edit cell ${row},${column}`, change });
-    this.#grid.cells[index] = after;
-    this.#grid.revision = nextRevision;
-    return true;
+    return this.#serialize(async () => {
+      if (!Number.isInteger(index) || index < 0 || index >= this.#grid.cells.length) throw new Error("cell index is outside the grid");
+      const before = clone(this.#grid.cells[index]);
+      if (JSON.stringify(before) === JSON.stringify(after)) return false;
+      const row = Math.floor(index / this.#grid.columns) + 1;
+      const column = (index % this.#grid.columns) + 1;
+      const nextRevision = this.#grid.revision + 1;
+      const change = { kind: "edit-cell", index, before, after: clone(after), baseRevision: this.#grid.revision, revision: nextRevision };
+      await this.#audit.append({ timestamp, author, description: `edit cell ${row},${column}`, change });
+      this.#grid.cells[index] = after;
+      this.#grid.revision = nextRevision;
+      return true;
+    });
   }
 
   async resize(rows, columns, { author = "local-player", timestamp } = {}) {
     assertText(author, "author", { max: 64 });
     assertDimension(rows, "rows");
     assertDimension(columns, "columns");
-    if (rows === this.#grid.rows && columns === this.#grid.columns) return false;
-    const before = { rows: this.#grid.rows, columns: this.#grid.columns };
-    const after = { rows, columns };
-    const next = resizedGrid(this.#grid, rows, columns);
-    const nextRevision = this.#grid.revision + 1;
-    const change = { kind: "resize-grid", before, after, baseRevision: this.#grid.revision, revision: nextRevision };
-    await this.#audit.append({
-      timestamp,
-      author,
-      description: `resize grid ${before.rows}x${before.columns} -> ${rows}x${columns}`,
-      change,
+    return this.#serialize(async () => {
+      if (rows === this.#grid.rows && columns === this.#grid.columns) return false;
+      const before = { rows: this.#grid.rows, columns: this.#grid.columns };
+      const after = { rows, columns };
+      const next = resizedGrid(this.#grid, rows, columns);
+      const nextRevision = this.#grid.revision + 1;
+      const change = { kind: "resize-grid", before, after, baseRevision: this.#grid.revision, revision: nextRevision };
+      await this.#audit.append({
+        timestamp,
+        author,
+        description: `resize grid ${before.rows}x${before.columns} -> ${rows}x${columns}`,
+        change,
+      });
+      next.revision = nextRevision;
+      this.#grid = next;
+      return true;
     });
-    next.revision = nextRevision;
-    this.#grid = next;
-    return true;
   }
 
-  async verify() {
+  async #verifyNow() {
     await this.#audit.verify();
     const replayed = replayAudit(this.#audit.records());
     if (JSON.stringify(replayed) !== JSON.stringify(this.#grid)) throw new Error("grid state diverges from provenance replay");
     return true;
   }
 
+  async verify() {
+    return this.#serialize(() => this.#verifyNow());
+  }
+
   async exportDocument() {
-    await this.verify();
-    return { schema: WEB_SCHEMA, exportedAt: new Date().toISOString(), grid: this.snapshot(), provenance: this.provenance(), chainTip: this.chainTip };
+    return this.#serialize(async () => {
+      await this.#verifyNow();
+      return { schema: WEB_SCHEMA, exportedAt: new Date().toISOString(), grid: this.snapshot(), provenance: this.provenance(), chainTip: this.chainTip };
+    });
   }
 
   async exportJson() {
@@ -294,13 +312,11 @@ export class GridWorkspace {
   }
 
   async exportAuditJsonl() {
-    return this.#audit.jsonl();
+    return this.#serialize(() => this.#audit.jsonl());
   }
 
   async exportMarkdown() {
-    await this.verify();
-    const grid = this.snapshot();
-    const records = this.provenance();
+    const { grid, provenance: records, chainTip } = await this.exportDocument();
     const populated = grid.cells
       .map((cell, index) => ({ cell, index }))
       .filter(({ cell }) => cellHasContent(cell));
@@ -311,7 +327,7 @@ export class GridWorkspace {
       `- Revision: ${grid.revision}`,
       `- Populated cells: ${populated.length}`,
       `- Provenance records: ${records.length}`,
-      `- Chain tip: \`${this.chainTip}\``,
+      `- Chain tip: \`${chainTip}\``,
       "",
     ];
     if (!populated.length) {

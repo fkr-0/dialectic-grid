@@ -44,48 +44,33 @@ const failed = (status, text) => ({ ok: false, status, text: async () => text })
 const run = async (h, response) => { h.context.setFetch(fake(response)); await h.context.runAnalysis(); };
 const exported = async (h, button) => { h.context[button](); return h.blobs.at(-1)?.text(); };
 
-test('HTTP 401 secret body appears as plain UI status text', async () => {
-  const h = uiHarness(); await run(h, failed(401, 'server_secret=ALPHA_TOKEN'));
-  assert.match(h.$('#status').textContent, /HTTP 401: server_secret=ALPHA_TOKEN/);
+function assertFallbackShown(h, secret) {
+  assert.match(h.$('#status').textContent, /Remote analysis unavailable; local results preserved/);
   assert.equal(h.$('#status').dataset.kind, 'error');
-  assert.equal(h.context.state(), null);
+  assert.doesNotMatch(h.$('#status').textContent, secret);
+  assert.equal(h.context.state().engine.mode, 'local');
+}
+
+test('HTTP error body never reaches the status line or exports', async () => {
+  const h = uiHarness(); await run(h, failed(401, 'server_secret=ALPHA_TOKEN'));
+  assertFallbackShown(h, /ALPHA_TOKEN/);
+  assert.doesNotMatch(await exported(h, 'exportAnalysisJson'), /ALPHA_TOKEN/);
+  assert.doesNotMatch(await exported(h, 'exportAnalysisMarkdown'), /ALPHA_TOKEN/);
 });
 
-test('HTTP 500 markup is assigned via textContent, not parsed as HTML', async () => {
-  const h = uiHarness(); await run(h, failed(500, '<img src=x onerror=alert(1)>'));
-  assert.match(h.$('#status').textContent, /<img src=x onerror=alert\(1\)>/);
-  assert.equal(h.$('#status').children.length, 0);
-});
-
-test('HTTP error detail is truncated, but prefix is still disclosed', async () => {
-  const h = uiHarness(); await run(h, failed(429, 'TOKEN_PREFIX_' + 'Z'.repeat(600)));
-  assert.match(h.$('#status').textContent, /TOKEN_PREFIX_/);
-  assert.ok(h.$('#status').textContent.length < 310);
-});
-
-test('successful hybrid report survives later HTTP failure and both exports remain stale', async () => {
+test('a later failure replaces the earlier semantic supplement', async () => {
   const h = uiHarness(); await run(h, good);
-  assert.equal(h.context.state().engine.mode, 'hybrid-api');
-  assert.equal(h.$('#export-analysis-json').disabled, false);
-  assert.equal(h.$('#export-analysis-markdown').disabled, false);
   await run(h, failed(503, 'LEAK_BETA'));
-  assert.match(h.$('#status').textContent, /LEAK_BETA/);
-  assert.equal(h.context.state().semanticProvider.summary, 'SAFE_SUCCESS');
-  assert.equal(h.$('#analysis-semantic').children[1].textContent, 'SAFE_SUCCESS');
-  assert.equal(h.$('#export-analysis-json').disabled, false);
-  assert.equal(h.$('#export-analysis-markdown').disabled, false);
-  assert.match(await exported(h, 'exportAnalysisJson'), /SAFE_SUCCESS/);
-  assert.match(await exported(h, 'exportAnalysisMarkdown'), /SAFE_SUCCESS/);
-  assert.equal(h.blobs.length, 2);
+  assertFallbackShown(h, /LEAK_BETA/);
+  assert.equal(h.context.state().semanticProvider, null);
+  assert.doesNotMatch(await exported(h, 'exportAnalysisJson'), /SAFE_SUCCESS|LEAK_BETA/);
 });
 
-test('failed network fetch retains old report and both exports', async () => {
-  const h = uiHarness(); await run(h, good);
+test('failed network fetch is reported without its error text', async () => {
+  const h = uiHarness();
   h.context.setFetch(async () => { throw Error('NETWORK_SENTINEL'); });
   await h.context.runAnalysis();
-  assert.match(h.$('#status').textContent, /NETWORK_SENTINEL/);
-  assert.match(await exported(h, 'exportAnalysisJson'), /SAFE_SUCCESS/);
-  assert.match(await exported(h, 'exportAnalysisMarkdown'), /SAFE_SUCCESS/);
+  assertFallbackShown(h, /NETWORK_SENTINEL/);
 });
 
 test('explicit invalidateAnalysis clears report and disables exports', async () => {
