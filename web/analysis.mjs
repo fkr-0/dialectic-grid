@@ -17,6 +17,22 @@ function clamp(value, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
 
+function readBodyUntilAbort(readBody, signal) {
+  if (!signal) return Promise.resolve().then(readBody);
+  return new Promise((resolve, reject) => {
+    const aborted = () => {
+      signal.removeEventListener("abort", aborted);
+      reject(Object.assign(new Error("request aborted"), { name: "AbortError" }));
+    };
+    if (signal.aborted) return aborted();
+    signal.addEventListener("abort", aborted, { once: true });
+    if (signal.aborted) aborted();
+    Promise.resolve().then(() => signal.aborted ? undefined : readBody())
+      .then(value => { signal.removeEventListener("abort", aborted); resolve(value); },
+        error => { signal.removeEventListener("abort", aborted); reject(error); });
+  });
+}
+
 function normalizeSpace(value) {
   return String(value ?? "").replace(/\s+/g, " ").trim();
 }
@@ -629,14 +645,14 @@ export function createOpenAICompatibleProvider({
         if (!response?.ok) {
           let detail = "";
           try {
-            detail = excerpt(await response.text(), 240);
+            detail = excerpt(await readBodyUntilAbort(() => response.text(), controller?.signal), 240);
           } catch {
             detail = "";
           }
           throw new Error("AI endpoint failed with HTTP " + response?.status + (detail ? ": " + detail : ""));
         }
         // Compatibility with injected test transports that expose json() only.
-        const raw = typeof response.text === "function" ? await response.text() : JSON.stringify(await response.json());
+        const raw = await readBodyUntilAbort(async () => typeof response.text === "function" ? response.text() : JSON.stringify(await response.json()), controller?.signal);
         if (raw.length > MAX_PROVIDER_RESPONSE_BYTES) throw new Error("AI endpoint response is too large");
         const payload = JSON.parse(raw);
         return parseJsonObject(extractAssistantContent(payload));
