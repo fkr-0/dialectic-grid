@@ -1,0 +1,374 @@
+{
+  "baseline": "25b4265de3afcd0847f22a4fe389b73e6662857a",
+  "candidate": "7f07e440acdb1cd5dc9b975ec1f69b23424e27e5",
+  "appHashes": {
+    "baseline": "f6589b733e18a1b4907f09e442f03dbff37cafd0f708af7cead8ccb536995dc4",
+    "candidate": "f6589b733e18a1b4907f09e442f03dbff37cafd0f708af7cead8ccb536995dc4"
+  },
+  "handlerHashes": {
+    "baseline": "59d7633fa0ab2b7c227bcc6d03062388caee579e5a32fd3a9799664f3503b97c",
+    "candidate": "59d7633fa0ab2b7c227bcc6d03062388caee579e5a32fd3a9799664f3503b97c"
+  },
+  "records": [
+    {
+      "revision": "baseline",
+      "case": "local-resolve",
+      "sourceSha256": "9d6b96d5474416766125f3b5e5e25a5873a73a0c125e8086223b1c60afc5466c",
+      "pendingReport": "FIRST",
+      "postReport": "SECOND",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4341,
+          "sha256": "c9d0596d3a56761c458ee2aa0caddd0c06202710d9811123b3fc9241d5995de3"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1602,
+          "sha256": "640650cf44faa685535b74b3806bae92c89d9866e2445d7f0506c7bd84a2cd23"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Local explainable argument analysis completed.",
+        "kind": "good"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Local explainable argument analysis completed."
+      ]
+    },
+    {
+      "revision": "baseline",
+      "case": "local-reject",
+      "sourceSha256": "9d6b96d5474416766125f3b5e5e25a5873a73a0c125e8086223b1c60afc5466c",
+      "pendingReport": "FIRST",
+      "postReport": "FIRST",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4341,
+          "sha256": "c9d0596d3a56761c458ee2aa0caddd0c06202710d9811123b3fc9241d5995de3"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1602,
+          "sha256": "640650cf44faa685535b74b3806bae92c89d9866e2445d7f0506c7bd84a2cd23"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Analysis failed: deterministic rejection",
+        "kind": "error"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Analysis failed: deterministic rejection"
+      ]
+    },
+    {
+      "revision": "baseline",
+      "case": "hybrid-resolve",
+      "sourceSha256": "9d6b96d5474416766125f3b5e5e25a5873a73a0c125e8086223b1c60afc5466c",
+      "pendingReport": "FIRST",
+      "postReport": "SECOND",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4523,
+          "sha256": "32a6552a72d08131e02675845e431f586e332dbb88895c268486ca2a40cac730"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1654,
+          "sha256": "e9e6c531e8ae2bacf0978ce5f390030d977c8f95e7ce884d3145f0b6a3cd16fe"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Local explainable argument analysis completed.",
+        "kind": "good"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Local explainable argument analysis completed."
+      ]
+    },
+    {
+      "revision": "baseline",
+      "case": "hybrid-reject",
+      "sourceSha256": "9d6b96d5474416766125f3b5e5e25a5873a73a0c125e8086223b1c60afc5466c",
+      "pendingReport": "FIRST",
+      "postReport": "FIRST",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4523,
+          "sha256": "32a6552a72d08131e02675845e431f586e332dbb88895c268486ca2a40cac730"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1654,
+          "sha256": "e9e6c531e8ae2bacf0978ce5f390030d977c8f95e7ce884d3145f0b6a3cd16fe"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Analysis failed: deterministic rejection",
+        "kind": "error"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Analysis failed: deterministic rejection"
+      ]
+    },
+    {
+      "revision": "candidate",
+      "case": "local-resolve",
+      "sourceSha256": "3a2ac5de0c09c6eff436cbce2c9cb14a33b636e84c15d2dc3fa3517054ec57e9",
+      "pendingReport": "FIRST",
+      "postReport": "SECOND",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4341,
+          "sha256": "c9d0596d3a56761c458ee2aa0caddd0c06202710d9811123b3fc9241d5995de3"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1602,
+          "sha256": "640650cf44faa685535b74b3806bae92c89d9866e2445d7f0506c7bd84a2cd23"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Local explainable argument analysis completed.",
+        "kind": "good"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Local explainable argument analysis completed."
+      ]
+    },
+    {
+      "revision": "candidate",
+      "case": "local-reject",
+      "sourceSha256": "3a2ac5de0c09c6eff436cbce2c9cb14a33b636e84c15d2dc3fa3517054ec57e9",
+      "pendingReport": "FIRST",
+      "postReport": "FIRST",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4341,
+          "sha256": "c9d0596d3a56761c458ee2aa0caddd0c06202710d9811123b3fc9241d5995de3"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1602,
+          "sha256": "640650cf44faa685535b74b3806bae92c89d9866e2445d7f0506c7bd84a2cd23"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Analysis failed: deterministic rejection",
+        "kind": "error"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Analysis failed: deterministic rejection"
+      ]
+    },
+    {
+      "revision": "candidate",
+      "case": "hybrid-resolve",
+      "sourceSha256": "3a2ac5de0c09c6eff436cbce2c9cb14a33b636e84c15d2dc3fa3517054ec57e9",
+      "pendingReport": "FIRST",
+      "postReport": "SECOND",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4523,
+          "sha256": "32a6552a72d08131e02675845e431f586e332dbb88895c268486ca2a40cac730"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1654,
+          "sha256": "e9e6c531e8ae2bacf0978ce5f390030d977c8f95e7ce884d3145f0b6a3cd16fe"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Local explainable argument analysis completed.",
+        "kind": "good"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Local explainable argument analysis completed."
+      ]
+    },
+    {
+      "revision": "candidate",
+      "case": "hybrid-reject",
+      "sourceSha256": "3a2ac5de0c09c6eff436cbce2c9cb14a33b636e84c15d2dc3fa3517054ec57e9",
+      "pendingReport": "FIRST",
+      "postReport": "FIRST",
+      "exports": [
+        {
+          "filename": "dialectic-grid.analysis.json",
+          "mime": "application/json",
+          "byteLength": 4523,
+          "sha256": "32a6552a72d08131e02675845e431f586e332dbb88895c268486ca2a40cac730"
+        },
+        {
+          "filename": "dialectic-grid.analysis.md",
+          "mime": "text/markdown",
+          "byteLength": 1654,
+          "sha256": "e9e6c531e8ae2bacf0978ce5f390030d977c8f95e7ce884d3145f0b6a3cd16fe"
+        }
+      ],
+      "pendingStatuses": [
+        {
+          "message": "Analyzing the current argument grid…",
+          "kind": null
+        },
+        {
+          "message": "Structured argument-analysis JSON exported.",
+          "kind": "good"
+        },
+        {
+          "message": "Readable argument-analysis report exported.",
+          "kind": "good"
+        }
+      ],
+      "finalStatus": {
+        "message": "Analysis failed: deterministic rejection",
+        "kind": "error"
+      },
+      "statusOrder": [
+        "Analyzing the current argument grid…",
+        "Structured argument-analysis JSON exported.",
+        "Readable argument-analysis report exported.",
+        "Analysis failed: deterministic rejection"
+      ]
+    }
+  ]
+}
