@@ -1,0 +1,6 @@
+kind delta
+schema scene-view-v1
+base 12 2 1
+revisions 3 1 15
+change 66 11 1 5
+expect reject
