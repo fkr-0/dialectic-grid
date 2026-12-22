@@ -40,6 +40,68 @@ fn route(world: &World, start: Coord, target: Coord) -> Vec<&'static str> {
     reversed
 }
 
+#[test]
+fn phase21_cold_save_load_preserves_civic_synthesis_and_rejects_duplicate() {
+    let save_path = std::env::temp_dir().join(format!(
+        "dialectic-grid-phase21-{}-{}.save",
+        std::process::id(),
+        std::thread::current().name().unwrap_or("cold")
+    ));
+    let _ = std::fs::remove_file(&save_path);
+    let path = save_path.to_str().unwrap();
+    let mut script = phase21_script();
+    assert_eq!(script.pop().as_deref(), Some("q"));
+    script.extend([format!("save {path}"), "q".to_string()]);
+
+    let run = |lines: Vec<String>| {
+        let mut child = ProcessCommand::new(env!("CARGO_BIN_EXE_dialectic-grid"))
+            .args(["--line", "--size", "500x24"])
+            .env("NO_COLOR", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        {
+            let input = child.stdin.as_mut().unwrap();
+            for line in lines {
+                writeln!(input, "{line}").unwrap();
+            }
+        }
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let initial = run(script);
+    assert!(initial.contains("SESSION SAVED:"), "{initial}");
+    assert!(initial.contains("objective=act2.relay-civic-synthesis-complete events=33"));
+    let restored = run(vec![
+        format!("load {path}"),
+        "story".into(),
+        "factions".into(),
+        "synthesize dissent".into(),
+        "story".into(),
+        "q".into(),
+    ]);
+    assert!(restored.contains("SESSION RESTORED:"), "{restored}");
+    assert!(
+        restored.contains("objective=act2.relay-civic-synthesis-complete events=33"),
+        "{restored}"
+    );
+    // The bounded terminal status line truncates late fields of the 33-event projection.
+    // The exact final objective and event count remain observable on `story`.
+    assert!(
+        !restored.contains("events=34"),
+        "duplicate mutated campaign: {restored}"
+    );
+    std::fs::remove_file(save_path).unwrap();
+}
+
 fn add_route(lines: &mut Vec<String>, world: &World, start: Coord, target: Coord) {
     lines.extend(route(world, start, target).into_iter().map(str::to_string));
 }
