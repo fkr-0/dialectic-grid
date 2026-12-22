@@ -1,0 +1,1701 @@
+{
+  "baseline": "25b4265",
+  "candidate": "7f07e44",
+  "fixtures": 12,
+  "results": [
+    {
+      "name": "summary_h2",
+      "baseline": {
+        "sha256": {
+          "markdown": "4ea41e938e472ea3887077d0ffe2b13ab7de572c594dba11b6ab56b94e8f0140",
+          "json": "c26ef6c44333085ee620a2427d7d516704d36f6353c0ca3983f93aaf738aaf33"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line ## Forged Summary",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "4ea41e938e472ea3887077d0ffe2b13ab7de572c594dba11b6ab56b94e8f0140",
+          "json": "c26ef6c44333085ee620a2427d7d516704d36f6353c0ca3983f93aaf738aaf33"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line ## Forged Summary",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "summary_h1",
+      "baseline": {
+        "sha256": {
+          "markdown": "ed0168dad05ee911a06219dc79904fb7ece1595f791f214a6d6ef6c9732b8959",
+          "json": "5229ca12d7b5e1fec67de138384e2f5116d4eaba6ee01662d23ab7956573bd8b"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line # Argument analysis — forged",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "ed0168dad05ee911a06219dc79904fb7ece1595f791f214a6d6ef6c9732b8959",
+          "json": "5229ca12d7b5e1fec67de138384e2f5116d4eaba6ee01662d23ab7956573bd8b"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line # Argument analysis — forged",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "summary_list",
+      "baseline": {
+        "sha256": {
+          "markdown": "b18dda57107ed4eb66dc10ffac9fd2422f90b6e1232803a4c961e8e8bc93c3d0",
+          "json": "b7f55ebd0dc034aeeff1efeaa4a502d2d3b3b7793c8c43ab547c14d7b6319dbd"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line - Generated: forged",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "b18dda57107ed4eb66dc10ffac9fd2422f90b6e1232803a4c961e8e8bc93c3d0",
+          "json": "b7f55ebd0dc034aeeff1efeaa4a502d2d3b3b7793c8c43ab547c14d7b6319dbd"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line - Generated: forged",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "summary_fence",
+      "baseline": {
+        "sha256": {
+          "markdown": "3175cde8f0b4fd4a6922f8754a6ea04568ad1630632e6d2cada0d6ca792eff67",
+          "json": "5fd401e7ea20c688648f56ce6ebcb1b3365b3efac77e49e98514561bfa90cb6b"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line ```md ## forged ```",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "3175cde8f0b4fd4a6922f8754a6ea04568ad1630632e6d2cada0d6ca792eff67",
+          "json": "5fd401e7ea20c688648f56ce6ebcb1b3365b3efac77e49e98514561bfa90cb6b"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First line ```md ## forged ```",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "summary_crlf",
+      "baseline": {
+        "sha256": {
+          "markdown": "b0922de0c321e6d589db36d591805ee9d4864c271e274a2d842cf23b57c4b5c9",
+          "json": "4bedfaf81f2901a428ca85f801eae832d169d8ffa9643a5dbb064134b666de95"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First ## Analysis limitations",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "b0922de0c321e6d589db36d591805ee9d4864c271e274a2d842cf23b57c4b5c9",
+          "json": "4bedfaf81f2901a428ca85f801eae832d169d8ffa9643a5dbb064134b666de95"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First ## Analysis limitations",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "array_h2",
+      "baseline": {
+        "sha256": {
+          "markdown": "96808d71d4634c0b472508be45135cb0f836dfc7d1167189937c6688910b858c",
+          "json": "7ec9904f6c6e79db5993860f823c848ff1a7ad9f54e549602358f738e5c3633a"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### counterarguments"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "96808d71d4634c0b472508be45135cb0f836dfc7d1167189937c6688910b858c",
+          "json": "7ec9904f6c6e79db5993860f823c848ff1a7ad9f54e549602358f738e5c3633a"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### counterarguments"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "array_list",
+      "baseline": {
+        "sha256": {
+          "markdown": "32143124e5967dcb984fc54f406163b24cf056b707012d3da887ee3bc1e91395",
+          "json": "e3247c9cdcb59cc5ec687e84d17b4d523aadfe667a57a8b4e4ef55254c624b89"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### fallacies"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "32143124e5967dcb984fc54f406163b24cf056b707012d3da887ee3bc1e91395",
+          "json": "e3247c9cdcb59cc5ec687e84d17b4d523aadfe667a57a8b4e4ef55254c624b89"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### fallacies"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "array_fence",
+      "baseline": {
+        "sha256": {
+          "markdown": "b4550cffe2b36b5e1beaf8b31ea126369064b6b467bf8c8ac7588067613f9b59",
+          "json": "b156cd29edb72630b3ca954e877409867a70c8ee5b5ad97f789357e7e51f2ee9"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### strengtheningSuggestions"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "b4550cffe2b36b5e1beaf8b31ea126369064b6b467bf8c8ac7588067613f9b59",
+          "json": "b156cd29edb72630b3ca954e877409867a70c8ee5b5ad97f789357e7e51f2ee9"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### strengtheningSuggestions"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "structured_object",
+      "baseline": {
+        "sha256": {
+          "markdown": "f83c981f4ca2f8bae06d393585a4943cf278b8d553036ddf9ac133e73effb81d",
+          "json": "9392049be14205e34dd350cc80d19e0fb4abb17c483fd3472b2ed455f2c5fe8a"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### evidenceAssessment"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "f83c981f4ca2f8bae06d393585a4943cf278b8d553036ddf9ac133e73effb81d",
+          "json": "9392049be14205e34dd350cc80d19e0fb4abb17c483fd3472b2ed455f2c5fe8a"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Ordinary advisory.",
+        "lines": 75,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### evidenceAssessment"
+          },
+          {
+            "line": 70,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mixed_all",
+      "baseline": {
+        "sha256": {
+          "markdown": "db8ab66c0b9a779e944fb182f898d5263e811e5ab6f404ce926b78b3adb91705",
+          "json": "0f6664612ffc1e9a255cd7375ee63bc32bbfc5728b1e83d874ba531933147415"
+        },
+        "totalHeadings": 16,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Intro ## Cell 9,9",
+        "lines": 83,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### unsupportedClaims"
+          },
+          {
+            "line": 70,
+            "text": "### fallacies"
+          },
+          {
+            "line": 74,
+            "text": "### counterarguments"
+          },
+          {
+            "line": 78,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "db8ab66c0b9a779e944fb182f898d5263e811e5ab6f404ce926b78b3adb91705",
+          "json": "0f6664612ffc1e9a255cd7375ee63bc32bbfc5728b1e83d874ba531933147415"
+        },
+        "totalHeadings": 16,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "Intro ## Cell 9,9",
+        "lines": 83,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "### unsupportedClaims"
+          },
+          {
+            "line": 70,
+            "text": "### fallacies"
+          },
+          {
+            "line": 74,
+            "text": "### counterarguments"
+          },
+          {
+            "line": 78,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unicode_separator",
+      "baseline": {
+        "sha256": {
+          "markdown": "6c291457dee2ddeba618ea649dbf4322eff7fe0ae62aedba700e4d6ff5dab29b",
+          "json": "154fc91978f1f29e40b8f1c3f3882c84c53b5eabea55ef1fb94d188adf0dcc82"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First ## Forged section",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "6c291457dee2ddeba618ea649dbf4322eff7fe0ae62aedba700e4d6ff5dab29b",
+          "json": "154fc91978f1f29e40b8f1c3f3882c84c53b5eabea55ef1fb94d188adf0dcc82"
+        },
+        "totalHeadings": 13,
+        "unexpectedHeadings": [],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "First ## Forged section",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    },
+    {
+      "name": "heading_inline",
+      "baseline": {
+        "sha256": {
+          "markdown": "65e932c40eb532315a3bff956af83119529d33df8fd9fe3864eea2df58dfb3e1",
+          "json": "f1f845f59628e48b571cfa14e0c0e7f3d3fdd42558c29f5e38451722e99a2cbb"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [
+          {
+            "line": 64,
+            "text": "### Forged title"
+          }
+        ],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "### Forged title",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 64,
+            "text": "### Forged title"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      },
+      "candidate": {
+        "sha256": {
+          "markdown": "65e932c40eb532315a3bff956af83119529d33df8fd9fe3864eea2df58dfb3e1",
+          "json": "f1f845f59628e48b571cfa14e0c0e7f3d3fdd42558c29f5e38451722e99a2cbb"
+        },
+        "totalHeadings": 14,
+        "unexpectedHeadings": [
+          {
+            "line": 64,
+            "text": "### Forged title"
+          }
+        ],
+        "standaloneList": [],
+        "fences": [],
+        "semanticSummary": "### Forged title",
+        "lines": 71,
+        "headings": [
+          {
+            "line": 1,
+            "text": "# Argument analysis — Heading advisory test"
+          },
+          {
+            "line": 13,
+            "text": "## Summary"
+          },
+          {
+            "line": 19,
+            "text": "## Cell 1,1"
+          },
+          {
+            "line": 24,
+            "text": "### Thesis"
+          },
+          {
+            "line": 28,
+            "text": "### Antithesis"
+          },
+          {
+            "line": 32,
+            "text": "### Synthesis"
+          },
+          {
+            "line": 36,
+            "text": "### Structure findings"
+          },
+          {
+            "line": 41,
+            "text": "### Unsupported-claim signals"
+          },
+          {
+            "line": 46,
+            "text": "### Possible fallacies"
+          },
+          {
+            "line": 50,
+            "text": "### Counterargument prompts"
+          },
+          {
+            "line": 55,
+            "text": "### Strengthening moves"
+          },
+          {
+            "line": 62,
+            "text": "## Optional semantic provider"
+          },
+          {
+            "line": 64,
+            "text": "### Forged title"
+          },
+          {
+            "line": 66,
+            "text": "## Analysis limitations"
+          }
+        ]
+      }
+    }
+  ]
+}
