@@ -1,0 +1,35 @@
+# Canonical v3 policy and compatibility seam
+
+Unique OCP identity: DG05-UNICODE-C1-C-V3-COMPAT-20261120
+Parent: DIALECTIC-GRID-DG05-FU-UNICODE-CANON-20261120-C1-20261120-161905
+Set repo dialectic-grid; pinned HEAD 25b4265de3afcd0847f22a4fe389b73e6662857a. HOST ONLY; original source and sibling owner files read-only. No network, Git mutation, CI, merge, push, deploy, device or browser UI mutation. Preserve unrelated untracked files.
+
+Scope: Design-only audit of an opt-in versioned canonical JSON hash contract against web/core.mjs and 05-unicode-canonical.md. Specify Unicode normalization policy, surrogate handling, JSON key sorting/integer keys, UTF-8 bytes, RFC8785 caveats and v1/v2 immutable import/migration seam. Include positive/negative fixtures with expected hashing procedure, not invented digests, and migration test plan. Deliver only docs/release-review/followups/05-canonical-v3-design.md; no production edits.
+
+Acceptance: read web/core.mjs and the parent C1 report; produce exact source citations, command lines, observed outputs, uncertainty, compatibility recommendations and narrow follow-ups. Use authenticated workspace tools and checkpoint under your exact canonical OCP ID; no legacy next.md.
+
+## MANDATORY RECURSIVE DELEGATION CONTRACT (propagate verbatim in every child) Read
+/home/user/code/chatgpt-tooling/packages/chatgpt-operator-skill/SKILL.md and
+/home/user/code/chatgpt-tooling/packages/chatgpt-fleet-skill/SKILL.md. Use canonical
+chatgpt-ops / ChatGPT ABC operator dispatch yourself, not improvised browser clicks or
+legacy queue files. When you identify a substantial independent operation field that
+cannot be exhaustively solved within your bounded job, dispatch 2-8 narrowly scoped
+child agents with explicit ownership, acceptance criteria, evidence and followup tasks.
+Prefer 2 initially, respect physical fleet capacity, queue rather than blind browser
+growth, avoid duplicate/ambiguous replay. Delegate when justified, not to create
+recursion for its own sake; leaf-sized work can be completed directly. YOU MUST COPY
+THIS ENTIRE RECURSIVE DELEGATION CONTRACT INTO EVERY CHILD PROMPT and require every
+child to propagate it unchanged to its children. Retain integration responsibility:
+worker receipt is not completion, inspect artifacts/tests, dispatch corrective followups
+and record durable checkpoints. No child may exceed the hardware safety boundaries
+above. Use operator skill yourself even if workers are not needed, for task/checkpoint
+evidence.
+
+SPECIAL CAMPAIGN RULE: Dispatch AT LEAST THREE actual distinct follow-up ChatGPT ABC
+operator OCP prompts based on your own investigation, with precise narrower ownership,
+tests and verifiable deliverables; copy this entire section unchanged into all three.
+Prefer independent verification, edge-case tests, integration seam checks over competing
+source edits. Where dispatch is fail-closed due to permissions or fleet capacity,
+preserve 3 fully executable, uniquely identified prompt files and report the exact
+blocker rather than bypassing the operator. Do not recursively generate duplicate or
+low-value tasks just to reach a count.
