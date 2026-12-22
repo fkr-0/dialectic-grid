@@ -590,7 +590,7 @@ fn handle_raw_key(
         }
         KeyCode::Char('?') => {
             game.status = format!(
-                "KEYS [{}]: {} | ':' command | ? help | q quit | Esc cancel",
+                "KEYS [{}]: {} | :save :load",
                 input.profile.key(),
                 input.binding_summary()
             );
@@ -692,8 +692,13 @@ fn redraw_raw(
     let bottom = if command_entry.active {
         format!(":{}", command_entry.buffer)
     } else {
+        let role = if game.session_role == SessionRole::Observer {
+            "OBSERVE"
+        } else {
+            "PLAY"
+        };
         format!(
-            "PLAY [{}] {} | :command ?help qquit",
+            "{role} [{}] {} | :command ?help qquit",
             input.profile.key(),
             input.binding_summary()
         )

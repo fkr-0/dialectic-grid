@@ -39,6 +39,39 @@ fn closed_stdout_pipe_uses_unix_sigpipe_instead_of_panicking() {
     );
 }
 
+#[test]
+fn observer_prompt_identifies_read_only_role_without_color() {
+    let app = PtyApp::spawn(&["--observe"]);
+    assert!(app.output_text().contains("OBSERVE [both]"));
+    app.quit_and_assert_restored(b"q");
+}
+
+#[test]
+fn key_help_discovers_persistence_without_moving_player() {
+    let mut app = PtyApp::spawn(&[]);
+    let help = app.send_and_wait(b"?", ":save :load");
+    assert!(help.contains("POS 04,04 @"));
+    let pending = app.send_and_wait(b":d", ":d");
+    assert!(pending.contains("POS 04,04 @"), "command entry moved early");
+    app.send_and_wait(b"\x1b", "COMMAND CANCELLED:");
+    app.quit_and_assert_restored(b"q");
+}
+
+#[test]
+fn row_23_and_24_prompts_stay_within_terminal_and_restore_flags() {
+    for rows in [23, 24] {
+        let mut app = PtyApp::spawn_with_size(80, rows, &[]);
+        let output = app.output_text();
+        assert!(output.contains("PLAY [both"), "rows={rows}: {output:?}");
+        assert!(
+            !output.contains(&format!("\x1b[{};1H", rows + 1)),
+            "rows={rows}: prompt escaped terminal"
+        );
+        app.send_and_wait(b"?", ":save :load");
+        app.quit_and_assert_restored(b"q");
+    }
+}
+
 struct PtyApp {
     child: Child,
     master: File,
@@ -167,7 +200,12 @@ impl PtyApp {
             before,
             output,
         };
-        app.wait_for_since(0, "PLAY");
+        let expected_prompt = if extra_args.contains(&"--observe") {
+            "OBSERVE"
+        } else {
+            "PLAY"
+        };
+        app.wait_for_since(0, expected_prompt);
         let raw = tcgetattr(&app.slave).expect("read active raw termios");
         assert!(
             !raw.local_flags.contains(LocalFlags::ECHO),
