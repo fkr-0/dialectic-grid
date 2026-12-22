@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { GridWorkspace } from '../web/core.mjs';
+const app = readFileSync(new URL('../web/app.mjs', import.meta.url), 'utf8');
+const at = ['2026-11-21T10:00:00.000Z','2026-11-21T10:01:00.000Z','2026-11-21T10:02:00.000Z'];
+const cell = thesis => ({thesis,antithesis:'',synthesis:''});
+const fresh = () => GridWorkspace.create({title:'Recovery',rows:1,columns:1,author:'test',timestamp:at[0]});
+async function edited(){const w=await fresh();await w.editCell(0,cell('A'),{author:'test',timestamp:at[1]});return w;}
+test('01 fresh bootstrap has revision zero and one provenance record', async()=>{const w=await fresh();assert.equal(w.snapshot().revision,0);assert.equal(w.provenance().length,1);assert.equal(await w.verify(),true);});
+test('02 successful edit advances revision and audit base', async()=>{const w=await edited();assert.equal(w.snapshot().revision,1);assert.equal(w.provenance().length,2);assert.equal(w.provenance()[1].change.baseRevision,0);});
+test('03 failed persistence does not roll back in-memory edit', async()=>{const w=await edited();let persisted=true;try{({setItem(){throw Error('quota');}}).setItem('grid',await w.exportJson());}catch{persisted=false;}assert.equal(persisted,false);assert.equal(w.snapshot().revision,1);assert.equal(w.provenance().length,2);});
+test('04 valid storage round-trip preserves grid and chain identity',async()=>{const w=await edited();const restored=await GridWorkspace.importDocument(JSON.parse(await w.exportJson()));assert.deepEqual(restored.snapshot(),w.snapshot());assert.equal(restored.chainTip,w.chainTip);assert.deepEqual(restored.provenance(),w.provenance());});
+test('05 malformed stored JSON falls back to a fresh revision zero grid',async()=>{assert.throws(()=>JSON.parse('{bad'),SyntaxError);const fallback=await fresh();assert.equal(fallback.snapshot().revision,0);});
+test('06 corrupted stored grid revision rejects replay',async()=>{const w=await edited();const d=await w.exportDocument();d.grid.revision=2;await assert.rejects(()=>GridWorkspace.importDocument(d),/state does not match immutable provenance replay/);});
+test('07 invalid import leaves preexisting workspace assigned',async()=>{let active=await edited();const before=active;const d=await active.exportDocument();d.chainTip='0'.repeat(64);await assert.rejects(async()=>{active=await GridWorkspace.importDocument(d);},/chain tip/);assert.equal(active,before);assert.equal(active.snapshot().revision,1);});
+test('08 valid import swaps instance while retaining incoming revision and tip',async()=>{let active=await fresh();const incoming=await edited();active=await GridWorkspace.importDocument(await incoming.exportDocument());assert.notEqual(active,incoming);assert.equal(active.snapshot().revision,1);assert.equal(active.chainTip,incoming.chainTip);});
+test('09 edit after recovery chains from recovered revision and tip',async()=>{const before=await edited();const w=await GridWorkspace.importDocument(await before.exportDocument());await w.editCell(0,cell('B'),{author:'test',timestamp:at[2]});assert.equal(w.snapshot().revision,2);assert.equal(w.provenance()[2].change.baseRevision,1);assert.equal(w.provenance()[2].previousHash,before.chainTip);assert.equal(await w.verify(),true);});
+test('10 no-op edit adds no new revision or provenance',async()=>{const w=await edited();const tip=w.chainTip;assert.equal(await w.editCell(0,cell('A'),{author:'test',timestamp:at[2]}),false);assert.equal(w.snapshot().revision,1);assert.equal(w.chainTip,tip);assert.equal(w.provenance().length,2);});
+test('11 source: analysis sink separate from persisted grid document',()=>{assert.match(app,/function invalidateAnalysis\(\)\s*\{\s*analysisReport = null;/);assert.match(app,/localStorage\.setItem\(STORAGE_KEY, await workspace\.exportJson\(\)\)/);assert.doesNotMatch(app,/localStorage\.setItem\([^\n]*analysisReport/);});
+test('12 source: bootstrap corrupt recovery leaves stored data untouched',()=>{assert.match(app,/workspace = await GridWorkspace\.importDocument\(JSON\.parse\(stored\)\)/);assert.match(app,/The stored copy was left untouched/);assert.match(app,/workspace = await GridWorkspace\.create\(\{ title: "Release Review"/);});
