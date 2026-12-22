@@ -159,6 +159,7 @@ impl Drop for AuthenticatedUnixListener {
 #[derive(Debug)]
 pub struct AuthenticatedUnixEndpoint {
     stream: UnixStream,
+    timeout: Duration,
     binding: AuthenticatedPeerBinding,
     peer_credentials: UnixPeerCredentials,
     capabilities: SharedCapabilities,
@@ -325,8 +326,14 @@ impl AuthenticatedUnixEndpoint {
     }
 
     fn read_frame_inner(&mut self) -> Result<(UnixFrameKind, Vec<u8>), UnixTransportError> {
+        // A socket read timeout applies to each syscall, not the entire frame. A
+        // peer sending one byte just before every timeout must not pin a receiver
+        // indefinitely, even though the advertised frame length is bounded.
+        let deadline = Instant::now()
+            .checked_add(self.timeout)
+            .ok_or(UnixTransportError::InvalidTimeout(self.timeout))?;
         let mut header = [0_u8; UNIX_FRAME_HEADER_BYTES];
-        read_exact(&mut self.stream, &mut header, true)?;
+        read_exact_until(&mut self.stream, &mut header, true, deadline)?;
         if header[..4] != UNIX_FRAME_MAGIC {
             return Err(UnixTransportError::BadFrameMagic);
         }
@@ -343,7 +350,7 @@ impl AuthenticatedUnixEndpoint {
             });
         }
         let mut payload = vec![0_u8; payload_len];
-        read_exact(&mut self.stream, &mut payload, false)?;
+        read_exact_until(&mut self.stream, &mut payload, false, deadline)?;
         Ok((kind, payload))
     }
 
@@ -454,6 +461,7 @@ fn authenticated_endpoint(
         .map_err(UnixTransportError::Io)?;
     Ok(AuthenticatedUnixEndpoint {
         stream,
+        timeout: policy.timeout,
         binding: AuthenticatedPeerBinding {
             realm: policy.realm,
             local: policy.local,
@@ -558,19 +566,38 @@ fn write_all(stream: &mut UnixStream, bytes: &[u8]) -> Result<(), UnixTransportE
     })
 }
 
-fn read_exact(
+fn read_exact_until(
     stream: &mut UnixStream,
     bytes: &mut [u8],
     header: bool,
+    deadline: Instant,
 ) -> Result<(), UnixTransportError> {
-    stream
-        .read_exact(bytes)
-        .map_err(|error| match error.kind() {
-            io::ErrorKind::UnexpectedEof if header => UnixTransportError::ConnectionClosed,
-            io::ErrorKind::UnexpectedEof => UnixTransportError::TruncatedFrame,
-            io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => UnixTransportError::Timeout,
-            _ => UnixTransportError::Io(error),
-        })
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(UnixTransportError::Timeout);
+        }
+        stream
+            .set_read_timeout(Some(remaining))
+            .map_err(UnixTransportError::Io)?;
+        match stream.read(&mut bytes[offset..]) {
+            Ok(0) if header && offset == 0 => return Err(UnixTransportError::ConnectionClosed),
+            Ok(0) => return Err(UnixTransportError::TruncatedFrame),
+            Ok(count) => offset += count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                return Err(UnixTransportError::Timeout);
+            }
+            Err(error) => return Err(UnixTransportError::Io(error)),
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug)]
