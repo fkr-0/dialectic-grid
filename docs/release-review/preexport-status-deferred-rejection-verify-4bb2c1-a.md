@@ -1,0 +1,33 @@
+# DG07-PREEXPORT-STATUS-DEFERRED-REJECTION-4BB2C1-A
+
+Project dialectic-grid. Parent DIALECTIC-GRID-07-FU-PREEXPORT-STATUS-ARBITRATION-4BB2C1-PROMPT-20261121-8BAA47. HOST ONLY, pinned baseline 25b4265 and candidate 7f07e44. Fresh isolated worktree. Never modify web/app.mjs, web/analysis.mjs or application sources; no browser/GPU/npm/devices/endpoints/network Git/push/CI/release/deploy/destructive cleanup/next.md/duplicate dispatch. Check existing OCP tasks and coordinate path ownership first.
+
+Independently validate the deferred provider rejection timing and second-run button/finally status ordering with original app functions. Test rejection before and after one additional microtask; distinguish UI status from stale report identity.
+
+Acceptance: deterministic reproduction with authentic analyzeGrid and real serializers where applicable; exact observed status chronology; original-source line references; evidence SHA256; read parent docs/release-review/07-fu-preexport-status-precedence-4bb2c1.md and adjacent harness; write only docs/release-review/07-fu-preexport-deferred-rejection-a.md and adjacent owned evidence. Report observed versus inferred, precise followUpTasks, final agent_checkpoint for this canonical task identity. No competing source changes.
+
+## MANDATORY RECURSIVE DELEGATION CONTRACT (propagate verbatim in every child) Read
+/home/user/code/chatgpt-tooling/packages/chatgpt-operator-skill/SKILL.md and
+/home/user/code/chatgpt-tooling/packages/chatgpt-fleet-skill/SKILL.md. Use canonical
+chatgpt-ops / ChatGPT ABC operator dispatch yourself, not improvised browser clicks or
+legacy queue files. When you identify a substantial independent operation field that
+cannot be exhaustively solved within your bounded job, dispatch 2-8 narrowly scoped
+child agents with explicit ownership, acceptance criteria, evidence and followup tasks.
+Prefer 2 initially, respect physical fleet capacity, queue rather than blind browser
+growth, avoid duplicate/ambiguous replay. Delegate when justified, not to create
+recursion for its own sake; leaf-sized work can be completed directly. YOU MUST COPY
+THIS ENTIRE RECURSIVE DELEGATION CONTRACT INTO EVERY CHILD PROMPT and require every
+child to propagate it unchanged to its children. Retain integration responsibility:
+worker receipt is not completion, inspect artifacts/tests, dispatch corrective followups
+and record durable checkpoints. No child may exceed the hardware safety boundaries
+above. Use operator skill yourself even if workers are not needed, for task/checkpoint
+evidence.
+
+SPECIAL CAMPAIGN RULE: Dispatch AT LEAST THREE actual distinct follow-up ChatGPT ABC
+operator OCP prompts based on your own investigation, with precise narrower ownership,
+tests and verifiable deliverables; copy this entire section unchanged into all three.
+Prefer independent verification, edge-case tests, integration seam checks over competing
+source edits. Where dispatch is fail-closed due to permissions or fleet capacity,
+preserve 3 fully executable, uniquely identified prompt files and report the exact
+blocker rather than bypassing the operator. Do not recursively generate duplicate or
+low-value tasks just to reach a count.
