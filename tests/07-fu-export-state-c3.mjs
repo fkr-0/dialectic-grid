@@ -59,6 +59,7 @@ const ctx = {
     if (state.downloadFailure) throw new Error('download failed');
     state.output.push({ name, bytes });
   },
+  hasDraft: () => false, confirmReplace: () => true, loadedCell: null,
   syncSetupFields: () => {},
   importInput: { value: '' },
   GridWorkspace: { importDocument: async () => {

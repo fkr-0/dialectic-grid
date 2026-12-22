@@ -69,6 +69,29 @@ function editorValues() {
   };
 }
 
+const CELL_FIELD_IDS = ["thesis", "antithesis", "synthesis"];
+let loadedCell = null; // what the editor was last filled with, to tell typed drafts apart
+let rejectedRecovery = null;
+
+function dirtyFields() {
+  const dirty = {};
+  if (!loadedCell) return dirty;
+  for (const field of CELL_FIELD_IDS) {
+    const value = $("#" + field).value;
+    if (value !== loadedCell.values[field]) dirty[field] = value;
+  }
+  return dirty;
+}
+
+function hasDraft() {
+  return Object.keys(dirtyFields()).length > 0;
+}
+
+function confirmReplace(message) {
+  const current = workspace?.snapshot();
+  return !(current?.revision > 0 || hasDraft()) || window.confirm(message);
+}
+
 function syncEditorPermissions() {
   const fields = ["thesis", "antithesis", "synthesis"];
   const allowed = new Set(fields);
@@ -177,17 +200,9 @@ function renderNetwork() {
 }
 
 function adoptMultiplayerState(collaboration) {
-  const preserveDraft = editor.contains(document.activeElement);
-  const draft = preserveDraft ? editorValues() : null;
   workspace = collaboration.workspace;
-  render();
+  render({ restoreGridFocus: gridElement.contains(document.activeElement) });
   invalidateAnalysis();
-  if (draft) {
-    $("#thesis").value = draft.thesis;
-    $("#antithesis").value = draft.antithesis;
-    $("#synthesis").value = draft.synthesis;
-    syncEditorPermissions();
-  }
   void persistWorkspace();
   renderNetwork();
 }
@@ -218,6 +233,10 @@ async function connectMultiplayer(isHost) {
     const displayName = $("#author").value.trim();
     if (!displayName) throw new Error("Author is required before joining a room");
     const actorId = ensureActorId();
+    if (!isHost && !confirmReplace("Joining replaces your current grid with the room's grid. Export first if you need to keep it. Continue?")) {
+      status("Join cancelled; current work is unchanged.");
+      return;
+    }
     const role = isHost ? "participant" : $("#join-role").value;
     const localParticipant = { actorId, displayName, role };
     const transport = await makeTransport({ isHost, roomId, actorId });
@@ -238,7 +257,10 @@ async function connectMultiplayer(isHost) {
       transport,
       isHost,
       onUpdate: (next) => adoptMultiplayerState(next),
-      onPresence: () => renderNetwork(),
+      onPresence: () => {
+        render({ restoreGridFocus: gridElement.contains(document.activeElement) });
+        renderNetwork();
+      },
       onStatus: (message) => {
         multiplayerStatus = `${$("#transport").value === "peerjs" ? "PeerJS" : "WebSocket"} · ${message}`;
         renderNetwork();
@@ -487,6 +509,10 @@ function syncSetupFields() {
 
 async function persistWorkspace() {
   try {
+    if (rejectedRecovery) {
+      window.localStorage.setItem(STORAGE_KEY + ":rejected", rejectedRecovery);
+      rejectedRecovery = null;
+    }
     window.localStorage.setItem(STORAGE_KEY, await workspace.exportJson());
     return true;
   } catch {
@@ -578,6 +604,10 @@ function renderAudit() {
 function selectCell(index, { focusGrid = true } = {}) {
   const snapshot = workspace.snapshot();
   if (!Number.isInteger(index) || index < 0 || index >= snapshot.cells.length) return;
+  if (index !== selectedIndex && hasDraft()) {
+    if (!window.confirm("Discard the uncommitted text in this cell?")) return;
+    loadedCell = null;
+  }
   selectedIndex = index;
   render({ restoreGridFocus: focusGrid });
   try {
@@ -594,9 +624,9 @@ function loadEditor() {
   const column = (selectedIndex % snapshot.columns) + 1;
   $("#selected-cell").textContent = `Cell ${row},${column}`;
   editor.setAttribute("aria-label", `Editor for cell ${row},${column}`);
-  $("#thesis").value = cell.thesis;
-  $("#antithesis").value = cell.antithesis;
-  $("#synthesis").value = cell.synthesis;
+  const draft = loadedCell?.index === selectedIndex ? dirtyFields() : {};
+  for (const field of CELL_FIELD_IDS) $("#" + field).value = draft[field] ?? cell[field];
+  loadedCell = { index: selectedIndex, values: { ...cell } };
   syncEditorPermissions();
 }
 
@@ -621,6 +651,7 @@ async function createGrid(event) {
       author: String(form.get("author")),
     });
     selectedIndex = 0;
+    loadedCell = null;
     render();
     invalidateAnalysis();
     await persistAndStatus("New grid created with an immutable creation record.");
@@ -698,12 +729,14 @@ async function resizeGrid() {
     const column = selectedIndex % before.columns;
     const rows = Number($("#rows").value);
     const columns = Number($("#columns").value);
+    if (hasDraft() && !window.confirm("Resizing discards the uncommitted text in the editor. Continue?")) return;
     const changed = await workspace.resize(rows, columns, { author: $("#author").value });
     if (!changed) {
       status("Grid dimensions are unchanged.");
       return;
     }
     selectedIndex = Math.min(row, rows - 1) * columns + Math.min(column, columns - 1);
+    loadedCell = null;
     render();
     invalidateAnalysis();
     await persistAndStatus(`Grid resized to ${rows}×${columns} with provenance preserved.`);
@@ -720,8 +753,14 @@ async function importGrid(file) {
   }
   try {
     const document = JSON.parse(await file.text());
-    workspace = await GridWorkspace.importDocument(document);
+    const imported = await GridWorkspace.importDocument(document);
+    if (!confirmReplace("Importing replaces your current grid. Export first if you need to keep it. Continue?")) {
+      status("Import cancelled; current grid is unchanged.");
+      return;
+    }
+    workspace = imported;
     selectedIndex = 0;
+    loadedCell = null;
     syncSetupFields();
     render();
     invalidateAnalysis();
@@ -777,8 +816,9 @@ async function bootstrap() {
   $("#room-id").value = createRoomId();
   renderNetwork();
   let recoveryError = "";
+  let stored = null;
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
+    stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored) {
       workspace = await GridWorkspace.importDocument(JSON.parse(stored));
       selectedIndex = 0;
@@ -788,13 +828,17 @@ async function bootstrap() {
       return;
     }
   } catch (error) {
-    recoveryError = `Local recovery rejected: ${error.message}. The stored copy was left untouched.`;
+    rejectedRecovery = stored;
+    recoveryError = `Local recovery rejected: ${error.message}. The stored copy was left untouched and will be backed up before anything replaces it.`;
   }
   workspace = await GridWorkspace.create({ title: "Release Review", rows: 3, columns: 3, author: $("#author").value });
   render();
   status(recoveryError || "Ready. Create a grid or select a cell to begin a thesis → antithesis → synthesis flow.", recoveryError ? "error" : "info");
 }
 
-window.addEventListener("beforeunload", () => multiplayer?.disconnect());
+window.addEventListener("beforeunload", (event) => {
+  if (hasDraft()) event.preventDefault();
+});
+window.addEventListener("pagehide", () => multiplayer?.disconnect());
 
 await bootstrap();

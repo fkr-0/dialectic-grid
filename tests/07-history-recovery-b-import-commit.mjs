@@ -26,6 +26,7 @@ async function harness(options = {}) {
   const events = [];
   const importInput = { value: 'chosen.json' };
   const context = {
+    hasDraft: () => false, confirmReplace: () => true, loadedCell: null,
     GridWorkspace, importInput,
     multiplayerActive: () => Boolean(options.multiplayer),
     status: (message, kind) => events.push(['status', message, kind]),

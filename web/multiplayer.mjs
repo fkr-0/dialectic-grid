@@ -691,6 +691,8 @@ export class PeerJsRoomTransport {
 
 let peerJsLoadPromise = null;
 
+const PEERJS_INTEGRITY = "sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu";
+
 export async function loadPeerJs({ src = PEERJS_CDN, documentImpl = globalThis.document } = {}) {
   if (typeof globalThis.Peer === "function") return globalThis.Peer;
   if (!documentImpl) throw new Error("PeerJS must be supplied explicitly outside a browser");
@@ -700,6 +702,7 @@ export async function loadPeerJs({ src = PEERJS_CDN, documentImpl = globalThis.d
       script.src = src;
       script.async = true;
       script.crossOrigin = "anonymous";
+      if (src === PEERJS_CDN) script.integrity = PEERJS_INTEGRITY;
       script.addEventListener("load", () => {
         if (typeof globalThis.Peer === "function") resolve(globalThis.Peer);
         else reject(new Error("PeerJS loaded without exposing the Peer constructor"));
@@ -723,6 +726,14 @@ export class MultiplayerController {
   #onPresence;
   #onStatus;
   #onError;
+  #tail = Promise.resolve();
+
+  // Messages and local edits rebuild shared state asynchronously, so they run in arrival order.
+  #serialize(task) {
+    const result = this.#tail.then(task);
+    this.#tail = result.catch(() => {});
+    return result;
+  }
 
   constructor({
     collaboration = null,
@@ -781,7 +792,7 @@ export class MultiplayerController {
 
   async connect() {
     this.#transport.onMessage((message) => {
-      Promise.resolve(this.#handleMessage(message)).catch((error) => this.#onError(error));
+      this.#serialize(() => this.#handleMessage(message)).catch((error) => this.#onError(error));
     });
     this.#transport.onStatus((message) => this.#handleTransportStatus(message));
     await this.#transport.connect();
@@ -861,6 +872,10 @@ export class MultiplayerController {
   }
 
   async submitCellEdit(index, values, options = {}) {
+    return this.#serialize(() => this.#submitNow(index, values, options));
+  }
+
+  async #submitNow(index, values, options) {
     if (!this.#connected || !this.#ready || !this.#collaboration) throw new Error("multiplayer session is not synchronized yet");
     const before = this.#collaboration.exportState();
     const operation = await this.#collaboration.editCell(index, values, options);

@@ -37,6 +37,7 @@ function harness(kind) {
       resize:async()=>{const changed=await pending.promise;if(changed){grid.revision++;grid.rows=2;grid.columns=2;}return changed;},
     },
     GridWorkspace:{importDocument:async()=>{await pending.promise;return {snapshot:()=>({...grid,revision:9}),revision:9};}},
+    hasDraft: () => false, confirmReplace: () => true, loadedCell: null,
     JSON, Number, Math
   };
   Object.assign(env, new Function("env", "with(env){"+handlers+";return {saveCell,resizeGrid,importGrid,exportAnalysisJson,exportAnalysisMarkdown,invalidateAnalysis}}")(env));

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { analyzeGrid, createOpenAICompatibleProvider } from "../web/analysis.mjs";
 import { GridWorkspace } from "../web/core.mjs";
-import { CollaborativeGrid } from "../web/multiplayer.mjs";
+import { CollaborativeGrid, MultiplayerController } from "../web/multiplayer.mjs";
 
 const cell = (thesis) => ({ thesis, antithesis: "", synthesis: "" });
 const blankGrid = (rows = 1, columns = 2) => GridWorkspace.create({ rows, columns, author: "tester" });
@@ -79,4 +79,29 @@ test("a provider timeout is reported as a timeout", async () => {
   const workspace = await blankGrid();
   const report = await analyzeGrid(workspace.snapshot(), { provider: provider(() => new Promise(() => {})) });
   assert.match(report.providerError, /\(timeout\)/);
+});
+
+test("an operation that arrives while a guest is still syncing is not dropped", async () => {
+  const member = (actorId) => ({ actorId, displayName: actorId, role: "participant" });
+  const host = await CollaborativeGrid.create({ workspace: await blankGrid(), sessionId: "room-ordering", host: member("host") });
+  await host.addMember(member("guest"));
+  const state = host.exportState();
+  const operation = await host.editCell(0, cell("sent right after the state"));
+
+  let deliver;
+  const controller = new MultiplayerController({
+    localParticipant: member("guest"),
+    transport: {
+      onMessage(handler) { deliver = handler; },
+      onStatus(handler) { this.status = handler; },
+      async connect() { this.status("connected"); },
+      send() {},
+      close() {},
+    },
+  });
+  await controller.connect();
+  deliver({ type: "state", targetActorId: "guest", state });
+  deliver({ type: "operation", operation });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(controller.collaboration.workspace.snapshot().cells[0].thesis, "sent right after the state");
 });

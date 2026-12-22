@@ -8,6 +8,8 @@ The visual language is original: Cypher Yard, neon grid floors, ink walls, archi
 
 ## Run it
 
+The browser app is live at <https://fkr-0.github.io/dialectic-grid/>.
+
 ```bash
 cargo run
 cargo run -- --version
