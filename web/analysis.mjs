@@ -17,19 +17,19 @@ function clamp(value, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
 
+// Settles with the body read, or with AbortError if the read is still pending at the
+// deadline. The read is started before abort is considered, so an already-settled
+// body wins a same-tick race, while a reader that ignores the signal cannot hang.
 function readBodyUntilAbort(readBody, signal) {
   if (!signal) return Promise.resolve().then(readBody);
   return new Promise((resolve, reject) => {
-    const aborted = () => {
-      signal.removeEventListener("abort", aborted);
-      reject(Object.assign(new Error("request aborted"), { name: "AbortError" }));
-    };
-    if (signal.aborted) return aborted();
-    signal.addEventListener("abort", aborted, { once: true });
+    const aborted = () => queueMicrotask(() => reject(Object.assign(new Error("request aborted"), { name: "AbortError" })));
+    const cleanup = () => signal.removeEventListener("abort", aborted);
+    Promise.resolve(readBody()).then(
+      value => { cleanup(); resolve(value); },
+      error => { cleanup(); reject(error); });
     if (signal.aborted) aborted();
-    Promise.resolve().then(() => signal.aborted ? undefined : readBody())
-      .then(value => { signal.removeEventListener("abort", aborted); resolve(value); },
-        error => { signal.removeEventListener("abort", aborted); reject(error); });
+    else signal.addEventListener("abort", aborted, { once: true });
   });
 }
 
@@ -652,7 +652,9 @@ export function createOpenAICompatibleProvider({
           throw new Error("AI endpoint failed with HTTP " + response?.status + (detail ? ": " + detail : ""));
         }
         // Compatibility with injected test transports that expose json() only.
-        const raw = await readBodyUntilAbort(async () => typeof response.text === "function" ? response.text() : JSON.stringify(await response.json()), controller?.signal);
+        const raw = typeof response.text === "function"
+          ? await readBodyUntilAbort(() => response.text(), controller?.signal)
+          : JSON.stringify(await readBodyUntilAbort(() => response.json(), controller?.signal));
         if (raw.length > MAX_PROVIDER_RESPONSE_BYTES) throw new Error("AI endpoint response is too large");
         const payload = JSON.parse(raw);
         return parseJsonObject(extractAssistantContent(payload));

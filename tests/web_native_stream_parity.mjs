@@ -147,10 +147,9 @@ test("injected transport receives the same deadline and must implement its own b
   mark("assertion-injected-cancel", { elapsedMs, route: "injected" });
 });
 
-test("an injected body reader that ignores AbortSignal remains pending after its deadline", async () => {
+test("an injected body reader that ignores AbortSignal is settled by the provider at its deadline", async () => {
   let signal;
   let resolveBody;
-  let settled = false;
   const fetchImpl = async (_url, options) => {
     signal = options.signal;
     return {
@@ -159,15 +158,12 @@ test("an injected body reader that ignores AbortSignal remains pending after its
     };
   };
   const pending = provider("/injected-ignores-abort", 120, fetchImpl)
-    .analyze({ snapshot: { title: "fixture", cells: [] }, localReport: { summary: "", totals: {}, cells: [] } })
-    .then((value) => { settled = true; return value; }, (error) => { settled = true; throw error; });
-  await waitFor(() => typeof resolveBody === "function", "injected body reader start");
-  await new Promise((resolve) => setTimeout(resolve, 180));
-  assert.equal(signal.aborted, true, "deadline still aborts the supplied signal");
-  assert.equal(settled, false, "provider cannot force an injected reader that ignores abort to settle");
+    .analyze({ snapshot: { title: "fixture", cells: [] }, localReport: { summary: "", totals: {}, cells: [] } });
+  await assert.rejects(pending, /AI endpoint timed out/);
+  assert.equal(signal.aborted, true, "deadline aborts the supplied signal");
+  // A late body from the abandoned reader is ignored.
   resolveBody(JSON.stringify({ choices: [{ message: { content: "{}" } }] }));
-  assert.deepEqual(await pending, {});
-  mark("assertion-injected-ignores-abort", { signalAborted: signal.aborted, bodySettledAfterExplicitResolve: settled });
+  mark("assertion-injected-ignores-abort", { signalAborted: signal.aborted, lateBodyIgnored: true });
 });
 
 test("empty native response settles without cancellation; no-body is not a cancel event", async () => {
