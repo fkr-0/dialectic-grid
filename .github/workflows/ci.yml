@@ -52,8 +52,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Browser core tests
-        run: node --test tests/web_core.mjs
+      - name: Browser release tests
+        run: node --test tests/web_*.mjs
 
       - name: Static artifact sanity
         run: |
