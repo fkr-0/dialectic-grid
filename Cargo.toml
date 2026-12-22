@@ -8,7 +8,7 @@ repository = "https://github.com/fkr-0/dialectic-grid"
 homepage = "https://github.com/fkr-0/dialectic-grid"
 documentation = "https://github.com/fkr-0/dialectic-grid#readme"
 readme = "README.md"
-exclude = [".ws-bridge/**", "bridge.yml"]
+exclude = [".ws-bridge/**", "bridge.yml", "experiments/**"]
 
 [dependencies]
 crossterm = "0.29"

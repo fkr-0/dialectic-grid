@@ -1,0 +1,12 @@
+[package]
+name = "dg-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+dg-domain = { path = "../domain" }
+dg-protocol = { path = "../protocol" }
+dg-runtime = { path = "../runtime" }
+

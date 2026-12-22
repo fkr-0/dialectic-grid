@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/domain",
+  "crates/protocol",
+  "crates/runtime",
+  "crates/server",
+  "crates/client",
+  "crates/admin",
+  "crates/harness",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.78"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+
+# Skip the very large incremental compilation cache in dev builds.
+[profile.dev]
+incremental = false
